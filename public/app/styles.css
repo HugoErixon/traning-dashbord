@@ -5492,3 +5492,43 @@
 .ad-belt-table { margin-top:10px; }
 .ad-belt-table input { max-width:90px; padding:6px 8px; }
 .ad-belt-pace { color:var(--muted2); white-space:nowrap; }
+
+/* === gemini: profil (kortstilarna kommer från Geminis Kropp-block) === */
+.kr-card {
+  margin-top: 14px;
+  padding: 16px 18px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border2);
+  background: var(--card-grad), var(--bg2);
+  box-shadow: var(--shadow-card), var(--edge-top);
+}
+.kr-card-kicker {
+  font: 700 11px var(--font-sans);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted2);
+}
+.kr-card-desc {
+  margin: 8px 0 0;
+  font: 400 13px/1.45 var(--font-sans);
+  color: var(--muted3);
+}
+/* === gemini: profil === */
+.profile-subnav {
+  margin-top: 12px;
+  margin-bottom: 14px;
+}
+.profile-pane-hidden {
+  display: none !important;
+}
+.pr-placeholder h3 {
+  margin: 4px 0 0;
+  font: 700 17px var(--font-sans);
+  color: var(--text);
+}
+.pr-placeholder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
