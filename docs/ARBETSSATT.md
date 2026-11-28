@@ -25,7 +25,7 @@ Skrivet 2026-11-28 på stationären, för att fortsätta likadant på laptopen
 | Agent | Område i dag | Grenar och commits |
 |---|---|---|
 | **Claude** (stationären, integration) | Den nya startsidan: fyra rutor, dagens pass och prognoskortet. Topbaren med tillbaka, ladda om och profil. Egna sidor för CNS, Sömn, Stress, Träningsstatus och Mot målet. Stresskurvan per dygn i servern (`_stress_breakdown`). Ihopslagning av allt. | Direkt på `feature/mobilapp` |
-| **Codex** | Löparprofilen i Profil. Den regelbaserade träningsstatusen (`training_status.py`, `/api/training-status`, `training-status.js`). De nya flikarna Start · Löpning · Styrka · Hälsa. Hälsa-fliken pågår. | `app/codex`: `d401205`, `b26a372` ihopslagna, `fa87083` (Hälsa) när den är klar |
+| **Codex** | Löparprofilen i Profil. Den regelbaserade träningsstatusen (`training_status.py`, `/api/training-status`, `training-status.js`). De nya flikarna Start · Löpning · Styrka · Hälsa. Hälsa-fliken med klockans mätningar (`halsa.js`, `halsa.css`). | `app/codex`: `d401205`, `b26a372` och `fa87083`, alla ihopslagna |
 | **Gemini** | Profil uppdelad i Löparprofil, Fysiologi och Inställningar. En tidig omskrivning av Kropp. | `app/gemini`: `73d5c2a` ihopslagen. `20b6b17` registrerad men inte intagen (se nedan). |
 
 **Geminis Kropp-commit (`20b6b17`)** byggdes på morgonens gamla Kropp-sida, innan Kropp flyttades
@@ -36,7 +36,8 @@ minikurvor och dagbok med humör och energi, kan byggas in i Hälsa.
 ## Appen som den ser ut nu
 
 - **Bottenmenyn:** Start · Löpning · Styrka · Hälsa. Löpning och Styrka är tomma sidor.
-  Hälsa byggs av Codex.
+  Hälsa visar klockans mätningar: sömn, vilopuls, HRV, stress, Body Battery, andning och
+  syremättnad.
 - **Topbaren:** loggan, eller "‹ föregående sida" på alla sidor utom startsidan. Till höger
   finns ladda om all data och profil.
 - **Startsidan:** fyra rutor (Sömn · CNS · Status · Stress), dagens pass och Mot målet.
@@ -139,7 +140,8 @@ commiten, som med Geminis Kropp.
 
 ## Läget just nu och nästa steg
 
-- [ ] Codex Hälsa-flik (`fa87083` och det som kommer efter) slås ihop när Codex är klar.
+- [x] Codex Hälsa-flik (`fa87083`) är ihopslagen. Alla tre agentgrenarna är nu helt inne i
+      `feature/mobilapp` och kan följa med med `--ff-only`.
 - [ ] Löpning och Styrka är tomma flikar. Plan, Fysiologi, Intensitet och Utveckling
       respektive styrkesidan finns kvar och kan flyttas dit.
 - [ ] Betan på G3 är inte uppdaterad med dagens arbete. Uppdatera den när Hugo vill se allt i
