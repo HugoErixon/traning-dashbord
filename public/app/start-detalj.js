@@ -273,9 +273,85 @@
   }
   window.addEventListener('trainyze:training-status', renderStatusLegend);
 
+  // ─── CNS ────────────────────────────────────────────────────
+  // Samma formel som servern (_cns_score_from_health): 40 % HRV, 30 % sömnpoäng,
+  // 20 % klockans beredskap och 10 % (100 − stress). En del som saknas viktas
+  // bort. Talet överst är /api/today.readiness, samma som rutan och beskedet.
+
+  const CNS_ZONES = [
+    { from: 0, to: 45, tone: 'bad', label: 'Vila eller zon 2' },
+    { from: 45, to: 70, tone: 'watch', label: 'Normalt eller lugnt' },
+    { from: 70, to: 100, tone: 'good', label: 'Redo för kvalitet' },
+  ];
+  const DECISION = { keep: 'Kör enligt plan', reduce: 'Lätta passet', reschedule: 'Flytta passet', rest: 'Vila', no_session: 'Vilodag' };
+
+  function polar(c, r, deg) {
+    const rad = (deg - 90) * Math.PI / 180;
+    return [c + r * Math.cos(rad), c + r * Math.sin(rad)];
+  }
+  function arc(c, r, a, b) {
+    const [x1, y1] = polar(c, r, a), [x2, y2] = polar(c, r, b);
+    return `M${x1.toFixed(2)} ${y1.toFixed(2)} A${r} ${r} 0 ${b - a > 180 ? 1 : 0} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
+  }
+  function cnsGauge(score) {
+    const deg = v => -135 + 270 * v / 100;
+    const zones = CNS_ZONES.map((z, i) => `<path class="sd-zone" data-tone="${z.tone}"
+      d="${arc(60, 50, deg(z.from) + (i ? 2.5 : 0), deg(z.to) - (i < 2 ? 2.5 : 0))}"/>`).join('');
+    let marker = '';
+    if (score != null) {
+      const [x, y] = polar(60, 50, deg(Math.max(0, Math.min(100, score))));
+      marker = `<circle class="sd-marker" cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="7"/>`;
+    }
+    return `<svg class="sd-gauge" viewBox="0 0 120 120" aria-hidden="true">${zones}${marker}</svg>`;
+  }
+
+  function renderCns(health, today) {
+    const score = today?.readiness ?? health?.cns?.score ?? null;
+    const zone = score == null ? null : CNS_ZONES.find(z => score < z.to) || CNS_ZONES[2];
+    const decision = DECISION[today?.action];
+    $('sd-cns-hero').innerHTML = `<div class="sd-cns-hero">
+        <span class="sd-gauge-wrap">${cnsGauge(score)}<strong>${score ?? '–'}</strong><small>av 100</small></span>
+        ${zone ? `<span class="sd-cns-zone" data-tone="${zone.tone}">${esc(zone.label)}</span>` : ''}
+        ${decision ? `<span class="sd-cns-decision">Dagens besked: <b>${esc(decision)}</b></span>` : ''}
+      </div>`;
+
+    const h = health || {};
+    const hrv = h.hrv || {};
+    const hrvPart = hrv.component ?? hrv.pct;
+    const parts = [
+      { label: 'HRV', weight: 40, value: hrvPart == null ? null : Math.min(Number(hrvPart), 100),
+        raw: hrv.lastNightAvg != null ? `${num(hrv.lastNightAvg)} ms` : '' },
+      { label: 'Sömnpoäng', weight: 30, value: h.sleep?.score ?? null, raw: '' },
+      { label: 'Klockans beredskap', weight: 20, value: h.readiness?.score ?? null, raw: '' },
+      { label: 'Låg stress', weight: 10, value: h.stress?.avg != null && h.stress.avg >= 0 ? 100 - Math.min(h.stress.avg, 100) : null,
+        raw: h.stress?.avg != null && h.stress.avg >= 0 ? `stress ${num(h.stress.avg)}` : '' },
+    ];
+    const used = parts.filter(p => p.value != null).reduce((s, p) => s + p.weight, 0) || 1;
+    $('sd-cns-parts').innerHTML = `<h3 class="sd-title">Så räknas talet</h3>
+      <ul class="sd-parts">${parts.map(p => {
+        const tone = p.value == null ? 'none' : p.value >= 70 ? 'good' : p.value >= 45 ? 'watch' : 'bad';
+        const share = p.value == null ? null : Math.round(p.value * p.weight / used);
+        return `<li data-tone="${tone}">
+          <div class="sd-part-head"><b>${esc(p.label)}</b><small>${p.weight} %${p.raw ? ' · ' + esc(p.raw) : ''}</small>
+            <strong>${p.value == null ? '–' : num(p.value)}</strong></div>
+          <div class="sd-part-bar"><i style="width:${p.value == null ? 0 : Math.max(2, p.value)}%"></i></div>
+          ${share != null ? `<em>+${share} poäng</em>` : '<em>saknas i dag</em>'}</li>`;
+      }).join('')}</ul>`;
+
+    $('sd-cns-zones').innerHTML = `<h3 class="sd-title">Gränserna</h3>
+      <ul class="sd-scale-list">${CNS_ZONES.slice().reverse().map(z => `<li data-current="${zone === z}">
+        <span class="sd-swatch" data-tone="${z.tone}"></span><b>${esc(z.label)}</b><small>${z.from}${z.to === 100 ? '+' : '–' + (z.to - 1)}</small></li>`).join('')}</ul>`;
+  }
+
+  async function loadCns() {
+    const [health, today] = await Promise.all([settle(getJson('/api/health')), settle(getJson('/api/today'))]);
+    renderCns(health, today);
+  }
+
   // ─── Ingång ─────────────────────────────────────────────────
 
   window.loadStartDetail = id => {
+    if (id === 'cns') return loadCns();
     if (id === 'stress') return loadStress();
     if (id === 'night') return loadNight();
     if (id === 'trainingstatus') {

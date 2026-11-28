@@ -157,8 +157,8 @@
         <span class="st-visual">${sleepRing(sleepScore)}<span class="st-num">${sleepScore ?? '–'}</span></span>
         <span class="st-cap">${esc(oldNight ? 'Äldre natt' : sleepCaption(sleep))}</span>
       </button>
-      <button type="button" class="st-tile" data-tone="${cnsI.tone}" data-action="goto" data-page="health"
-        aria-label="CNS ${cns ?? 'saknas'}, ${esc(cnsI.text)}. Öppna Läget">
+      <button type="button" class="st-tile" data-tone="${cnsI.tone}" data-action="goto" data-page="cns"
+        aria-label="CNS ${cns ?? 'saknas'}, ${esc(cnsI.text)}. Öppna CNS">
         <span class="st-label">CNS</span>
         <span class="st-visual">${cnsGauge(cns)}<span class="st-num">${cns ?? '–'}</span></span>
         <span class="st-cap">${esc(cnsI.text)}</span>
@@ -378,7 +378,7 @@
     home: 'Idag', morning: 'Morgon', overview: 'Översikt', upcoming: 'Plan', physiology: 'Fysiologi',
     intensity: 'Intensitet', strength: 'Styrka', analysis: 'Utveckling', health: 'Läget', sleep: 'Sömn',
     niggles: 'Känningar', habits: 'Vanor', settings: 'Profil', climate: 'Klimat',
-    trainingstatus: 'Träningsstatus', stress: 'Stress', night: 'Sömn', prognosis: 'Mot målet',
+    trainingstatus: 'Träningsstatus', stress: 'Stress', night: 'Sömn', prognosis: 'Mot målet', cns: 'CNS',
     running: 'Löpning', 'strength-tab': 'Styrka', 'health-tab': 'Hälsa',
   };
   const trail = [];

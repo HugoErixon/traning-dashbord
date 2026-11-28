@@ -119,8 +119,11 @@ Koden ligger i `public/app/start.js` och `start.css`. Den gamla Idag-vyn finns k
 `index.html` inuti `<div class="home-legacy" hidden>` så att delar kan flyttas in igen.
 - **Fyra rutor:** sömnpoäng (`/api/health`), CNS (`/api/today.readiness`, zoner <45/45–69/70+),
   träningsstatus och dagens stress (Garmins dagssnitt, 0–25 vila, 26–50 låg, 51–75 medel,
-  76+ hög). CNS leder till Läget. Sömn, Status och Stress öppnar egna korta sidor
+  76+ hög). Alla fyra öppnar egna korta sidor
   (`start-detalj.js`):
+  - **CNS** (`page-cns`): talet i en mätare med zonerna, dagens besked, de fyra delarna
+    (HRV 40 %, sömnpoäng 30 %, klockans beredskap 20 %, låg stress 10 %) med poängen var och en
+    bidrar med, och gränserna 70+/45–69/0–44.
   - **Sömn i natt** (`page-night`): poäng, tid och sovtider, sömnstadier mot mål (djup 15–25 %,
     REM 20–25 %), HRV, vilopuls och Body Battery mot 7 dagar, och de senaste 14 nätterna mot
     7,5 h.

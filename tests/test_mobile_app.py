@@ -155,7 +155,7 @@ class MobileAppTests(unittest.TestCase):
         html = (ROOT / 'public' / 'app' / 'index.html').read_text(encoding='utf-8')
         app_js = (ROOT / 'public' / 'app' / 'app.js').read_text(encoding='utf-8')
         start_js = (ROOT / 'public' / 'app' / 'start.js').read_text(encoding='utf-8')
-        for page in ('night', 'trainingstatus', 'stress', 'prognosis'):
+        for page in ('night', 'trainingstatus', 'stress', 'prognosis', 'cns'):
             with self.subTest(page=page):
                 self.assertIn(f'id="page-{page}"', html)
                 self.assertIn(f"{page}: 'home'", app_js)

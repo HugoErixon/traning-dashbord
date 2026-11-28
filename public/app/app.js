@@ -1494,7 +1494,7 @@ document.addEventListener('keydown', event => {
   // Markera fliken när en befintlig undersida öppnas via en genväg.
   const NAV_SECTION = {
     home: 'home', overview: 'home', morning: 'home',
-    trainingstatus: 'home', stress: 'home', night: 'home', prognosis: 'home',  // rutornas egna sidor (start-detalj.js, prognos.js)
+    trainingstatus: 'home', stress: 'home', night: 'home', prognosis: 'home', cns: 'home',  // rutornas egna sidor (start-detalj.js, prognos.js)
     upcoming: 'running', physiology: 'running', intensity: 'running', analysis: 'running',
     strength: 'strength-tab',
     health: 'health-tab', sleep: 'health-tab', niggles: 'health-tab', habits: 'health-tab',
@@ -1527,7 +1527,7 @@ document.addEventListener('keydown', event => {
     if (id === 'climate')  { loadWeatherStatus(); loadClimateStatus(); loadClimateHistory(); }
     if (id === 'settings') { loadSettingsPage(); refreshPushUi(); loadPaceProposals(); loadLabTests(); initPaceCalculator(); }
     if (id === 'home') { loadToday(); window.loadStart?.(); }
-    if (id === 'trainingstatus' || id === 'stress' || id === 'night') window.loadStartDetail?.(id);
+    if (id === 'trainingstatus' || id === 'stress' || id === 'night' || id === 'cns') window.loadStartDetail?.(id);
     if (id === 'prognosis') window.loadPrognosis?.();
     if (id === 'morning') window.loadMorning?.();
     if (id === 'overview') { loadHealth(); loadOverview(); loadRacePrediction(); }
