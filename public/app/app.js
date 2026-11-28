@@ -2334,6 +2334,7 @@ document.addEventListener('keydown', event => {
     setButtons(refreshIds, 'Uppdaterar…', 'var(--amber)', true);
     try {
       await fetch('/api/sync', { method: 'POST' });
+      window.loadTrainingStatus?.();
       await Promise.all([loadHealth(), loadRecentActivities(), loadTrainingLoad(), loadPlan(), loadStrain(), loadSessionVerdict(), loadToday(), loadOverview(), loadRacePrediction()]);
       const res = await fetch('/api/refresh', { method: 'POST' });
       const data = await res.json();

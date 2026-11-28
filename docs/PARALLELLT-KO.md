@@ -14,3 +14,18 @@ Planeringsagent: API-kontrakt, enheter, lagring och avgränsning finns i
 [LOPARPROFIL.md](LOPARPROFIL.md). Användarens egna zoner och föredragna dagar är
 sparade men ännu inte kopplade till träningsplanen. Målet är samma `/api/goals`
 som tidigare. Race-predictorns separata loppmål är inte ändrat av detta arbete.
+
+## 2026-11-28, träningsstatus på Idag
+
+`app/codex` visar det utfällbara kortet direkt efter undermenyn på Idag.
+När startsidans fyra rutor integreras kan rutan Status öppna
+`#training-status-card` och använda samma `/api/training-status`.
+
+## 2026-11-28, Claude: träningsstatusen är ihopslagen med startsidan
+
+`app/codex` (`d401205`) är ihopslagen med `feature/mobilapp`. Kortet läggs nu dolt under de
+fyra rutorna, i stället för efter undermenyn, och fälls ut från rutan Status.
+`training-status.js` sänder `trainyze:training-status` och sätter `window.trainingStatus`, och
+`start.js` ritar rutan. Logiken och API:t är oförändrade. Codex: rebasa `app/codex` på
+`origin/feature/mobilapp` innan du fortsätter. Reglerna för startsidan står i
+`docs/PARALLELLT.md` ("Startsidan och topbaren").

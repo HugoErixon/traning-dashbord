@@ -48,9 +48,13 @@ class MobileAppTests(unittest.TestCase):
         self.assertIn(res.status_code, (301, 308))
         self.assertTrue(res.headers['Location'].endswith('/app/'))
 
+    def test_training_status_requires_login(self):
+        self.assertEqual(self.client.get('/api/training-status').status_code, 401)
+
     def test_app_assets_are_served(self):
         for path in ('/app/app.js', '/app/styles.css', '/app/ambient-fibers.js', '/app/manifest.json',
                      '/app/runner-profile.js', '/app/runner-profile.css',
+                     '/app/training-status.js', '/app/training-status.css',
                      '/app/kropp.js', '/app/kropp.css', '/app/morgon.js', '/app/morgon.css', '/app/intro.css',
                      '/app/start.js', '/app/start.css',
                      '/app/icons/icon-192.png', '/app/icons/apple-touch-icon.png',
@@ -141,6 +145,9 @@ class MobileAppTests(unittest.TestCase):
         self.assertLess(home.index('id="st-tiles"'), home.index('id="st-pass"'))
         tiles = home[home.index('id="st-tiles"'):home.index('id="st-pass"')]
         self.assertEqual(re.findall(r'class="st-label">(\w+)<', tiles), ['Sömn', 'CNS', 'Status', 'Stress'])
+        # Rutan Status drivs av träningsstatusen (training-status.js → start.js).
+        self.assertIn('data-tile="status"', tiles)
+        self.assertIn('training-status.js?v=', html)
         # Prognoskortet ligger under dagens pass.
         self.assertLess(home.index('id="st-pass"'), home.index('id="st-goal"'))
 

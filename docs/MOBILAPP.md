@@ -113,8 +113,17 @@ ssh g3 'T=/tmp/tz-test; rm -rf $T; git clone -q ~/traning-dashbord $T && cd $T &
 Koden ligger i `public/app/start.js` och `start.css`. Den gamla Idag-vyn finns kvar i
 `index.html` inuti `<div class="home-legacy" hidden>` så att delar kan flyttas in igen.
 - **Fyra rutor:** sömnpoäng (`/api/health`), CNS (`/api/today.readiness`, zoner <45/45–69/70+),
-  träningsstatus (platshållare, ska byggas) och dagens stress (Garmins dagssnitt, 0–25 vila,
-  26–50 låg, 51–75 medel, 76+ hög). Rutorna leder till Sömn eller Läget.
+  träningsstatus och dagens stress (Garmins dagssnitt, 0–25 vila, 26–50 låg, 51–75 medel,
+  76+ hög). Sömn leder till Sömn, CNS och Stress leder till Läget.
+- **Träningsstatus** (Codex, `training_status.py`, `/api/training-status`,
+  `public/app/training-status.js`): den regelbaserade motsvarigheten till klockans
+  träningsstatus. Den jämför belastningen senaste veckan mot vecka 3–6 bakåt,
+  konditionstrenden (egen prognos, annars tröskelfart eller VO₂max) och HRV/vilopuls mot
+  baslinjen. Lägen: produktiv, bibehåller, återhämtning, formtopp, ansträngd, oproduktiv,
+  tappad form, mycket hög belastning, ökad belastning och samlar underlag. Rutan visar läget,
+  och ett tryck fäller ut kortet med signalerna under rutorna.
+- **Regler för alla agenter** om startsidan finns i `docs/PARALLELLT.md`, under
+  "Startsidan och topbaren".
 - **Dagens pass** (`/api/today.session`, eller dagens genomförda aktivitet). Ett tryck öppnar
   passdetaljerna (`openPlanSessionDetails`) eller aktiviteten.
 - **Mot målet:** Trainyzes egen prognos för måldistansen (`/api/race-predictor`), med mål,

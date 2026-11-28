@@ -98,6 +98,62 @@
     return { tone: 'bad', text: 'Hög' };
   }
 
+  // Träningsstatus: räknas av training_status.py (/api/training-status) och
+  // hämtas av training-status.js, som meddelar resultatet med en händelse.
+  // Rutan visar läget och fäller ut kortet med signalerna under rutorna.
+  const STATUS_LOOK = {
+    productive: { tone: 'good', icon: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>' },
+    peaking: { tone: 'good', icon: '<path d="M3 20l6-9 4 5 3-4 5 8"/><path d="M16 4l.9 1.8 2 .3-1.4 1.4.3 2-1.8-.9-1.8.9.3-2L13.1 6l2-.3z"/>' },
+    maintaining: { tone: 'calm', icon: '<path d="M4 12h14"/><path d="M14 8l4 4-4 4"/>' },
+    recovery: { tone: 'calm', icon: '<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>' },
+    building: { tone: 'calm', icon: '<path d="M6 20V14M12 20V9M18 20V4"/>' },
+    strained: { tone: 'watch', icon: '<path d="M12 8v5"/><path d="M12 16.5v.5"/><circle cx="12" cy="12" r="9"/>' },
+    unproductive: { tone: 'watch', icon: '<path d="M3 7l6 6 4-4 8 8"/><path d="M15 17h6v-6"/>' },
+    detraining: { tone: 'watch', icon: '<path d="M3 7l6 6 4-4 8 8"/><path d="M15 17h6v-6"/>' },
+    overreaching: { tone: 'bad', icon: '<path d="M12 3l10 18H2z"/><path d="M12 10v5"/><path d="M12 18v.5"/>' },
+    insufficient: { tone: 'none', icon: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>' },
+  };
+
+  function statusTile() {
+    const data = window.trainingStatus;
+    if (data === undefined) {
+      return `<div class="st-tile" data-tile="status" data-tone="none"><span class="st-label">Status</span>
+        <span class="st-visual"><span class="st-status-ring"></span></span><span class="st-cap">Laddar…</span></div>`;
+    }
+    const look = STATUS_LOOK[data?.state] || STATUS_LOOK.insufficient;
+    const text = data ? data.label : 'Otillgänglig';
+    const open = !document.getElementById('training-status-card')?.hidden;
+    return `<button type="button" class="st-tile" data-tile="status" data-tone="${data ? look.tone : 'none'}"
+        aria-expanded="${open}" aria-controls="training-status-card" aria-label="Träningsstatus: ${esc(text)}. Visa detaljer">
+        <span class="st-label">Status</span>
+        <span class="st-visual"><span class="st-status-ring"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor"
+          stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${look.icon}</svg></span></span>
+        <span class="st-cap">${esc(text)}</span>
+      </button>`;
+  }
+
+  function renderStatusTile() {
+    const tile = document.querySelector('#st-tiles [data-tile="status"]');
+    if (tile) tile.outerHTML = statusTile();
+  }
+  window.addEventListener('trainyze:training-status', renderStatusTile);
+  // Kortets egen pil stänger hela kortet; rutan öppnar det igen.
+  document.getElementById('training-status-card')?.addEventListener('toggle', event => {
+    const card = event.currentTarget;
+    if (card.open || card.hidden) return;
+    card.hidden = true;
+    card.open = true;
+    document.querySelector('#st-tiles [data-tile="status"]')?.setAttribute('aria-expanded', 'false');
+  });
+
+  function toggleStatus() {
+    const card = document.getElementById('training-status-card');
+    if (!card) return;
+    card.hidden = !card.hidden;
+    card.open = true;
+    document.querySelector('#st-tiles [data-tile="status"]')?.setAttribute('aria-expanded', String(!card.hidden));
+  }
+
   // ─── Rutorna ────────────────────────────────────────────────
 
   function renderTiles(health, today) {
@@ -124,13 +180,7 @@
         <span class="st-visual">${cnsGauge(cns)}<span class="st-num">${cns ?? '–'}</span></span>
         <span class="st-cap">${esc(cnsI.text)}</span>
       </button>
-      <div class="st-tile st-tile-soon" aria-label="Träningsstatus, kommer snart">
-        <span class="st-label">Status</span>
-        <span class="st-visual"><span class="st-soon-ring" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-5 4 4 8-8"/><path d="M15 8h5v5"/></svg>
-        </span></span>
-        <span class="st-cap">Kommer snart</span>
-      </div>
+      ${statusTile()}
       <button type="button" class="st-tile" data-tone="${stressI.tone}" data-action="goto" data-page="health"
         aria-label="Stress i dag ${stressAvg ?? 'saknas'}, ${esc(stressI.text)}. Öppna Läget">
         <span class="st-label">Stress</span>
@@ -418,6 +468,7 @@
     'topbar-refresh': refreshAll,
   };
   document.addEventListener('click', event => {
+    if (event.target.closest('#st-tiles [data-tile="status"]')) return toggleStatus();
     const el = event.target.closest('#st-pass, #st-goal, #topbar-back, #topbar-refresh');
     if (el) CLICKS[el.id]();
   });

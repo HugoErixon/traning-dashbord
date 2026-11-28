@@ -57,10 +57,14 @@ button.st-tile:focus-visible, .st-pass:focus-visible { outline: 2px solid var(--
 .st-cap { font-size: 11px; line-height: 1.25; color: var(--muted3); min-height: 2.5em;
   display: flex; align-items: flex-start; justify-content: center; padding: 0 2px; overflow-wrap: anywhere; }
 
-.st-tile-soon { cursor: default; border-style: dashed; background: transparent; }
-.st-tile-soon .st-cap { color: var(--muted); }
-.st-soon-ring { width: 82%; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center;
-  border: 2px dashed var(--border3); color: var(--muted); }
+/* Träningsstatus: ikon i en ring i statusens färg. Kortet med signalerna
+   (training-status.js) fälls ut under rutorna. */
+.st-status-ring { width: 82%; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center;
+  color: var(--tone); background: color-mix(in srgb, var(--tone) 14%, var(--bg3));
+  border: 2px solid color-mix(in srgb, var(--tone) 55%, transparent); }
+.st-tile[data-tone="none"] .st-status-ring { border-style: dashed; border-color: var(--border3); background: transparent; }
+.st-tile[data-tile="status"][aria-expanded="true"] { border-color: color-mix(in srgb, var(--tone) 55%, transparent); }
+.training-status.training-status-sheet { margin: 10px 0 0; }
 
 /* ── Dagens pass ──────────────────────────────────────────── */
 .st-pass {

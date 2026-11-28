@@ -33,6 +33,7 @@
   <link rel="stylesheet" href="runner-profile.css?v=__ASSETV__">
   <link rel="stylesheet" href="kropp.css?v=__ASSETV__">
   <link rel="stylesheet" href="morgon.css?v=__ASSETV__">
+  <link rel="stylesheet" href="training-status.css?v=__ASSETV__">
   <link rel="stylesheet" href="traning.css?v=__ASSETV__">
   <link rel="stylesheet" href="start.css?v=__ASSETV__">
   <link rel="stylesheet" href="intro.css?v=__ASSETV__">
@@ -341,13 +342,15 @@
       <div class="subnav" role="tablist" aria-label="Undervyer"><button type="button" class="subnav-item active" data-action="goto" data-page="home">Idag</button><button type="button" class="subnav-item" data-action="goto" data-page="morning">Morgon</button><button type="button" class="subnav-item" data-action="goto" data-page="overview">Översikt</button></div>
 
       <!-- NY STARTSIDA (start.js, start.css): fyra rutor (sömn, CNS, träningsstatus,
-           stress) och dagens pass. Fler delar läggs till under den här. -->
+           stress), dagens pass och prognosen mot målet. Träningsstatusens kort
+           (training-status.js) läggs dolt under rutorna och fälls ut från rutan Status.
+           Fler delar läggs till under den här, se docs/MOBILAPP.md. -->
       <section class="st-home" aria-labelledby="st-title">
         <div class="st-head"><h2 id="st-title">Idag</h2><span class="st-date" id="st-date"></span></div>
         <div class="st-tiles" id="st-tiles">
           <div class="st-tile"><span class="st-label">Sömn</span><span class="st-visual"></span><span class="st-cap">Laddar…</span></div>
           <div class="st-tile"><span class="st-label">CNS</span><span class="st-visual"></span><span class="st-cap">Laddar…</span></div>
-          <div class="st-tile st-tile-soon"><span class="st-label">Status</span><span class="st-visual"></span><span class="st-cap">Kommer snart</span></div>
+          <div class="st-tile" data-tile="status"><span class="st-label">Status</span><span class="st-visual"></span><span class="st-cap">Laddar…</span></div>
           <div class="st-tile"><span class="st-label">Stress</span><span class="st-visual"></span><span class="st-cap">Laddar…</span></div>
         </div>
         <div class="st-section">Dagens pass</div>
@@ -1418,6 +1421,7 @@
 <script src="runner-profile.js?v=__ASSETV__"></script>
 <script src="kropp.js?v=__ASSETV__"></script>
 <script src="morgon.js?v=__ASSETV__"></script>
+<script src="training-status.js?v=__ASSETV__"></script>
 <script src="traning.js?v=__ASSETV__"></script>
 <script src="start.js?v=__ASSETV__"></script>
 </body>

@@ -23,6 +23,37 @@ fungerar parallellt i alla tre mapparna. Första gången måste man logga in i v
 
 Gemensam princip: allt nytt ska bygga på inbyggda funktioner och regler, inte på AI-anrop.
 
+### Startsidan och topbaren (gäller alla agenter, sedan 2026-11-28)
+
+Start → Idag är **den nya startsidan**. Den ägs av `public/app/start.js` och `start.css`
+(klasser med prefixet `st-`). Uppifrån och ned:
+
+1. **Topbaren** (gemensam för alla sidor): loggan eller tillbaka-knappen till vänster.
+   Tillbaka-knappen visas på alla sidor utom Idag. Till höger finns ladda om all data och
+   profil. Topbaren byggs inte om per sida.
+2. **Fyra rutor** i fast ordning: Sömn · CNS · Status · Stress.
+3. **Dagens pass** (`#st-pass`).
+4. **Mot målet** (`#st-goal`): Trainyzes egen prognos, aldrig Garmins.
+5. Nya delar läggs till **under** dessa.
+
+Regler:
+- **Nya kort på startsidan:** lägg logiken i din egen fil och placera kortet i
+  `<section class="st-home">` i `index.html`. Rör inte de fyra rutornas ordning eller
+  `start.js` utan att skriva i `docs/PARALLELLT-KO.md`.
+- **Data till en ruta** levereras som en egen fil som hämtar sitt API och sedan sänder en
+  händelse på `window`. Rutan i `start.js` lyssnar på den. Mönstret är träningsstatusen:
+  `training-status.js` (Codex) hämtar `/api/training-status`, sätter
+  `window.trainingStatus` och sänder `trainyze:training-status`. Rutan Status visar läget,
+  och ett tryck fäller ut `#training-status-card`, som ligger dolt under rutorna.
+- **Gör inte startsidan längre än nödvändigt:** det som syns ovanför bottenmenyn ska fortsatt
+  vara rutorna, passet och prognosen. Detaljer hör hemma på undersidorna.
+- **Den gamla Idag-vyn** ligger dold i `<div class="home-legacy" hidden>`. Flytta ut en del
+  därifrån i stället för att bygga en ny kopia.
+- **Navigering:** använd `goto(sida)`. Tillbaka-knappen spårar sidbytena själv
+  (`start.js`), så du behöver inte göra något för att den ska fungera på en ny sida. Lägg till
+  sidans namn i `PAGE_NAMES` i `start.js`, så visar knappen rätt etikett.
+- **Allt är regelbaserat**, inga AI-anrop. Det gäller rutor och kort lika mycket som planen.
+
 ### Lägg nytt i egna filer
 
 `public/app/app.js` är ett vanligt skript där all kod ligger på toppnivå, så alla funktioner är
