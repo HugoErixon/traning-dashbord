@@ -29,3 +29,10 @@ fyra rutorna, i stället för efter undermenyn, och fälls ut från rutan Status
 `start.js` ritar rutan. Logiken och API:t är oförändrade. Codex: rebasa `app/codex` på
 `origin/feature/mobilapp` innan du fortsätter. Reglerna för startsidan står i
 `docs/PARALLELLT.md` ("Startsidan och topbaren").
+
+## 2026-11-28, Claude: rutorna öppnar egna sidor
+
+Hugo vill att rutorna Sömn, Status och Stress leder till egna korta sidor och inte till långa
+översikter. `#training-status-card` ligger därför nu på `page-trainingstatus` (i `#ts-slot`)
+och inte under rutorna. Servern skickar dessutom `health.stress.day` (kurva per kvart och tid
+per stressnivå, se `_stress_breakdown()`).

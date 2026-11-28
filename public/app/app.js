@@ -1497,6 +1497,7 @@ document.addEventListener('keydown', event => {
   //   Kropp: Läget, Sömn, Känningar, Vanor (kropp.js) · Profil: Profil, Klimat
   const NAV_SECTION = {
     home: 'home', overview: 'home', morning: 'home',
+    trainingstatus: 'home', stress: 'home', night: 'home',  // rutornas egna sidor (start-detalj.js)
     upcoming: 'upcoming', physiology: 'upcoming', intensity: 'upcoming', strength: 'upcoming', analysis: 'upcoming',
     health: 'health', sleep: 'health', niggles: 'health', habits: 'health',
     settings: 'settings', climate: 'settings',
@@ -1529,6 +1530,7 @@ document.addEventListener('keydown', event => {
     if (id === 'climate')  { loadWeatherStatus(); loadClimateStatus(); loadClimateHistory(); }
     if (id === 'settings') { loadSettingsPage(); refreshPushUi(); loadPaceProposals(); loadLabTests(); initPaceCalculator(); }
     if (id === 'home') { loadToday(); window.loadStart?.(); }
+    if (id === 'trainingstatus' || id === 'stress' || id === 'night') window.loadStartDetail?.(id);
     if (id === 'morning') window.loadMorning?.();
     if (id === 'overview') { loadHealth(); loadOverview(); loadRacePrediction(); }
   }

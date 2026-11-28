@@ -1,0 +1,286 @@
+// Rutornas egna sidor i mobilappen: Träningsstatus, Stress och Sömn i natt.
+//
+// En ruta på startsidan (start.js) öppnar en kort sida om just det måttet i
+// stället för en lång översiktssida. Laddas efter app.js och start.js och
+// anropas av goto() via window.loadStartDetail(id). Allt är regelbaserat:
+// stressnivåerna är Garmins egna gränser, normalnivån är medel ± en
+// standardavvikelse av dina tidigare dagar och sömnmålet är 7,5 timmar
+// (samma som sleep_analysis.py).
+(() => {
+  const $ = id => document.getElementById(id);
+  const esc = value => escapeHtml(String(value ?? ''));
+  const num = (value, digits = 0) => value == null || !Number.isFinite(Number(value)) ? '–'
+    : Number(value).toLocaleString('sv-SE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const hm = minutes => {
+    if (minutes == null) return '–';
+    const m = Math.round(minutes), h = Math.floor(m / 60);
+    return h ? `${h} h ${String(m % 60).padStart(2, '0')} min` : `${m} min`;
+  };
+  const clock = date => date.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' });
+  const shortDate = iso => new Date(iso + 'T12:00:00').toLocaleDateString('sv-SE', { day: 'numeric', month: 'short' });
+
+  async function getJson(url) {
+    const res = await fetch(url);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.message || data.error || 'Kunde inte hämtas.');
+    return data;
+  }
+  const settle = async promise => { try { return await promise; } catch { return null; } };
+  // Datum från databasen ska vara 'YYYY-MM-DD'; skulle de komma som en
+  // HTTP-datumsträng räknas de om till lokal dag.
+  const isoOf = value => /^\d{4}-\d{2}-\d{2}/.test(String(value)) ? String(value).slice(0, 10) : localDateKey(new Date(value));
+
+  // Normalnivå = medel ± en standardavvikelse, minst sju tidigare dagar.
+  function baseline(values) {
+    const list = values.filter(v => Number.isFinite(v));
+    if (list.length < 7) return null;
+    const mean = list.reduce((a, b) => a + b, 0) / list.length;
+    const sd = Math.sqrt(list.reduce((a, b) => a + (b - mean) ** 2, 0) / list.length);
+    return { mean, lo: mean - sd, hi: mean + sd };
+  }
+
+  // ─── Stress ─────────────────────────────────────────────────
+
+  const STRESS = [
+    { key: 'rest', label: 'Vila', upper: 25, tone: 'calm', text: 'Kroppen återhämtar sig, oftast i sömn eller lugn vila.' },
+    { key: 'low', label: 'Låg', upper: 50, tone: 'good', text: 'Vardaglig belastning utan större påfrestning.' },
+    { key: 'medium', label: 'Medel', upper: 75, tone: 'watch', text: 'Tydlig påfrestning, till exempel möten, värme eller trötthet.' },
+    { key: 'high', label: 'Hög', upper: 100, tone: 'bad', text: 'Kraftig påfrestning. Många timmar här tär på återhämtningen.' },
+  ];
+  const stressLevel = value => value == null || value < 0 ? null : STRESS.find(s => value <= s.upper);
+
+  function stressCurve(day) {
+    const points = day.curve || [];
+    if (!points.length) return '';
+    const w = 320, h = 110, top = 6, bottom = 18;
+    const start = new Date(points[0][0]);
+    start.setHours(0, 0, 0, 0);
+    const t0 = start.getTime(), t1 = t0 + 864e5;
+    const bw = (w / 96);
+    const x = t => (t - t0) / (t1 - t0) * w;
+    const y = v => top + (1 - v / 100) * (h - top - bottom);
+    const bars = points.map(([t, v]) => {
+      if (v == null) return `<rect class="sd-bar" data-tone="activity" x="${x(t).toFixed(1)}" y="${(h - bottom - 4).toFixed(1)}" width="${(bw - 0.6).toFixed(1)}" height="4"/>`;
+      const level = stressLevel(v);
+      return `<rect class="sd-bar" data-tone="${level.tone}" x="${x(t).toFixed(1)}" y="${y(v).toFixed(1)}" width="${(bw - 0.6).toFixed(1)}" height="${(h - bottom - y(v)).toFixed(1)}"/>`;
+    }).join('');
+    const ticks = [0, 6, 12, 18, 24].map(hh => `<text class="sd-axis" x="${(hh / 24 * w).toFixed(1)}" y="${h - 4}" text-anchor="${hh === 0 ? 'start' : hh === 24 ? 'end' : 'middle'}">${String(hh).padStart(2, '0')}</text>`).join('');
+    const grid = [25, 50, 75].map(v => `<line class="sd-grid" x1="0" x2="${w}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/>`).join('');
+    return `<svg class="sd-chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Stress under dygnet">${grid}${bars}${ticks}</svg>`;
+  }
+
+  function renderStress(health, history) {
+    const stress = health?.stress || {};
+    const avg = stress.avg != null && stress.avg >= 0 ? stress.avg : null;
+    const level = stressLevel(avg);
+    const values = history?.values || [];
+    const todayIso = localDateKey(new Date());
+    const base = baseline(values.filter(v => v.date !== todayIso).map(v => Number(v.value)));
+    $('sd-stress-date').textContent = new Date().toLocaleDateString('sv-SE', { weekday: 'long', day: 'numeric', month: 'long' });
+
+    let compare = '';
+    if (avg != null && base) {
+      const where = avg < base.lo ? 'Lägre än du brukar' : avg > base.hi ? 'Högre än du brukar' : 'Som du brukar';
+      compare = `<p class="sd-note">${where}. Ditt normala dagssnitt är ${num(base.lo)}–${num(base.hi)}.</p>`;
+    }
+    $('sd-stress-hero').innerHTML = avg == null
+      ? '<p class="sd-empty">Ingen stressmätning från klockan i dag ännu.</p>'
+      : `<div class="sd-hero-row">
+          <span class="sd-big-dot" data-tone="${level.tone}">${num(avg)}</span>
+          <span class="sd-hero-text"><strong>${esc(level.label)} stress</strong>
+            <small>Dagssnitt${stress.max != null ? ` · högsta ${num(stress.max)}` : ''}</small></span>
+        </div>${compare}`;
+
+    const day = stress.day;
+    const dayEl = $('sd-stress-day');
+    if (day && day.curve?.length) {
+      const total = STRESS.reduce((s, l) => s + (day.minutes?.[l.key] || 0), 0) || 1;
+      dayEl.hidden = false;
+      dayEl.innerHTML = `<h3 class="sd-title">Under dygnet</h3>
+        ${stressCurve(day)}
+        <div class="sd-stack" aria-hidden="true">${STRESS.map(l => `<i data-tone="${l.tone}" style="flex:${day.minutes?.[l.key] || 0}"></i>`).join('')}</div>
+        <ul class="sd-legend">${STRESS.map(l => `<li><span class="sd-swatch" data-tone="${l.tone}"></span>${l.label}
+          <b>${hm(day.minutes?.[l.key] || 0)}</b><small>${Math.round((day.minutes?.[l.key] || 0) / total * 100)} %</small></li>`).join('')}
+          ${day.activityMin ? `<li><span class="sd-swatch" data-tone="activity"></span>Aktivitet<b>${hm(day.activityMin)}</b><small>mäts inte</small></li>` : ''}</ul>`;
+    } else {
+      dayEl.hidden = true;
+    }
+
+    const recent = values.slice(-30);
+    const trendEl = $('sd-stress-trend');
+    if (recent.length >= 2) {
+      const w = 320, h = 90, gap = 2;
+      const bw = w / recent.length;
+      const y = v => h - (Math.min(v, 100) / 100) * (h - 4);
+      const band = base ? `<rect class="sd-band" x="0" width="${w}" y="${y(base.hi).toFixed(1)}" height="${(y(base.lo) - y(base.hi)).toFixed(1)}"/>` : '';
+      const bars = recent.map((v, i) => {
+        const value = Number(v.value), lvl = stressLevel(value);
+        return `<rect class="sd-bar" data-tone="${lvl ? lvl.tone : 'activity'}" data-today="${v.date === todayIso}"
+          x="${(i * bw + gap / 2).toFixed(1)}" y="${y(value).toFixed(1)}" width="${(bw - gap).toFixed(1)}" height="${(h - y(value)).toFixed(1)}"/>`;
+      }).join('');
+      trendEl.innerHTML = `<h3 class="sd-title">Senaste ${recent.length} dagarna</h3>
+        <svg class="sd-chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Dagssnitt för stress">${band}${bars}</svg>
+        <div class="sd-axis-row"><span>${esc(shortDate(recent[0].date))}</span><span>${base ? 'Skuggat = ditt normala' : ''}</span><span>${esc(shortDate(recent.at(-1).date))}</span></div>`;
+    } else {
+      trendEl.innerHTML = '<h3 class="sd-title">Över tid</h3><p class="sd-empty">För få dagar med stressmätning än.</p>';
+    }
+
+    const bb = health?.bodyBattery || {};
+    const bbEl = $('sd-stress-battery');
+    bbEl.hidden = bb.current == null && bb.charged == null;
+    if (!bbEl.hidden) {
+      bbEl.innerHTML = `<h3 class="sd-title">Body Battery</h3>
+        <div class="sd-trio">
+          <div><small>Nu</small><strong>${num(bb.current)}</strong></div>
+          <div><small>Laddat</small><strong data-tone="good">+${num(bb.charged)}</strong></div>
+          <div><small>Förbrukat</small><strong data-tone="watch">−${num(bb.drained)}</strong></div>
+        </div>
+        <p class="sd-note">Stress tömmer batteriet och vila laddar det. Mycket tid i medel eller hög stress syns som ett snabbare fall.</p>`;
+    }
+
+    $('sd-stress-scale').innerHTML = `<h3 class="sd-title">Så läser du skalan</h3>
+      <ul class="sd-scale-list">${STRESS.map((l, i) => `<li data-current="${level?.key === l.key}">
+        <span class="sd-swatch" data-tone="${l.tone}"></span><b>${l.label}</b><small>${i ? STRESS[i - 1].upper + 1 : 0}–${l.upper}</small><p>${l.text}</p></li>`).join('')}</ul>`;
+  }
+
+  async function loadStress() {
+    const [health, history] = await Promise.all([settle(getJson('/api/health')), settle(getJson('/api/health/stress-history?days=30'))]);
+    if (history?.values) history.values = history.values.map(v => ({ ...v, date: isoOf(v.date) }));
+    renderStress(health, history);
+  }
+
+  // ─── Sömn i natt ────────────────────────────────────────────
+
+  const SLEEP_TARGET_H = 7.5;
+  const STAGES = [
+    { key: 'deep', label: 'Djup', target: [15, 25] },
+    { key: 'rem', label: 'REM', target: [20, 25] },
+    { key: 'light', label: 'Lätt', target: null },
+    { key: 'awake', label: 'Vaken', target: null },
+  ];
+
+  function ring(score) {
+    const r = 46, c = 2 * Math.PI * r;
+    const fill = score == null ? 0 : Math.max(0, Math.min(100, score)) / 100;
+    return `<svg class="sd-ring" viewBox="0 0 108 108" aria-hidden="true"><circle class="sd-ring-track" cx="54" cy="54" r="${r}"/>
+      <circle class="sd-ring-prog" cx="54" cy="54" r="${r}" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${(c * (1 - fill)).toFixed(1)}" transform="rotate(-90 54 54)"/></svg>`;
+  }
+
+  const parseGMT = value => {
+    if (!value) return null;
+    if (typeof value === 'number') return new Date(value);
+    return new Date(String(value).replace(' ', 'T') + 'Z');
+  };
+
+  function renderNight(health, sleepData) {
+    const sleep = health?.sleep || {};
+    const nights = sleepData?.nights || [];
+    const score = sleep.score ?? null;
+    const total = sleep.totalSec || 0;
+    const tone = score == null ? 'none' : score >= 80 ? 'good' : score >= 60 ? 'watch' : 'bad';
+    const verdict = !total ? 'Ingen sömn registrerad i natt'
+      : score >= 80 ? 'God återhämtning' : score >= 60 ? 'Godkänt, men det finns mer att hämta' : 'Prioritera sömnen i natt';
+    const night = nights.find(n => n.date === sleep.sourceDate) || null;
+    const start = parseGMT(sleep.startGMT), end = parseGMT(sleep.endGMT);
+    const times = start && end ? `${clock(start)} → ${clock(end)}`
+      : night?.sleep_start && night?.sleep_end ? `${night.sleep_start} → ${night.sleep_end}` : '';
+    $('sd-night-date').textContent = sleep.fallback && sleep.sourceDate
+      ? `Natten till ${shortDate(sleep.sourceDate)} · klockan har inte synkat i natt än` : 'I natt';
+
+    $('sd-night-hero').innerHTML = `<div class="sd-hero-row">
+        <span class="sd-ring-wrap" data-tone="${tone}">${ring(score)}<strong>${score ?? '–'}</strong></span>
+        <span class="sd-hero-text"><strong>${esc(verdict)}</strong>
+          <small>${total ? hm(total / 60) + ' sömn' : ''}${times ? ' · ' + esc(times) : ''}</small></span>
+      </div>`;
+
+    const pct = { deep: sleep.deepPct, rem: sleep.remPct, light: sleep.lightPct, awake: sleep.awakePct };
+    $('sd-night-stages').innerHTML = !total ? '<h3 class="sd-title">Sömnstadier</h3><p class="sd-empty">Inga sömnstadier i natt.</p>'
+      : `<h3 class="sd-title">Sömnstadier</h3>
+        <div class="sd-stack sd-stack-tall" aria-hidden="true">${STAGES.map(s => `<i data-stage="${s.key}" style="flex:${pct[s.key] || 0}"></i>`).join('')}</div>
+        <ul class="sd-legend">${STAGES.map(s => {
+          const p = pct[s.key] || 0;
+          const ok = s.target ? (p >= s.target[0] && p <= s.target[1] ? 'ok' : p < s.target[0] ? 'low' : 'high') : '';
+          return `<li><span class="sd-swatch" data-stage="${s.key}"></span>${s.label}<b>${hm(p / 100 * total / 60)}</b>
+            <small>${p} %${s.target ? ` · mål ${s.target[0]}–${s.target[1]} %` : ''}</small>${ok && ok !== 'ok' ? `<em data-state="${ok}">${ok === 'low' ? 'Under' : 'Över'}</em>` : ''}</li>`;
+        }).join('')}</ul>`;
+
+    const hrv = health?.hrv || {}, rhr = health?.restingHR || {}, bb = health?.bodyBattery || {};
+    const delta = (now, ref, better) => {
+      if (now == null || ref == null) return '';
+      const d = Math.round(now - ref);
+      if (!d) return '<em data-state="ok">som snittet</em>';
+      const good = better === 'high' ? d > 0 : d < 0;
+      return `<em data-state="${good ? 'ok' : 'low'}">${d > 0 ? '+' : '−'}${Math.abs(d)} mot 7 d</em>`;
+    };
+    $('sd-night-recovery').innerHTML = `<h3 class="sd-title">Nattens återhämtning</h3>
+      <div class="sd-trio">
+        <div><small>HRV</small><strong>${num(hrv.lastNightAvg)}<span> ms</span></strong>${delta(hrv.lastNightAvg, hrv.weeklyAvg, 'high')}</div>
+        <div><small>Vilopuls</small><strong>${num(rhr.value)}<span> bpm</span></strong>${delta(rhr.value, rhr.sevenDayAvg, 'low')}</div>
+        <div><small>Body Battery</small><strong>${bb.charged != null ? '+' + num(bb.charged) : '–'}</strong><em data-state="ok">laddat</em></div>
+      </div>`;
+
+    const recent = nights.filter(n => n.sleep_hours != null).slice(0, 14).reverse();
+    const debt = sleepData?.summary?.debt;
+    if (recent.length >= 2) {
+      const w = 320, h = 96, gap = 3, maxH = Math.max(10, ...recent.map(n => n.sleep_hours));
+      const bw = w / recent.length;
+      const y = v => h - v / maxH * (h - 4);
+      const bars = recent.map((n, i) => `<rect class="sd-bar" data-tone="${n.sleep_hours >= SLEEP_TARGET_H ? 'good' : n.sleep_hours >= 6.5 ? 'watch' : 'bad'}"
+        data-today="${n.date === sleep.sourceDate}" x="${(i * bw + gap / 2).toFixed(1)}" y="${y(n.sleep_hours).toFixed(1)}"
+        width="${(bw - gap).toFixed(1)}" height="${(h - y(n.sleep_hours)).toFixed(1)}"/>`).join('');
+      const target = `<line class="sd-target" x1="0" x2="${w}" y1="${y(SLEEP_TARGET_H).toFixed(1)}" y2="${y(SLEEP_TARGET_H).toFixed(1)}"/>`;
+      $('sd-night-trend').innerHTML = `<h3 class="sd-title">Senaste ${recent.length} nätterna</h3>
+        <svg class="sd-chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Sömntimmar per natt">${bars}${target}</svg>
+        <div class="sd-axis-row"><span>${esc(shortDate(recent[0].date))}</span><span>Streckat = ${num(SLEEP_TARGET_H, 1)} h</span><span>${esc(shortDate(recent.at(-1).date))}</span></div>
+        ${debt ? `<p class="sd-note">Senaste ${debt.nights} nätterna: snitt ${num(debt.averageH, 1)} h${debt.debtH > 0
+          ? ` · ${num(debt.debtH, 1)} h under målet` : ' · målet nått'}.</p>` : ''}`;
+    } else {
+      $('sd-night-trend').innerHTML = '<h3 class="sd-title">Över tid</h3><p class="sd-empty">För få nätter registrerade än.</p>';
+    }
+  }
+
+  async function loadNight() {
+    const [health, sleep] = await Promise.all([settle(getJson('/api/health')), settle(getJson('/api/sleep?days=21'))]);
+    if (sleep?.nights) sleep.nights = sleep.nights.map(n => ({ ...n, date: isoOf(n.date) }));
+    renderNight(health, sleep);
+  }
+
+  // ─── Träningsstatus ─────────────────────────────────────────
+  // Kortet med läget och signalerna kommer från training-status.js (Codex)
+  // och läggs i #ts-slot. Här ritas förklaringen av alla lägen.
+
+  const TS_STATES = [
+    ['productive', 'Produktiv', 'Formen stiger vid en belastning nära din vanliga.'],
+    ['maintaining', 'Bibehåller', 'Formen står still vid din vanliga belastning.'],
+    ['building', 'Ökad belastning', 'Mer träning än vanligt. Bra i lagom doser.'],
+    ['recovery', 'Återhämtning', 'Lättare vecka än vanligt.'],
+    ['peaking', 'Formtopp på gång', 'Nedtrappning inför lopp med bibehållen form.'],
+    ['strained', 'Ansträngd', 'HRV eller vilopuls avviker från din baslinje.'],
+    ['unproductive', 'Oproduktiv', 'Formen sjunker trots vanlig belastning.'],
+    ['detraining', 'Tappad träningsform', 'Flera lätta veckor och sjunkande form.'],
+    ['overreaching', 'Mycket hög belastning', 'Långt över vanligt och sämre återhämtning.'],
+    ['insufficient', 'Samlar underlag', 'Fler pass eller mätningar behövs.'],
+  ];
+
+  function renderStatusLegend() {
+    const el = $('sd-ts-legend');
+    if (!el) return;
+    const current = window.trainingStatus?.state;
+    el.innerHTML = `<h3 class="sd-title">Lägena</h3>
+      <ul class="sd-states">${TS_STATES.map(([key, label, text]) =>
+        `<li data-current="${key === current}"><b>${esc(label)}</b><p>${esc(text)}</p></li>`).join('')}</ul>
+      <p class="sd-note">Allt räknas med fasta regler ur dina egna pass, din prognos och dina morgonmätningar.</p>`;
+  }
+  window.addEventListener('trainyze:training-status', renderStatusLegend);
+
+  // ─── Ingång ─────────────────────────────────────────────────
+
+  window.loadStartDetail = id => {
+    if (id === 'stress') return loadStress();
+    if (id === 'night') return loadNight();
+    if (id === 'trainingstatus') {
+      renderStatusLegend();
+      return window.loadTrainingStatus?.();
+    }
+  };
+})();

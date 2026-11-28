@@ -56,7 +56,7 @@ class MobileAppTests(unittest.TestCase):
                      '/app/runner-profile.js', '/app/runner-profile.css',
                      '/app/training-status.js', '/app/training-status.css',
                      '/app/kropp.js', '/app/kropp.css', '/app/morgon.js', '/app/morgon.css', '/app/intro.css',
-                     '/app/start.js', '/app/start.css',
+                     '/app/start.js', '/app/start.css', '/app/start-detalj.js', '/app/start-detalj.css',
                      '/app/icons/icon-192.png', '/app/icons/apple-touch-icon.png',
                      '/app/sw.js'):
             with self.subTest(path=path):
@@ -150,6 +150,19 @@ class MobileAppTests(unittest.TestCase):
         self.assertIn('training-status.js?v=', html)
         # Prognoskortet ligger under dagens pass.
         self.assertLess(home.index('id="st-pass"'), home.index('id="st-goal"'))
+
+    def test_tiles_open_their_own_pages_under_start(self):
+        # Sömn, Status och Stress öppnar egna korta sidor, inte långa översikter.
+        html = (ROOT / 'public' / 'app' / 'index.html').read_text(encoding='utf-8')
+        app_js = (ROOT / 'public' / 'app' / 'app.js').read_text(encoding='utf-8')
+        start_js = (ROOT / 'public' / 'app' / 'start.js').read_text(encoding='utf-8')
+        for page in ('night', 'trainingstatus', 'stress'):
+            with self.subTest(page=page):
+                self.assertIn(f'id="page-{page}"', html)
+                self.assertIn(f"{page}: 'home'", app_js)
+                self.assertIn(f'data-page="{page}"', start_js)
+        self.assertIn('id="ts-slot"', html)
+        self.assertLess(html.index('start.js?v='), html.index('start-detalj.js?v='))
 
     def test_topbar_has_back_refresh_and_profile_on_one_row(self):
         html = (ROOT / 'public' / 'app' / 'index.html').read_text(encoding='utf-8')

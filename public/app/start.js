@@ -122,9 +122,8 @@
     }
     const look = STATUS_LOOK[data?.state] || STATUS_LOOK.insufficient;
     const text = data ? data.label : 'Otillgänglig';
-    const open = !document.getElementById('training-status-card')?.hidden;
     return `<button type="button" class="st-tile" data-tile="status" data-tone="${data ? look.tone : 'none'}"
-        aria-expanded="${open}" aria-controls="training-status-card" aria-label="Träningsstatus: ${esc(text)}. Visa detaljer">
+        data-action="goto" data-page="trainingstatus" aria-label="Träningsstatus: ${esc(text)}. Öppna träningsstatus">
         <span class="st-label">Status</span>
         <span class="st-visual"><span class="st-status-ring"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor"
           stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${look.icon}</svg></span></span>
@@ -137,22 +136,6 @@
     if (tile) tile.outerHTML = statusTile();
   }
   window.addEventListener('trainyze:training-status', renderStatusTile);
-  // Kortets egen pil stänger hela kortet; rutan öppnar det igen.
-  document.getElementById('training-status-card')?.addEventListener('toggle', event => {
-    const card = event.currentTarget;
-    if (card.open || card.hidden) return;
-    card.hidden = true;
-    card.open = true;
-    document.querySelector('#st-tiles [data-tile="status"]')?.setAttribute('aria-expanded', 'false');
-  });
-
-  function toggleStatus() {
-    const card = document.getElementById('training-status-card');
-    if (!card) return;
-    card.hidden = !card.hidden;
-    card.open = true;
-    document.querySelector('#st-tiles [data-tile="status"]')?.setAttribute('aria-expanded', String(!card.hidden));
-  }
 
   // ─── Rutorna ────────────────────────────────────────────────
 
@@ -168,8 +151,8 @@
     const oldNight = sleep.fallback && sleep.sourceDate;
 
     root.innerHTML = `
-      <button type="button" class="st-tile" data-tone="${sleepTone(sleepScore)}" data-action="goto" data-page="sleep"
-        aria-label="Sömn ${sleepScore ?? 'saknas'}. Öppna sömnen">
+      <button type="button" class="st-tile" data-tone="${sleepTone(sleepScore)}" data-action="goto" data-page="night"
+        aria-label="Sömn ${sleepScore ?? 'saknas'}. Öppna nattens sömn">
         <span class="st-label">Sömn</span>
         <span class="st-visual">${sleepRing(sleepScore)}<span class="st-num">${sleepScore ?? '–'}</span></span>
         <span class="st-cap">${esc(oldNight ? 'Äldre natt' : sleepCaption(sleep))}</span>
@@ -181,8 +164,8 @@
         <span class="st-cap">${esc(cnsI.text)}</span>
       </button>
       ${statusTile()}
-      <button type="button" class="st-tile" data-tone="${stressI.tone}" data-action="goto" data-page="health"
-        aria-label="Stress i dag ${stressAvg ?? 'saknas'}, ${esc(stressI.text)}. Öppna Läget">
+      <button type="button" class="st-tile" data-tone="${stressI.tone}" data-action="goto" data-page="stress"
+        aria-label="Stress i dag ${stressAvg ?? 'saknas'}, ${esc(stressI.text)}. Öppna stressen">
         <span class="st-label">Stress</span>
         <span class="st-visual"><span class="st-dot-ring"><span class="st-dot">${stressAvg != null && stressAvg >= 0 ? Math.round(stressAvg) : '–'}</span></span></span>
         <span class="st-cap">${esc(stressI.text)}</span>
@@ -395,6 +378,7 @@
     home: 'Idag', morning: 'Morgon', overview: 'Översikt', upcoming: 'Plan', physiology: 'Fysiologi',
     intensity: 'Intensitet', strength: 'Styrka', analysis: 'Utveckling', health: 'Läget', sleep: 'Sömn',
     niggles: 'Känningar', habits: 'Vanor', settings: 'Profil', climate: 'Klimat',
+    trainingstatus: 'Träningsstatus', stress: 'Stress', night: 'Sömn',
   };
   const trail = [];
   let current = document.querySelector('.page.active')?.id.replace('page-', '') || 'home';
@@ -468,7 +452,6 @@
     'topbar-refresh': refreshAll,
   };
   document.addEventListener('click', event => {
-    if (event.target.closest('#st-tiles [data-tile="status"]')) return toggleStatus();
     const el = event.target.closest('#st-pass, #st-goal, #topbar-back, #topbar-refresh');
     if (el) CLICKS[el.id]();
   });

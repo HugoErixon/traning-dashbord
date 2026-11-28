@@ -13,15 +13,14 @@
       <p class="training-status-periods" hidden>Senaste veckans belastning jämförs med veckosnittet från vecka 3–6 bakåt. HRV och vilopuls jämförs över 7 dagar och kondition över 14 dagar, mot respektive föregående 28 dagar.</p>
       <button type="button" hidden>Försök igen</button>
     </div>`;
-  // På startsidan visar rutan Status läget, och kortet med signalerna ligger
-  // dolt under de fyra rutorna tills man trycker på rutan (start.js).
-  const tiles = document.getElementById('st-tiles');
+  // Rutan Status på startsidan visar läget (start.js). Kortet med signalerna
+  // ligger på sidan Träningsstatus, som rutan öppnar (start-detalj.js).
+  const slot = document.getElementById('ts-slot');
   const subnav = document.querySelector('#page-home > .subnav');
-  if (tiles) {
-    card.hidden = true;
+  if (slot) {
     card.open = true;
-    card.classList.add('training-status-sheet');
-    tiles.after(card);
+    card.classList.add('training-status-page');
+    slot.append(card);
   } else if (subnav) {
     subnav.after(card);
   } else {

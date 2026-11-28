@@ -4430,7 +4430,8 @@ def _fetch_live_health(user_id, username):
                         'startGMT': s.get('sleepStartTimestampGMT'),
                         'endGMT':   s.get('sleepEndTimestampGMT')},
         'bodyBattery': {'current': bb_now, 'max': bb_max, 'charged': bb_today.get('charged'), 'drained': bb_today.get('drained')},
-        'stress':      {'avg': stress.get('avgStressLevel'), 'max': stress.get('maxStressLevel')},
+        'stress':      {'avg': stress.get('avgStressLevel'), 'max': stress.get('maxStressLevel'),
+                        'day': _stress_breakdown(stress)},
         'respiration': {'avg': round(avg_resp) if avg_resp else None, 'sleepAvg': round(sleep_resp) if sleep_resp else None},
         'spo2':        {'avg': avg_spo2, 'min': spo2.get('lowestSpO2')},
         'daily':       _daily_activity(summary),
@@ -4611,6 +4612,42 @@ def _daily_activity(summary):
         'intensityMinutes': intensity,
         'intensityGoal': num('intensityMinutesGoal'),
     }
+
+
+STRESS_LEVELS = (('rest', 25), ('low', 50), ('medium', 75), ('high', 100))
+
+
+def _stress_breakdown(stress, bucket_min=15):
+    """Dygnets stresskurva och tid per nivå ur Garmins stressValuesArray.
+
+    Garmin mäter var tredje minut: 0–100 är stress, -1 betyder att klockan
+    inte satt på och -2 att rörelsen var för stor för en mätning (träning).
+    Kurvan slås ihop till kvartar (medel av giltiga värden) så att svaret
+    blir litet, och nivåerna följer Garmins egna gränser 25/50/75."""
+    values = (stress or {}).get('stressValuesArray') or []
+    minutes = {key: 0 for key, _ in STRESS_LEVELS}
+    activity = 0
+    buckets = {}
+    step = 3
+    for row in values:
+        if not isinstance(row, (list, tuple)) or len(row) < 2 or row[0] is None or row[1] is None:
+            continue
+        ts, value = int(row[0]), int(row[1])
+        key = ts // (bucket_min * 60_000) * bucket_min * 60_000
+        if value == -2:
+            activity += step
+            buckets.setdefault(key, [])
+            continue
+        if value < 0:
+            continue
+        for level, upper in STRESS_LEVELS:
+            if value <= upper:
+                minutes[level] += step
+                break
+        buckets.setdefault(key, []).append(value)
+    curve = [[key, round(sum(vals) / len(vals)) if vals else None]
+             for key, vals in sorted(buckets.items())]
+    return {'curve': curve, 'minutes': minutes, 'activityMin': activity} if curve else None
 
 
 def _fetch_day_health(client, day_str):
@@ -11345,7 +11382,7 @@ def _asset_version():
                  'app/app.js', 'app/styles.css', 'app/ambient-fibers.js',
                  'app/runner-profile.js', 'app/runner-profile.css',
                  'app/kropp.js', 'app/kropp.css', 'app/traning.js', 'app/traning.css', 'app/morgon.js', 'app/morgon.css',
-                 'app/start.js', 'app/start.css', 'app/training-status.js', 'app/training-status.css',
+                 'app/start.js', 'app/start.css', 'app/start-detalj.js', 'app/start-detalj.css', 'app/training-status.js', 'app/training-status.css',
                  'app/intro.css', 'app/manifest.json'):
         try:
             digest.update((PUBLIC_DIR / name).read_bytes())

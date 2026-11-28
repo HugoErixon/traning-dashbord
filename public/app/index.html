@@ -36,6 +36,7 @@
   <link rel="stylesheet" href="training-status.css?v=__ASSETV__">
   <link rel="stylesheet" href="traning.css?v=__ASSETV__">
   <link rel="stylesheet" href="start.css?v=__ASSETV__">
+  <link rel="stylesheet" href="start-detalj.css?v=__ASSETV__">
   <link rel="stylesheet" href="intro.css?v=__ASSETV__">
   <script src="ambient-fibers.js?v=__ASSETV__" defer></script>
 </head>
@@ -342,8 +343,8 @@
       <div class="subnav" role="tablist" aria-label="Undervyer"><button type="button" class="subnav-item active" data-action="goto" data-page="home">Idag</button><button type="button" class="subnav-item" data-action="goto" data-page="morning">Morgon</button><button type="button" class="subnav-item" data-action="goto" data-page="overview">Översikt</button></div>
 
       <!-- NY STARTSIDA (start.js, start.css): fyra rutor (sömn, CNS, träningsstatus,
-           stress), dagens pass och prognosen mot målet. Träningsstatusens kort
-           (training-status.js) läggs dolt under rutorna och fälls ut från rutan Status.
+           stress), dagens pass och prognosen mot målet. Rutorna Sömn, Status och
+           Stress öppnar egna sidor (page-night, page-trainingstatus, page-stress).
            Fler delar läggs till under den här, se docs/MOBILAPP.md. -->
       <section class="st-home" aria-labelledby="st-title">
         <div class="st-head"><h2 id="st-title">Idag</h2><span class="st-date" id="st-date"></span></div>
@@ -517,6 +518,37 @@
       </div>
       </div><!-- /home-legacy -->
 
+    </div>
+
+    <!-- RUTORNAS EGNA SIDOR (start-detalj.js, start-detalj.css). En ruta på
+         startsidan öppnar en kort sida om just det måttet; tillbaka-knappen i
+         topbaren leder hem igen. -->
+    <div class="page sd-page" id="page-trainingstatus">
+      <header class="sd-head"><span class="sd-kicker">I dag</span><h2>Träningsstatus</h2>
+        <p>Hur träningen just nu påverkar din form, räknat ur dina egna pass och mätningar.</p></header>
+      <div id="ts-slot"></div>
+      <section class="sd-card" id="sd-ts-legend"></section>
+    </div>
+
+    <div class="page sd-page" id="page-stress">
+      <header class="sd-head"><span class="sd-kicker" id="sd-stress-date">I dag</span><h2>Stress</h2>
+        <p>Klockans stressnivå 0–100, räknad ur pulsvariationen när du är stilla.</p></header>
+      <section class="sd-card sd-hero" id="sd-stress-hero"><p class="sd-empty">Laddar…</p></section>
+      <section class="sd-card" id="sd-stress-day" hidden></section>
+      <section class="sd-card" id="sd-stress-trend"></section>
+      <section class="sd-card" id="sd-stress-battery" hidden></section>
+      <section class="sd-card sd-scale" id="sd-stress-scale"></section>
+      <button type="button" class="sd-more" data-action="goto" data-page="health"><span>Hela dygnet under Läget</span><b>›</b></button>
+    </div>
+
+    <div class="page sd-page" id="page-night">
+      <header class="sd-head"><span class="sd-kicker" id="sd-night-date">I natt</span><h2>Sömn</h2>
+        <p>Nattens sömn och hur den står sig mot dina egna nätter.</p></header>
+      <section class="sd-card sd-hero" id="sd-night-hero"><p class="sd-empty">Laddar…</p></section>
+      <section class="sd-card" id="sd-night-stages"></section>
+      <section class="sd-card" id="sd-night-recovery"></section>
+      <section class="sd-card" id="sd-night-trend"></section>
+      <button type="button" class="sd-more" data-action="goto" data-page="sleep"><span>Sömnen i detalj</span><b>›</b></button>
     </div>
 
     <!-- CLIMATE -->
@@ -1424,5 +1456,6 @@
 <script src="training-status.js?v=__ASSETV__"></script>
 <script src="traning.js?v=__ASSETV__"></script>
 <script src="start.js?v=__ASSETV__"></script>
+<script src="start-detalj.js?v=__ASSETV__"></script>
 </body>
 </html>

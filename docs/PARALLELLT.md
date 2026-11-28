@@ -43,8 +43,13 @@ Regler:
 - **Data till en ruta** levereras som en egen fil som hämtar sitt API och sedan sänder en
   händelse på `window`. Rutan i `start.js` lyssnar på den. Mönstret är träningsstatusen:
   `training-status.js` (Codex) hämtar `/api/training-status`, sätter
-  `window.trainingStatus` och sänder `trainyze:training-status`. Rutan Status visar läget,
-  och ett tryck fäller ut `#training-status-card`, som ligger dolt under rutorna.
+  `window.trainingStatus` och sänder `trainyze:training-status`. Rutan Status visar läget.
+- **En ruta öppnar en egen kort sida** om just det måttet, aldrig en lång översiktssida:
+  Sömn → `page-night`, Status → `page-trainingstatus` (Codex kort ligger i `#ts-slot`),
+  Stress → `page-stress`. Sidorna finns i `start-detalj.js` och `start-detalj.css` (prefix
+  `sd-`), hör till Start-fliken i `NAV_SECTION` och laddas via `window.loadStartDetail(id)`
+  i `goto()`. Varje sida slutar med en länk till den större sidan (Sömn eller Läget). En ny
+  ruta ska följa samma mönster.
 - **Gör inte startsidan längre än nödvändigt:** det som syns ovanför bottenmenyn ska fortsatt
   vara rutorna, passet och prognosen. Detaljer hör hemma på undersidorna.
 - **Den gamla Idag-vyn** ligger dold i `<div class="home-legacy" hidden>`. Flytta ut en del
