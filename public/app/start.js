@@ -379,6 +379,7 @@
     intensity: 'Intensitet', strength: 'Styrka', analysis: 'Utveckling', health: 'Läget', sleep: 'Sömn',
     niggles: 'Känningar', habits: 'Vanor', settings: 'Profil', climate: 'Klimat',
     trainingstatus: 'Träningsstatus', stress: 'Stress', night: 'Sömn', prognosis: 'Mot målet',
+    running: 'Löpning', 'strength-tab': 'Styrka', 'health-tab': 'Hälsa',
   };
   const trail = [];
   let current = document.querySelector('.page.active')?.id.replace('page-', '') || 'home';

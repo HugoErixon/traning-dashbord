@@ -102,8 +102,7 @@ class MobileAppTests(unittest.TestCase):
         self.assertLess(html.index('app.js?v='), html.index('kropp.js?v='))
 
     def test_body_tab_pages_share_one_subnav(self):
-        # Kropp = Läget, Sömn, Känningar och Vanor. Varje sida har samma undermeny
-        # och NAV_SECTION låter Kropp-fliken lysa på alla fyra.
+        # Befintliga hälsovyer delar undermeny även när de öppnas via genvägar.
         html = (ROOT / 'public' / 'app' / 'index.html').read_text(encoding='utf-8')
         app_js = (ROOT / 'public' / 'app' / 'app.js').read_text(encoding='utf-8')
         pages = ('health', 'sleep', 'niggles', 'habits')
@@ -113,7 +112,7 @@ class MobileAppTests(unittest.TestCase):
                 subnav = html[html.index('<div class="subnav"', start):]
                 subnav = subnav[:subnav.index('</div>')]
                 self.assertEqual(re.findall(r'data-page="(\w+)"', subnav), list(pages))
-                self.assertIn(f"{page}: 'health'", app_js)
+                self.assertIn(f"{page}: 'health-tab'", app_js)
         self.assertNotIn('id="page-journal"', html)
 
 

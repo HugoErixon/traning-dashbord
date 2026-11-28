@@ -155,3 +155,6 @@ button.st-tile:focus-visible, .st-pass:focus-visible { outline: 2px solid var(--
 .topbar-icon-btn.is-busy svg { animation: st-spin 1s linear infinite; color: var(--accent); }
 @keyframes st-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .topbar-icon-btn.is-busy svg { animation: none; } }
+
+/* Loggan på startsidan är bara ett märke, inte en knapp. */
+.topbar-brand { cursor: default; }

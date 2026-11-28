@@ -25,12 +25,15 @@ Trainyze delas i två delar mot samma API (`garmin_server.py`):
 
 ## Appens struktur nu
 
-| Flik | Underflikar (befintliga sidor) |
-|---|---|
-| **Start** | Idag (startsida) · Översikt |
-| **Träning** | Plan (veckorapport, säsongsplan, Planera själv) · Styrka · Utveckling |
-| **Kropp** | **Läget** (beredskap från `/api/today`, nyckelvärden mot egen normalnivå, belastning 14 d) · Sömn · **Känningar** · **Vanor** (livsstilslogg + effektanalys, dagbok). Koden i `public/app/kropp.js` och `kropp.css`. |
-| **Profil** | Profil · **Din fysiologi** (Labbtest, Måltempon & zoner med VDOT/kalkylator) · Anslutningar · Notiser · Genvägar (**Mitt mål**, Uppdatera data, dag/natt-läge; för admin även Klimat, Hantera användare, AI Control) · Konto |
+Bottenmenyn (Codex, 2026-11-28): **Start · Löpning · Styrka · Hälsa**. Profil och inställningar
+nås från profilknappen uppe till höger, och loggan uppe till vänster är bara ett märke.
+
+| Flik | Sida | Innehåll |
+|---|---|---|
+| **Start** | `home` | Den nya startsidan med rutor, dagens pass och Mot målet. Rutorna leder till `night`, `trainingstatus`, `stress` och `prognosis`. |
+| **Löpning** | `running` | Tom än så länge. Plan, Fysiologi, Intensitet och Utveckling (`upcoming`, `physiology`, `intensity`, `analysis`) markerar den här fliken. |
+| **Styrka** | `strength-tab` | Tom än så länge. Den gamla styrkesidan (`strength`) markerar fliken. |
+| **Hälsa** | `health-tab` | Tom än så länge. Läget, Sömn, Känningar och Vanor markerar fliken. |
 
 - Flik ↔ sida-kartan finns i `NAV_SECTION` i `public/app/app.js`. Underflikarna är `.subnav`-rader i `public/app/index.html`.
 - Laddningen följer sidan i `goto()`: Profil laddar labbtest och tempon. Kropp-sidorna laddas via `window.loadBody`/`loadHabits` i `kropp.js`.

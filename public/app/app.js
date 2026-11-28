@@ -1491,16 +1491,13 @@ document.addEventListener('keydown', event => {
 });
 
   // Navigation
-  // Vilken av de fyra flikarna en sida hör under. Sidorna finns kvar som egna
-  // vyer och nås via underflikarna; kartan gör att rätt flik lyser upp.
-  //   Start: Idag, Översikt · Träning: Plan, Fysiologi, Intensitet, Styrka, Utveckling (traning.js)
-  //   Kropp: Läget, Sömn, Känningar, Vanor (kropp.js) · Profil: Profil, Klimat
+  // Markera fliken när en befintlig undersida öppnas via en genväg.
   const NAV_SECTION = {
     home: 'home', overview: 'home', morning: 'home',
-    trainingstatus: 'home', stress: 'home', night: 'home', prognosis: 'home',  // rutornas egna sidor (start-detalj.js)
-    upcoming: 'upcoming', physiology: 'upcoming', intensity: 'upcoming', strength: 'upcoming', analysis: 'upcoming',
-    health: 'health', sleep: 'health', niggles: 'health', habits: 'health',
-    settings: 'settings', climate: 'settings',
+    trainingstatus: 'home', stress: 'home', night: 'home', prognosis: 'home',  // rutornas egna sidor (start-detalj.js, prognos.js)
+    upcoming: 'running', physiology: 'running', intensity: 'running', analysis: 'running',
+    strength: 'strength-tab',
+    health: 'health-tab', sleep: 'health-tab', niggles: 'health-tab', habits: 'health-tab',
   };
 
   function goto(id) {
