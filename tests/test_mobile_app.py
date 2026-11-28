@@ -52,6 +52,7 @@ class MobileAppTests(unittest.TestCase):
         for path in ('/app/app.js', '/app/styles.css', '/app/ambient-fibers.js', '/app/manifest.json',
                      '/app/runner-profile.js', '/app/runner-profile.css',
                      '/app/kropp.js', '/app/kropp.css', '/app/morgon.js', '/app/morgon.css', '/app/intro.css',
+                     '/app/start.js', '/app/start.css',
                      '/app/icons/icon-192.png', '/app/icons/apple-touch-icon.png',
                      '/app/sw.js'):
             with self.subTest(path=path):
@@ -128,6 +129,18 @@ class MobileAppTests(unittest.TestCase):
         self.assertIn('id="page-morning"', html)
         self.assertIn("morning: 'home'", app_js)
         self.assertLess(html.index('kropp.js?v='), html.index('morgon.js?v='))
+
+    def test_start_page_has_four_tiles_and_todays_session(self):
+        # Start → Idag: sömn, CNS, träningsstatus och stress, och dagens pass under.
+        html = self.client.get('/app/').get_data(as_text=True)
+        for name in ('start.js', 'start.css'):
+            with self.subTest(name=name):
+                self.assertIn(f'{name}?v={garmin_server.ASSET_VERSION}', html)
+        self.assertLess(html.index('app.js?v='), html.index('start.js?v='))
+        home = html[html.index('id="page-home"'):]
+        self.assertLess(home.index('id="st-tiles"'), home.index('id="st-pass"'))
+        tiles = home[home.index('id="st-tiles"'):home.index('id="st-pass"')]
+        self.assertEqual(re.findall(r'class="st-label">(\w+)<', tiles), ['Sömn', 'CNS', 'Status', 'Stress'])
 
 
     def test_background_jobs_are_off_in_tests_and_can_be_turned_off(self):

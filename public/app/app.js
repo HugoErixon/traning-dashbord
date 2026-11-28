@@ -1528,7 +1528,7 @@ document.addEventListener('keydown', event => {
     if (id === 'upcoming') { checkGcalStatus(); loadWeeklyReport(); loadSeasonPlan(); window.loadTraining?.(); }
     if (id === 'climate')  { loadWeatherStatus(); loadClimateStatus(); loadClimateHistory(); }
     if (id === 'settings') { loadSettingsPage(); refreshPushUi(); loadPaceProposals(); loadLabTests(); initPaceCalculator(); }
-    if (id === 'home') loadToday();
+    if (id === 'home') { loadToday(); window.loadStart?.(); }
     if (id === 'morning') window.loadMorning?.();
     if (id === 'overview') { loadHealth(); loadOverview(); loadRacePrediction(); }
   }
@@ -5153,6 +5153,7 @@ document.addEventListener('keydown', event => {
   }
 
   function renderTodaySession() {
+    window.renderStartPass?.();  // nya startsidans passkort (start.js)
     const card  = document.getElementById('today-session-card');
     const panel = document.getElementById('today-panel');
     const dot   = document.getElementById('today-session-dot');

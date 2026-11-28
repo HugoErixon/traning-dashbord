@@ -34,6 +34,7 @@
   <link rel="stylesheet" href="kropp.css?v=__ASSETV__">
   <link rel="stylesheet" href="morgon.css?v=__ASSETV__">
   <link rel="stylesheet" href="traning.css?v=__ASSETV__">
+  <link rel="stylesheet" href="start.css?v=__ASSETV__">
   <link rel="stylesheet" href="intro.css?v=__ASSETV__">
   <script src="ambient-fibers.js?v=__ASSETV__" defer></script>
 </head>
@@ -324,6 +325,25 @@
     <div class="page active" id="page-home">
       <div class="subnav" role="tablist" aria-label="Undervyer"><button type="button" class="subnav-item active" data-action="goto" data-page="home">Idag</button><button type="button" class="subnav-item" data-action="goto" data-page="morning">Morgon</button><button type="button" class="subnav-item" data-action="goto" data-page="overview">Översikt</button></div>
 
+      <!-- NY STARTSIDA (start.js, start.css): fyra rutor (sömn, CNS, träningsstatus,
+           stress) och dagens pass. Fler delar läggs till under den här. -->
+      <section class="st-home" aria-labelledby="st-title">
+        <div class="st-head"><h2 id="st-title">Idag</h2><span class="st-date" id="st-date"></span></div>
+        <div class="st-tiles" id="st-tiles">
+          <div class="st-tile"><span class="st-label">Sömn</span><span class="st-visual"></span><span class="st-cap">Laddar…</span></div>
+          <div class="st-tile"><span class="st-label">CNS</span><span class="st-visual"></span><span class="st-cap">Laddar…</span></div>
+          <div class="st-tile st-tile-soon"><span class="st-label">Status</span><span class="st-visual"></span><span class="st-cap">Kommer snart</span></div>
+          <div class="st-tile"><span class="st-label">Stress</span><span class="st-visual"></span><span class="st-cap">Laddar…</span></div>
+        </div>
+        <div class="st-section">Dagens pass</div>
+        <div class="st-pass" id="st-pass" role="button" tabindex="0" aria-label="Öppna dagens pass">
+          <span class="st-pass-kicker">Laddar…</span>
+        </div>
+      </section>
+
+      <!-- DEN GAMLA IDAG-VYN: dold sedan 2026-11-28 när den nya startsidan byggdes.
+           Koden finns kvar så att delar kan flyttas in i den nya vyn. -->
+      <div class="home-legacy" hidden>
       <!-- REST OR TRAIN HERO STATUS BANNER -->
       <section class="rot-hero" id="rot-hero">
         <div class="rot-hero-top">
@@ -473,6 +493,7 @@
           <div class="verdict-actions" id="verdict-actions"></div>
         </div>
       </div>
+      </div><!-- /home-legacy -->
 
     </div>
 
@@ -1379,5 +1400,6 @@
 <script src="kropp.js?v=__ASSETV__"></script>
 <script src="morgon.js?v=__ASSETV__"></script>
 <script src="traning.js?v=__ASSETV__"></script>
+<script src="start.js?v=__ASSETV__"></script>
 </body>
 </html>
