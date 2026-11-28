@@ -6,6 +6,7 @@
 //   node tools/iphone-sim.mjs --beta     betans API på G3 (nyaste servern, tailnet), skrivskyddat
 //   node tools/iphone-sim.mjs --prod     din riktiga data via trainyze.com (skrivskyddat)
 //   lägg till --skriv för att tillåta ändringar
+//   Fungerar på Linux och Windows (Chrome + Python 3 + Node 22).
 //   --slot N väljer port 3100+N (annars från mappnamnet, se nedan)
 //
 // Startar tools/dev_shell.py om den inte redan kör, öppnar Chrome som ett
@@ -15,10 +16,11 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, openSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+const WIN = process.platform === 'win32';
 const args = process.argv.slice(2);
 // Varje worktree får egen port, egen Chrome-profil och eget CDP-läge, så att flera
 // agenter kan köra varsin simulator samtidigt. Platsen följer mappnamnet:
@@ -27,7 +29,7 @@ const args = process.argv.slice(2);
 const SLOTS = { claude: 1, codex: 2, gemini: 3 };
 const slotArg = args.indexOf('--slot');
 const SLOT = slotArg >= 0 ? Number(args[slotArg + 1])
-  : (SLOTS[(dirname(HERE).split('/').pop().match(/-([a-z]+)$/) || [])[1]] ?? 0);
+  : (SLOTS[(basename(dirname(HERE)).match(/-([a-z]+)$/) || [])[1]] ?? 0);
 const PORT = 3100 + SLOT;
 const CDP_PORT = 9333 + SLOT;
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -50,7 +52,14 @@ async function serverInfo() {
 
 async function stopServer() {
   const { execFileSync } = await import('node:child_process');
-  try { execFileSync('pkill', ['-f', `${join(HERE, 'dev_shell.py')} --port ${PORT}`]); } catch { /* inget att stoppa */ }
+  try {
+    if (WIN) {
+      execFileSync('powershell', ['-NoProfile', '-Command',
+        `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*dev_shell.py*--port ${PORT}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`]);
+    } else {
+      execFileSync('pkill', ['-f', `${join(HERE, 'dev_shell.py')} --port ${PORT}`]);
+    }
+  } catch { /* inget att stoppa */ }
   for (let i = 0; i < 30 && await serverInfo(); i++) await sleep(100);
 }
 
@@ -64,7 +73,7 @@ async function ensureServer() {
     await stopServer();
   }
   const log = openSync(join(CACHE, 'server.log'), 'a');
-  const child = spawn('python3', serverArgs, { detached: true, stdio: ['ignore', log, log] });
+  const child = spawn(WIN ? 'python' : 'python3', serverArgs, { detached: true, windowsHide: true, stdio: ['ignore', log, log] });
   child.unref();
   for (let i = 0; i < 50; i++) {
     if (await serverInfo()) return;
@@ -74,8 +83,15 @@ async function ensureServer() {
 }
 
 function findChrome() {
+  if (WIN) {
+    const roots = [process.env.PROGRAMFILES, process.env['PROGRAMFILES(X86)'], process.env.LOCALAPPDATA];
+    for (const root of roots) {
+      const exe = root && join(root, 'Google', 'Chrome', 'Application', 'chrome.exe');
+      if (exe && existsSync(exe)) return exe;
+    }
+  }
   for (const bin of ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser']) {
-    for (const dir of (process.env.PATH || '').split(':')) {
+    for (const dir of (process.env.PATH || '').split(delimiter)) {
       if (dir && existsSync(join(dir, bin))) return join(dir, bin);
     }
   }
