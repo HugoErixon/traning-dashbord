@@ -24,6 +24,8 @@ import os
 import yaml
 import re
 import strava_integration
+import intervals_integration
+import samsung_health_integration
 import plan_calendar
 import season_plan
 import training_engine
@@ -842,6 +844,12 @@ STRAVA_CLIENT_SECRET = str(config.get('STRAVA_CLIENT_SECRET') or '').strip()
 STRAVA_REDIRECT_URI = str(config.get('STRAVA_REDIRECT_URI') or
                           f"{PUBLIC_BASE_URL.rstrip('/')}/strava/callback").strip()
 STRAVA_TOKEN_ROOT = Path(config.get('STRAVA_TOKEN_DIR') or (Path.home() / '.strava'))
+INTERVALS_CLIENT_ID = str(config.get('INTERVALS_CLIENT_ID') or '').strip()
+INTERVALS_CLIENT_SECRET = str(config.get('INTERVALS_CLIENT_SECRET') or '').strip()
+INTERVALS_REDIRECT_URI = str(config.get('INTERVALS_REDIRECT_URI') or
+                             f"{PUBLIC_BASE_URL.rstrip('/')}/intervals/callback").strip()
+INTERVALS_TOKEN_ROOT = Path(config.get('INTERVALS_TOKEN_DIR') or (Path.home() / '.intervals'))
+INTERVALS_WEBHOOK_SECRET = str(config.get('INTERVALS_WEBHOOK_SECRET') or '').strip()
 
 def uid():
     return getattr(flask_g, 'uid', 1)
@@ -1168,6 +1176,10 @@ def setup_db():
             cur.execute('''CREATE INDEX IF NOT EXISTS sensor_readings_sensor_ts_idx
                 ON sensor_readings (sensor, ts DESC)''')
             cur.execute('''CREATE TABLE IF NOT EXISTS strava_oauth_states (
+                state_hash TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                created_at REAL NOT NULL)''')
+            cur.execute('''CREATE TABLE IF NOT EXISTS intervals_oauth_states (
                 state_hash TEXT PRIMARY KEY,
                 user_id INTEGER NOT NULL,
                 created_at REAL NOT NULL)''')
@@ -1686,9 +1698,10 @@ def check_auth():
     if request.method == 'GET' and request.path == '/api/verify-email':
         return
     if request.method == 'POST' and request.path in (
-        '/api/water', '/api/ac/button/off', '/api/ac/button/auto-on'
+        '/api/water', '/api/ac/button/off', '/api/ac/button/auto-on',
+        '/api/intervals/webhook',
     ):
-        return  # Hardware endpoints authenticate with separate, scoped tokens.
+        return  # Hardware/webhook endpoints authenticate with separate, scoped tokens.
     if request.path.startswith('/api/ai/agent/'):
         return  # G3-agenten verifieras med en separat, lång bearer-token i varje endpoint.
 
@@ -3036,6 +3049,440 @@ def strava_disconnect():
     return jsonify({'ok': True, 'connected': False})
 
 
+# --- Intervals.icu-koppling (OAuth 2.0, personlig API-nyckel och webhooks) ---
+INTERVALS_STATE_TTL_SECONDS = 10 * 60
+INTERVALS_HISTORY_KEY = 'intervals:history:v1'
+INTERVALS_HISTORY_DAYS = 365
+INTERVALS_HISTORY_TTL = 15 * 60
+_TESTING_INTERVALS_STATES = {}
+
+
+def _intervals_configured():
+    return bool(INTERVALS_CLIENT_ID and INTERVALS_CLIENT_SECRET and INTERVALS_REDIRECT_URI)
+
+
+def _intervals_token_path(username):
+    return INTERVALS_TOKEN_ROOT / f'{username}.json'
+
+
+def _read_intervals_tokens(username):
+    try:
+        payload = json.loads(_intervals_token_path(username).read_text(encoding='utf-8'))
+        return payload if isinstance(payload, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _save_intervals_tokens(username, payload):
+    INTERVALS_TOKEN_ROOT.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path = _intervals_token_path(username)
+    temporary = path.with_suffix('.tmp')
+    temporary.write_text(json.dumps(payload), encoding='utf-8')
+    temporary.chmod(0o600)
+    temporary.replace(path)
+
+
+def _intervals_connected(username):
+    payload = _read_intervals_tokens(username)
+    return bool(payload and (payload.get('access_token') or payload.get('api_key')))
+
+
+def _intervals_profile(username):
+    payload = _read_intervals_tokens(username) or {}
+    athlete = payload.get('athlete') or {}
+    mode = 'api_key' if payload.get('api_key') else ('oauth' if payload.get('access_token') else None)
+    return {
+        'connected': bool(mode),
+        'mode': mode,
+        'athleteId': athlete.get('id') or payload.get('athlete_id'),
+        'athleteName': athlete.get('name') or None,
+        'scope': payload.get('scope') or '',
+    }
+
+
+def _intervals_auth(username):
+    payload = _read_intervals_tokens(username)
+    if not payload or not (payload.get('access_token') or payload.get('api_key')):
+        raise intervals_integration.IntervalsError('Intervals.icu är inte anslutet.')
+    athlete = payload.get('athlete') or {}
+    athlete_id = str(athlete.get('id') or payload.get('athlete_id') or '0')
+    return payload, athlete_id
+
+
+def _create_intervals_state(user_id):
+    state = secrets.token_urlsafe(32)
+    digest = hashlib.sha256(state.encode('utf-8')).hexdigest()
+    now = time.time()
+    if APP_TESTING:
+        _TESTING_INTERVALS_STATES[digest] = (user_id, now)
+        return state
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute('DELETE FROM intervals_oauth_states WHERE created_at < %s',
+                        (now - INTERVALS_STATE_TTL_SECONDS,))
+            cur.execute('INSERT INTO intervals_oauth_states (state_hash,user_id,created_at) '
+                        'VALUES (%s,%s,%s)', (digest, user_id, now))
+        conn.commit()
+    return state
+
+
+def _consume_intervals_state(state):
+    if not state or len(state) > 256:
+        return None
+    digest = hashlib.sha256(state.encode('utf-8')).hexdigest()
+    if APP_TESTING:
+        entry = _TESTING_INTERVALS_STATES.pop(digest, None)
+        return entry[0] if entry and time.time() - entry[1] <= INTERVALS_STATE_TTL_SECONDS else None
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute('DELETE FROM intervals_oauth_states WHERE state_hash=%s '
+                        'RETURNING user_id,created_at', (digest,))
+            row = cur.fetchone()
+        conn.commit()
+    return row[0] if row and time.time() - row[1] <= INTERVALS_STATE_TTL_SECONDS else None
+
+
+def _intervals_username_for_athlete(athlete_id):
+    target = str(athlete_id or '').strip()
+    if not target:
+        return None
+    for username in list(USERS.keys()):
+        payload = _read_intervals_tokens(username) or {}
+        athlete = payload.get('athlete') or {}
+        stored_id = str(athlete.get('id') or payload.get('athlete_id') or '').strip()
+        if stored_id and stored_id == target:
+            return username
+    return None
+
+
+def _intervals_history(username, force=False, allow_fetch=True):
+    """Användarens Intervals.icu-aktiviteter senaste året, äldst först (inkrementellt)."""
+    user_id = USERS[username]['id']
+    cached = get_cache(INTERVALS_HISTORY_KEY, user_id)
+    stored = cached[0] if cached and isinstance(cached[0], list) else []
+    if not allow_fetch or (cached and not force and time.time() - cached[1] < INTERVALS_HISTORY_TTL):
+        return stored
+    today = datetime.now(LOCAL_TZ).date()
+    oldest_limit = today - timedelta(days=INTERVALS_HISTORY_DAYS)
+    oldest = oldest_limit
+    if stored:
+        latest = max(str(a.get('startTimeLocal') or '')[:10] for a in stored)
+        try:
+            oldest = max(oldest_limit, date.fromisoformat(latest) - timedelta(days=2))
+        except ValueError:
+            pass
+    auth, athlete_id = _intervals_auth(username)
+    raw = intervals_integration.athlete_activities(
+        auth, oldest.isoformat(), today.isoformat(), athlete_id=athlete_id)
+    fetched = [intervals_integration.normalize_activity(a) for a in raw if isinstance(a, dict) and a.get('id')]
+    by_id = {a['activityId']: a for a in stored}
+    by_id.update({a['activityId']: a for a in fetched})
+    cutoff = oldest_limit.isoformat()
+    history = sorted((a for a in by_id.values() if str(a.get('startTimeLocal') or '')[:10] >= cutoff),
+                     key=lambda a: str(a.get('startTimeLocal') or ''))
+    set_cache(INTERVALS_HISTORY_KEY, history, user_id)
+    if fetched and not APP_TESTING:
+        try:
+            ingest_activities(fetched, user_id, announce=True)
+        except Exception:
+            logger.exception('Intervals activity ingest failed', extra={
+                'event': 'intervals.ingest_failed', 'user_id': user_id})
+    return history
+
+
+def _intervals_activities(username, days=120, force=False):
+    cutoff = (datetime.now(LOCAL_TZ).date() - timedelta(days=days)).isoformat()
+    return [a for a in _intervals_history(username, force=force)
+            if str(a.get('startTimeLocal') or '')[:10] >= cutoff]
+
+
+def _upsert_health_history_rows(user_id, records):
+    """Sparar eller uppdaterar hälsodagar i health_history utan att skriva över med NULL."""
+    if not records or APP_TESTING:
+        return len(records)
+    now = time.time()
+    with db() as conn:
+        with conn.cursor() as cur:
+            for rec in records:
+                cur.execute('''INSERT INTO health_history
+                    (date, sleep_score, sleep_hours, hrv_avg, resting_hr, readiness, stress_avg, created_at, user_id)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                    ON CONFLICT (date, user_id) DO UPDATE SET
+                        sleep_score=COALESCE(EXCLUDED.sleep_score, health_history.sleep_score),
+                        sleep_hours=COALESCE(EXCLUDED.sleep_hours, health_history.sleep_hours),
+                        hrv_avg=COALESCE(EXCLUDED.hrv_avg, health_history.hrv_avg),
+                        resting_hr=COALESCE(EXCLUDED.resting_hr, health_history.resting_hr),
+                        readiness=COALESCE(EXCLUDED.readiness, health_history.readiness),
+                        stress_avg=COALESCE(EXCLUDED.stress_avg, health_history.stress_avg)''',
+                    (rec['date'], rec['sleep_score'], rec['sleep_hours'],
+                     rec['hrv_avg'], rec['resting_hr'], rec['readiness'],
+                     rec['stress_avg'], now, user_id))
+        conn.commit()
+    return len(records)
+
+
+def _sync_intervals_wellness(username, days=14):
+    """Hämtar sömn, HRV, vilopuls, beredskap och stress från Intervals.icu till health_history."""
+    user_id = USERS[username]['id']
+    auth, athlete_id = _intervals_auth(username)
+    oldest, newest = intervals_integration.date_window(days, today=datetime.now(LOCAL_TZ).date())
+    raw = intervals_integration.athlete_wellness(auth, oldest, newest, athlete_id=athlete_id)
+    records = [r for r in (intervals_integration.normalize_wellness_day(item) for item in raw) if r]
+    return _upsert_health_history_rows(user_id, records)
+
+
+def _initial_intervals_sync(username):
+    try:
+        _intervals_activities(username, 120, True)
+    except Exception:
+        logger.exception('Initial Intervals activity sync failed', extra={
+            'event': 'intervals.initial_activities_failed', 'username': username})
+    try:
+        _sync_intervals_wellness(username, 14)
+    except Exception:
+        logger.exception('Initial Intervals wellness sync failed', extra={
+            'event': 'intervals.initial_wellness_failed', 'username': username})
+
+
+def _intervals_callback_page(status):
+    messages = {
+        'connected': ('Intervals.icu är anslutet', 'Pass och hälsodata synkas nu till Trainyze.'),
+        'denied': ('Anslutningen avbröts', 'Intervals.icu gav inte Trainyze åtkomst.'),
+        'expired': ('Länken har gått ut', 'Stäng fönstret och starta anslutningen igen.'),
+        'error': ('Intervals.icu kunde inte anslutas', 'Försök igen om en stund.'),
+    }
+    title, message = messages.get(status, messages['error'])
+    return f'''<!doctype html><html lang="sv"><head><meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      <title>{title}</title><style>
+      body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#0d0f14;
+      color:#e5e7eb;font-family:system-ui,sans-serif}}.card{{width:min(380px,calc(100% - 40px));
+      padding:30px;border:1px solid #303641;border-radius:16px;background:#161a22;text-align:center}}
+      b{{color:#38bdf8}}p{{color:#9ca3af;line-height:1.5}}a{{color:#c8f135}}</style></head>
+      <body data-intervals-status="{status}"><div class="card"><b>INTERVALS.ICU</b><h2>{title}</h2>
+      <p>{message}</p><a href="/app/">Tillbaka till Trainyze</a></div></body></html>'''
+
+
+@app.post('/api/intervals/connect')
+def intervals_connect():
+    data = request.get_json(silent=True) or {}
+    api_key = str(data.get('apiKey') or '').strip()
+    if api_key:
+        athlete_id = str(data.get('athleteId') or '0').strip() or '0'
+        try:
+            profile = intervals_integration.athlete_profile({'api_key': api_key}, athlete_id=athlete_id)
+        except intervals_integration.IntervalsError as exc:
+            return _api_error('intervals_auth_failed', str(exc), 400)
+        resolved_id = str((profile or {}).get('id') or athlete_id)
+        payload = {
+            'api_key': api_key,
+            'athlete_id': resolved_id,
+            'athlete': {'id': resolved_id, 'name': (profile or {}).get('name')},
+            'scope': intervals_integration.DEFAULT_SCOPE,
+        }
+        _save_intervals_tokens(uname(), payload)
+        if not APP_TESTING:
+            threading.Thread(target=_initial_intervals_sync, args=(uname(),), daemon=True).start()
+        return jsonify({'ok': True, **_intervals_profile(uname())})
+
+    if not _intervals_configured():
+        return _api_error(
+            'intervals_not_configured',
+            'Intervals.icu OAuth behöver konfigureras av administratören (eller ange en personlig API-nyckel).',
+            503,
+        )
+    state = _create_intervals_state(uid())
+    return jsonify({
+        'authorizationUrl': intervals_integration.authorization_url(
+            INTERVALS_CLIENT_ID, INTERVALS_REDIRECT_URI, state),
+    })
+
+
+@app.get('/intervals/callback')
+def intervals_callback():
+    state = str(request.args.get('state') or '')
+    user_id = _consume_intervals_state(state)
+    if user_id is None:
+        return _intervals_callback_page('expired'), 400
+    if request.args.get('error'):
+        return _intervals_callback_page('denied'), 400
+    code = str(request.args.get('code') or '')
+    if not code or len(code) > 512:
+        return _intervals_callback_page('error'), 400
+    username = _strava_username_for_user_id(user_id)
+    if not username:
+        return _intervals_callback_page('error'), 400
+    try:
+        payload = intervals_integration.exchange_code(
+            INTERVALS_CLIENT_ID, INTERVALS_CLIENT_SECRET, code,
+            redirect_uri=INTERVALS_REDIRECT_URI)
+        athlete = payload.get('athlete') or {}
+        if athlete.get('id'):
+            payload['athlete_id'] = str(athlete['id'])
+        _save_intervals_tokens(username, payload)
+        if not APP_TESTING:
+            threading.Thread(target=_initial_intervals_sync, args=(username,), daemon=True).start()
+        logger.info('Intervals.icu connected', extra={
+            'event': 'intervals.connected', 'request_id': _request_id(), 'user_id': user_id,
+        })
+        return _intervals_callback_page('connected')
+    except Exception:
+        logger.exception('Intervals.icu callback failed', extra={
+            'event': 'intervals.connect_failed', 'request_id': _request_id(), 'user_id': user_id,
+        })
+        return _intervals_callback_page('error'), 502
+
+
+@app.get('/api/intervals/status')
+def intervals_status():
+    return jsonify({
+        'configured': _intervals_configured(),
+        **_intervals_profile(uname()),
+    })
+
+
+@app.post('/api/intervals/sync')
+def intervals_sync():
+    if not _intervals_connected(uname()):
+        return _api_error('intervals_not_connected', 'Intervals.icu är inte anslutet.', 409)
+    try:
+        activities_out = _intervals_activities(uname(), 120, True)
+        wellness_days = _sync_intervals_wellness(uname(), 14)
+        return jsonify({
+            'ok': True,
+            'activities': len(activities_out),
+            'wellnessDays': wellness_days,
+        })
+    except intervals_integration.IntervalsRateLimited as exc:
+        return _api_error('intervals_rate_limited', str(exc), 429)
+    except Exception as exc:
+        return _server_error(exc, 'intervals.sync_failed', status=502,
+                             code='intervals_provider_error',
+                             message='Intervals.icu kunde inte synkas just nu.')
+
+
+@app.post('/api/intervals/disconnect')
+def intervals_disconnect():
+    username = uname()
+    try:
+        _intervals_token_path(username).unlink(missing_ok=True)
+    except OSError as exc:
+        return _server_error(exc, 'intervals.disconnect_failed')
+    clear_cache(INTERVALS_HISTORY_KEY, user_id=uid())
+    return jsonify({'ok': True, 'connected': False})
+
+
+@app.post('/api/intervals/webhook')
+def intervals_webhook():
+    if not INTERVALS_WEBHOOK_SECRET:
+        return _api_error('intervals_webhook_disabled', 'Webhook är inte konfigurerad.', 503)
+    body = request.get_json(silent=True) or {}
+    supplied = (
+        request.headers.get('X-Intervals-Secret')
+        or request.headers.get('X-Webhook-Secret')
+        or (body.get('secret') if isinstance(body, dict) else None)
+    )
+    if not intervals_integration.verify_webhook_secret(supplied, INTERVALS_WEBHOOK_SECRET):
+        return _api_error('invalid_webhook_secret', 'Ogiltig webhook-hemlighet.', 401)
+    events = intervals_integration.parse_webhook_events(body)
+    triggered = []
+    seen = set()
+    for ev in events:
+        username = _intervals_username_for_athlete(ev['athlete_id'])
+        if not username:
+            continue
+        is_wellness = 'WELLNESS' in ev['type']
+        key = (username, 'wellness' if is_wellness else 'activity')
+        if key in seen:
+            continue
+        seen.add(key)
+        triggered.append({'username': username, 'kind': key[1]})
+        if not APP_TESTING:
+            target = _sync_intervals_wellness if is_wellness else _intervals_activities
+            args = (username, 3) if is_wellness else (username, 30, True)
+            threading.Thread(target=target, args=args, daemon=True).start()
+    return jsonify({'ok': True, 'received': len(events), 'triggered': len(triggered)})
+
+
+# --- Samsung Health (ZIP/CSV-exportimport + vägledning till automatisk synk) ---
+SAMSUNG_IMPORT_KEY = 'samsung:import:v1'
+SAMSUNG_MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+
+
+def _samsung_status_payload(user_id):
+    row = get_cache(SAMSUNG_IMPORT_KEY, user_id)
+    meta = row[0] if row and isinstance(row[0], dict) else None
+    if not meta:
+        return {
+            'imported': False,
+            'lastImport': None,
+            'activities': 0,
+            'wellnessDays': 0,
+        }
+    return {
+        'imported': True,
+        'lastImport': meta.get('lastImport'),
+        'activities': int(meta.get('activities') or 0),
+        'wellnessDays': int(meta.get('wellnessDays') or 0),
+    }
+
+
+def _samsung_has_import(user_id):
+    return bool(_samsung_status_payload(user_id)['imported'])
+
+
+@app.get('/api/samsung/status')
+def samsung_status():
+    return jsonify(_samsung_status_payload(uid()))
+
+
+@app.post('/api/samsung/import')
+def samsung_import():
+    upload = request.files.get('file')
+    if not upload or not upload.filename:
+        return _api_error('samsung_missing_file', 'Välj en .zip- eller .csv-fil från Samsung Health.', 400)
+    raw_bytes = upload.read(SAMSUNG_MAX_UPLOAD_BYTES + 1)
+    if len(raw_bytes) > SAMSUNG_MAX_UPLOAD_BYTES:
+        return _api_error('samsung_file_too_large', 'Filen är för stor (max 25 MB).', 400)
+    try:
+        parsed = samsung_health_integration.parse_export_bytes(upload.filename, raw_bytes)
+    except samsung_health_integration.SamsungHealthError as exc:
+        return _api_error('samsung_invalid_export', str(exc), 400)
+
+    activities = parsed['activities']
+    wellness = parsed['wellness']
+    user_id = uid()
+    if activities and not APP_TESTING:
+        try:
+            ingest_activities(activities, user_id, announce=False)
+        except Exception as exc:
+            return _server_error(exc, 'samsung.ingest_failed')
+    if wellness and not APP_TESTING:
+        try:
+            _upsert_health_history_rows(user_id, wellness)
+        except Exception as exc:
+            return _server_error(exc, 'samsung.wellness_failed')
+
+    last_import = datetime.now(LOCAL_TZ).isoformat(timespec='seconds')
+    set_cache(SAMSUNG_IMPORT_KEY, {
+        'lastImport': last_import,
+        'activities': len(activities),
+        'wellnessDays': len(wellness),
+    }, user_id)
+    return jsonify({
+        'ok': True,
+        'activities': len(activities),
+        'wellnessDays': len(wellness),
+        'lastImport': last_import,
+    })
+
+
+@app.post('/api/samsung/clear')
+def samsung_clear():
+    clear_cache(SAMSUNG_IMPORT_KEY, user_id=uid())
+    return jsonify({'ok': True, 'imported': False})
+
+
 @app.get('/api/status')
 def status():
     return jsonify({'status': 'ok'})
@@ -3527,6 +3974,25 @@ def activities():
         if request.args.get('calendar') == '1':
             activities_out = _add_calendar_activity_summaries(activities_out)
         return jsonify({'activities': activities_out, 'source': 'database'})
+
+    if not garmin_connected and _intervals_connected(uname()):
+        try:
+            activities_out = _intervals_activities(
+                uname(), days, request.args.get('refresh') == '1')
+            return jsonify({'activities': activities_out, 'source': 'intervals'})
+        except Exception as exc:
+            logger.warning('Intervals.icu activities unavailable', extra={
+                'event': 'intervals.activities_failed', 'request_id': _request_id(),
+                'user_id': uid(),
+            })
+            if rows:
+                activities_out = [r[0] for r in rows]
+                if request.args.get('calendar') == '1':
+                    activities_out = _add_calendar_activity_summaries(activities_out)
+                return jsonify({'activities': activities_out, 'source': 'database'})
+            return _server_error(exc, 'intervals.activities_failed', status=502,
+                                 code='intervals_provider_error',
+                                 message='Aktiviteterna kunde inte hämtas från Intervals.icu.')
 
     if strava_connected:
         try:
@@ -4498,7 +4964,12 @@ def health_data():
     if not _garmin_connected(uname()):
         snapshot = latest_health_snapshot(uid(), today)
         if snapshot:
-            snapshot['notConnected'] = True
+            has_alt_source = _intervals_connected(uname()) or _samsung_has_import(uid())
+            if has_alt_source:
+                snapshot['notConnected'] = False
+                snapshot['source'] = 'intervals' if _intervals_connected(uname()) else 'samsung'
+            else:
+                snapshot['notConnected'] = True
             return jsonify(snapshot)
         return jsonify({
             'date': today, 'fallback': True, 'notConnected': True,
@@ -11268,6 +11739,15 @@ def auto_sync_job():
     first = next(iter(USERS), None)
     for username, rec in list(USERS.items()):
         if not _garmin_connected(username):
+            if _intervals_connected(username):
+                try:
+                    activities_out = _intervals_activities(username, 120, True)
+                    wellness_days = _sync_intervals_wellness(username, 3)
+                    print(f'[{datetime.now().strftime("%H:%M")}] Intervals-sync klar '
+                          f'({username}): {len(activities_out)} aktiviteter, {wellness_days} hälsodagar')
+                except Exception as e:
+                    print(f'Intervals-sync fel ({username}):', e)
+                continue
             if _strava_connected(username):
                 try:
                     activities_out = _strava_activities(username, 120, True)
@@ -11383,6 +11863,7 @@ def _asset_version():
                  'app/runner-profile.js', 'app/runner-profile.css',
                  'app/kropp.js', 'app/kropp.css', 'app/traning.js', 'app/traning.css', 'app/morgon.js', 'app/morgon.css',
                  'app/start.js', 'app/start.css', 'app/start-detalj.js', 'app/start-detalj.css', 'app/prognos.js', 'app/prognos.css', 'app/training-status.js', 'app/training-status.css',
+                 'app/integrations.js', 'app/integrations.css',
                  'app/intro.css', 'app/manifest.json', 'app/halsa.js', 'app/halsa.css'):
         try:
             digest.update((PUBLIC_DIR / name).read_bytes())

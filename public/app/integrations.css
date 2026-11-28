@@ -1,0 +1,227 @@
+/* === Gemini: Intervals.icu & Samsung Health i Profil -> Anslutningar === */
+
+.integration-intervals::after { background: #38bdf8; }
+.integration-intervals .integration-mark { color: #38bdf8; }
+.settings-btn.primary.intervals {
+  border-color: rgba(56, 189, 248, 0.25);
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.1);
+}
+
+.integration-samsung::after { background: #14b8a6; }
+.integration-samsung .integration-mark { color: #14b8a6; font-size: 12px; }
+.settings-btn.primary.samsung {
+  border-color: rgba(20, 184, 166, 0.26);
+  color: #14b8a6;
+  background: rgba(20, 184, 166, 0.1);
+}
+
+/* Modal för Intervals.icu & Samsung Health */
+.tz-int-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 998;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: var(--scrim);
+}
+
+.tz-int-modal {
+  width: 420px;
+  max-width: 100%;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  border: 1px solid var(--border2);
+  border-radius: 16px;
+  background: var(--bg2);
+  box-shadow: var(--shadow-overlay);
+}
+
+.tz-int-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 22px 22px 12px;
+}
+
+.tz-int-kicker {
+  display: block;
+  font: 700 10px/1 var(--font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #38bdf8;
+}
+
+.tz-int-kicker.is-samsung { color: #14b8a6; }
+
+.tz-int-head h2 {
+  margin: 6px 0 0;
+  font-size: 18px;
+  color: var(--text);
+}
+
+.tz-int-close {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+  padding: 4px;
+}
+
+.tz-int-body {
+  padding: 0 22px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tz-int-intro {
+  margin: 0;
+  color: var(--muted2);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.tz-int-section {
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg3);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tz-int-section h3 {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.tz-int-section p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted2);
+}
+
+.tz-int-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.tz-int-field label {
+  font: 600 11px var(--font-mono);
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.tz-int-field input[type="text"],
+.tz-int-field input[type="password"] {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid var(--border2);
+  border-radius: 9px;
+  background: var(--bg2);
+  color: var(--text);
+  font: 500 13px var(--font-sans);
+}
+
+.tz-int-field input[type="file"] {
+  width: 100%;
+  font: 500 12px var(--font-sans);
+  color: var(--muted2);
+}
+
+.tz-int-btn {
+  width: 100%;
+  min-height: 40px;
+  border: 0;
+  border-radius: 9px;
+  padding: 10px 14px;
+  font: 700 13px var(--font-sans);
+  cursor: pointer;
+}
+
+.tz-int-btn.intervals {
+  color: #06131f;
+  background: #38bdf8;
+}
+
+.tz-int-btn.samsung {
+  color: #041f1c;
+  background: #14b8a6;
+}
+
+.tz-int-btn.secondary {
+  color: var(--text);
+  background: var(--bg2);
+  border: 1px solid var(--border2);
+}
+
+.tz-int-btn.danger {
+  color: var(--red);
+  background: var(--red-dim);
+  border: 1px solid color-mix(in srgb, var(--red) 25%, transparent);
+}
+
+.tz-int-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.tz-int-steps {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--muted2);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.tz-int-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tz-int-stat {
+  padding: 10px;
+  border-radius: 9px;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+}
+
+.tz-int-stat span {
+  display: block;
+  font: 600 10px var(--font-mono);
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+.tz-int-stat strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.tz-int-msg {
+  min-height: 16px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--green);
+}
+
+.tz-int-msg.is-error { color: var(--red); }
