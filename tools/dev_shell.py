@@ -42,6 +42,7 @@ from urllib.parse import urlparse
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 import runner_profile
+import training_status
 import vdot
 
 MOCK_RUNNER_PROFILE = runner_profile.normalize({})
@@ -165,6 +166,20 @@ def mock_activities():
     return {'activities': out, 'source': 'mock'}
 
 
+def mock_training_status():
+    today = date.today()
+    days = [today - timedelta(days=i) for i in range(42)]
+    activities = [
+        {'date': day, 'raw': {'activityTrainingLoad': 105 if i < 7 else 100}}
+        for i, day in enumerate(days) if i % 2 == 0
+    ]
+    metrics = [{'date': day, 'lactate_pace': 242 if i < 14 else 250}
+               for i, day in enumerate(days)]
+    health = [{'date': day, 'hrv_avg': 62 if i < 7 else 60, 'resting_hr': 46}
+              for i, day in enumerate(days)]
+    return training_status.assess(activities, metrics, health, today)
+
+
 MOCK_GET = {
     '/api/session': lambda: {'authenticated': True, 'username': 'demo', 'userId': 2, 'isAdmin': False,
                              'garminConnected': True, 'stravaConfigured': False, 'stravaConnected': False,
@@ -174,6 +189,7 @@ MOCK_GET = {
     '/api/training-paces': lambda: {'anchor': {}, 'bands': {}, 'vdot': vdot.current(manual=MOCK_VDOT)},
     '/api/vdot': lambda: vdot.current(manual=MOCK_VDOT),
     '/api/today': mock_today,
+    '/api/training-status': mock_training_status,
     '/api/health': mock_health,
     '/api/health/spark': lambda: {'sleep': [74, 80, 68, 85, 79, 77, 82], 'hrv': [55, 58, 61, 57, 60, 59, 62],
                                   'rhr': [48, 47, 47, 49, 46, 47, 46], 'strain': [35, 62, 20, 48, 70, 15, 41]},

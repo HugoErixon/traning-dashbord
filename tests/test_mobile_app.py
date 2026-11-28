@@ -48,9 +48,13 @@ class MobileAppTests(unittest.TestCase):
         self.assertIn(res.status_code, (301, 308))
         self.assertTrue(res.headers['Location'].endswith('/app/'))
 
+    def test_training_status_requires_login(self):
+        self.assertEqual(self.client.get('/api/training-status').status_code, 401)
+
     def test_app_assets_are_served(self):
         for path in ('/app/app.js', '/app/styles.css', '/app/ambient-fibers.js', '/app/manifest.json',
                      '/app/runner-profile.js', '/app/runner-profile.css',
+                     '/app/training-status.js', '/app/training-status.css',
                      '/app/kropp.js', '/app/kropp.css', '/app/morgon.js', '/app/morgon.css', '/app/intro.css',
                      '/app/icons/icon-192.png', '/app/icons/apple-touch-icon.png',
                      '/app/sw.js'):

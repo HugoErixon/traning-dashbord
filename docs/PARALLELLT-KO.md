@@ -14,3 +14,9 @@ Planeringsagent: API-kontrakt, enheter, lagring och avgränsning finns i
 [LOPARPROFIL.md](LOPARPROFIL.md). Användarens egna zoner och föredragna dagar är
 sparade men ännu inte kopplade till träningsplanen. Målet är samma `/api/goals`
 som tidigare. Race-predictorns separata loppmål är inte ändrat av detta arbete.
+
+## 2026-11-28, träningsstatus på Idag
+
+`app/codex` visar det utfällbara kortet direkt efter undermenyn på Idag.
+När startsidans fyra rutor integreras kan rutan Status öppna
+`#training-status-card` och använda samma `/api/training-status`.

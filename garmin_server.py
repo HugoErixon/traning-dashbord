@@ -28,6 +28,7 @@ import plan_calendar
 import season_plan
 import training_engine
 import training_load as load_model
+import training_status
 import lab_tests
 import runner_profile
 import niggles
@@ -8661,6 +8662,40 @@ def physiology_view():
         return _server_error(exc, 'physiology.failed', message='Fysiologin kunde inte räknas.')
 
 
+@app.get('/api/training-status')
+def training_status_view():
+    try:
+        user_id = uid()
+        today = datetime.now(LOCAL_TZ).date()
+        since = today - timedelta(days=41)
+        activities = _training_activities(user_id, since, today)
+        if not activities:
+            activities = [{'date': row.get('startTimeLocal'), 'raw': row}
+                          for row in _strava_history(_username_for(user_id), allow_fetch=False)]
+        bounds = (user_id, since.isoformat(), today.isoformat())
+        with db() as conn:
+            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                cur.execute('''SELECT date, lactate_pace, vo2max FROM metric_history
+                    WHERE user_id=%s AND date BETWEEN %s AND %s''', bounds)
+                metrics = cur.fetchall()
+                cur.execute('''SELECT date, hrv_avg, resting_hr FROM health_history
+                    WHERE user_id=%s AND date BETWEEN %s AND %s''', bounds)
+                health = cur.fetchall()
+        target = _season_target(user_id)
+        taper = False
+        if target and target['raceDate'] >= today:
+            weeks_left = plan_calendar.plan_week(target['raceDate']) - plan_calendar.plan_week(today)
+            taper = weeks_left <= season_plan.PHASE_LENGTHS[target['distance']]['taper']
+        cached = get_cache(RACE_PREDICTION_CACHE_KEY, user_id)
+        stored = cached[0] if cached and isinstance(cached[0], dict) else {}
+        payload = stored.get('payload')
+        forecast = (payload or {}).get('history') or []
+        return jsonify(training_status.assess(activities, metrics, health, today,
+                                              taper=taper, forecast=forecast))
+    except Exception as exc:
+        return _server_error(exc, 'training_status.failed', message='Träningsstatusen kunde inte räknas.')
+
+
 @app.get('/api/intensity')
 def intensity_view():
     try:
@@ -11310,7 +11345,7 @@ def _asset_version():
                  'app/app.js', 'app/styles.css', 'app/ambient-fibers.js',
                  'app/runner-profile.js', 'app/runner-profile.css',
                  'app/kropp.js', 'app/kropp.css', 'app/traning.js', 'app/traning.css', 'app/morgon.js', 'app/morgon.css',
-                 'app/intro.css', 'app/manifest.json'):
+                 'app/intro.css', 'app/manifest.json', 'app/training-status.css', 'app/training-status.js'):
         try:
             digest.update((PUBLIC_DIR / name).read_bytes())
         except OSError:
