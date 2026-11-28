@@ -11383,7 +11383,7 @@ def _asset_version():
                  'app/runner-profile.js', 'app/runner-profile.css',
                  'app/kropp.js', 'app/kropp.css', 'app/traning.js', 'app/traning.css', 'app/morgon.js', 'app/morgon.css',
                  'app/start.js', 'app/start.css', 'app/start-detalj.js', 'app/start-detalj.css', 'app/prognos.js', 'app/prognos.css', 'app/training-status.js', 'app/training-status.css',
-                 'app/intro.css', 'app/manifest.json'):
+                 'app/intro.css', 'app/manifest.json', 'app/halsa.js', 'app/halsa.css'):
         try:
             digest.update((PUBLIC_DIR / name).read_bytes())
         except OSError:

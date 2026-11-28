@@ -1515,6 +1515,7 @@ document.addEventListener('keydown', event => {
     });
     document.querySelector('.topbar-account')?.classList.toggle('is-active', id === 'settings');
     window.scrollTo(0, 0);
+    if (id === 'health-tab') loadHealth();
     if (id === 'health')   { loadHealth(); window.loadBody?.(); }
     if (id === 'niggles')  loadNiggles();
     if (id === 'habits')   { loadJournal(); window.loadHabits?.(); }
@@ -2236,8 +2237,9 @@ document.addEventListener('keydown', event => {
     try {
       const res = await fetch('/api/health');
       const h = await res.json();
-      if (h.error) return;
+      if (!res.ok || h.error) throw new Error(h.error || 'Hälsodatan kunde inte hämtas');
       currentHealthData = h;
+      window.renderHealthTab?.(h);
       renderSleepPage(h);
       // Kropp-sidan (Läget) ritas av kropp.js. Den gamla CNS-poängen räknades
       // här i klienten; nu kommer beredskapen från /api/today som på Idag.
@@ -2316,7 +2318,10 @@ document.addEventListener('keydown', event => {
         if (sp.hrv?.length >= 2)    drawSparkline(document.getElementById('spark-hrv'),    sp.hrv,    'var(--accent)');
       } catch (e) { /* sparklines are optional decoration */ }
 
-    } catch(e) { console.error('Health error:', e); }
+    } catch(e) {
+      window.showHealthTabError?.();
+      console.error('Health error:', e);
+    }
   }
 
   function setButtons(ids, text, color, disabled) {
