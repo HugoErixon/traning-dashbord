@@ -111,39 +111,39 @@
 
   </header>
 
-  <!-- Mobilappen har fyra flikar. Varje flik samlar befintliga sidor som
-       underflikar (se NAV_SECTION i app.js):
-         Start    – Idag · Översikt
-         Träning  – Plan · Styrka · Utveckling
-         Kropp    – Dygnet · Sömn · Dagbok
-         Profil   – du och ditt mål, din fysiologi (labbtest, tempon, zoner),
-                    anslutningar och inställningar (även dag/natt-läge)
-       Känningar ligger under Kropp. Allt ska passa alla användare: inget
-       hårdkodat för en enskild person, admin-saker (Klimat, användare, AI
-       Control) syns bara för administratören. -->
   <nav class="topnav" aria-label="Huvudnavigering">
     <div class="nav-primary">
         <button type="button" class="nav-item active" data-action="goto" data-page="home">
           <span class="nav-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5h4v5"/></svg></span>
           <span>Start</span>
         </button>
-        <button type="button" class="nav-item" data-action="goto" data-page="upcoming">
-          <span class="nav-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg></span>
-          <span>Träning</span>
+        <button type="button" class="nav-item" data-action="goto" data-page="running">
+          <span class="nav-icon" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="16" cy="4" r="2"/><path d="m7 9 5-2 4 5h4m-7-4-3 6 5 3v4m-5-7-3 4H3"/></svg></span>
+          <span>Löpning</span>
         </button>
-        <button type="button" class="nav-item" data-action="goto" data-page="health">
-          <span class="nav-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-6 5 12L17 12h4"/></svg></span>
-          <span>Kropp</span>
+        <button type="button" class="nav-item" data-action="goto" data-page="strength-tab">
+          <span class="nav-icon" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg></span>
+          <span>Styrka</span>
         </button>
-        <button type="button" class="nav-item" data-action="goto" data-page="settings">
-          <span class="nav-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>
-          <span>Profil</span>
+        <button type="button" class="nav-item" data-action="goto" data-page="health-tab">
+          <span class="nav-icon" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-6 5 12L17 12h4"/></svg></span>
+          <span>Hälsa</span>
         </button>
     </div>
   </nav>
 
   <main class="main">
     <div class="content">
+
+    <div class="page" id="page-running">
+      <div class="page-header"><h2>Löpning</h2></div>
+    </div>
+    <div class="page" id="page-strength-tab">
+      <div class="page-header"><h2>Styrka</h2></div>
+    </div>
+    <div class="page" id="page-health-tab">
+      <div class="page-header"><h2>Hälsa</h2></div>
+    </div>
 
     <!-- ÖVERSIKT — underflik under Start. Hur kroppen och formen utvecklas
          över tid; dagens besked ligger under Idag. -->
