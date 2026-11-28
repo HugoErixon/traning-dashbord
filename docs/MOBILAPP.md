@@ -109,6 +109,21 @@ ssh g3 'T=/tmp/tz-test; rm -rf $T; git clone -q ~/traning-dashbord $T && cd $T &
 2. Bestämma vad som ska bli **nytt** i appen. Hittills har vi bara strukturerat om.
 3. När appen är bättre än webbens mobilvy: driftsätt `/app/` och installera den på iPhone 15 Pro.
 
+## Startsidan och topbaren (2026-11-28)
+Koden ligger i `public/app/start.js` och `start.css`. Den gamla Idag-vyn finns kvar i
+`index.html` inuti `<div class="home-legacy" hidden>` så att delar kan flyttas in igen.
+- **Fyra rutor:** sömnpoäng (`/api/health`), CNS (`/api/today.readiness`, zoner <45/45–69/70+),
+  träningsstatus (platshållare, ska byggas) och dagens stress (Garmins dagssnitt, 0–25 vila,
+  26–50 låg, 51–75 medel, 76+ hög). Rutorna leder till Sömn eller Läget.
+- **Dagens pass** (`/api/today.session`, eller dagens genomförda aktivitet). Ett tryck öppnar
+  passdetaljerna (`openPlanSessionDetails`) eller aktiviteten.
+- **Mot målet:** Trainyzes egen prognos för måldistansen (`/api/race-predictor`), med mål,
+  glapp, trenden på 4 veckor och en graf över 90 dagar. Garmins jämförelse visas inte här.
+  Ett tryck leder till Översikt.
+- **Topbaren:** ladda om all data (`refreshData()`) och profil, uppe till höger. På alla sidor
+  utom startsidan ersätts loggan av en tillbaka-knapp. Stegen sparas i `start.js`, eftersom
+  `goto()` inte använder webbläsarhistoriken.
+
 ## Träning-fliken (overhaul 2026-11-28)
 Undersidorna är Plan, Fysiologi, Intensitet, Styrka och Utveckling. Allt är regelbaserat.
 - **Plan:** fas-kort, veckorna från planmotorn (`training_engine.py`) och regelkontroller

@@ -141,6 +141,18 @@ class MobileAppTests(unittest.TestCase):
         self.assertLess(home.index('id="st-tiles"'), home.index('id="st-pass"'))
         tiles = home[home.index('id="st-tiles"'):home.index('id="st-pass"')]
         self.assertEqual(re.findall(r'class="st-label">(\w+)<', tiles), ['Sömn', 'CNS', 'Status', 'Stress'])
+        # Prognoskortet ligger under dagens pass.
+        self.assertLess(home.index('id="st-pass"'), home.index('id="st-goal"'))
+
+    def test_topbar_has_back_refresh_and_profile_on_one_row(self):
+        html = (ROOT / 'public' / 'app' / 'index.html').read_text(encoding='utf-8')
+        topbar = html[html.index('<header class="topbar">'):html.index('</header>')]
+        for marker in ('id="topbar-back"', 'class="topbar-brand"', 'id="topbar-refresh"', 'data-page="settings"'):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, topbar)
+        # Tillbaka-knappen står där loggan står, före den, och syns inte från början.
+        self.assertLess(topbar.index('id="topbar-back"'), topbar.index('class="topbar-brand"'))
+        self.assertRegex(topbar, r'id="topbar-back"[^>]*hidden')
 
 
     def test_background_jobs_are_off_in_tests_and_can_be_turned_off(self):

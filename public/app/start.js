@@ -258,6 +258,138 @@
     goto('upcoming');
   }
 
+  // ─── Mot målet: prognosen för måldistansen ──────────────────
+  // Trainyzes egen prognos (race_predictor.py). Kortet visar bara den egna
+  // modellen; jämförelser med klockans prognos hör inte hemma här.
+
+  const fmtTime = sec => {
+    if (sec == null || !Number.isFinite(sec)) return '–';
+    const s = Math.round(Math.abs(sec));
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+    return h ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${m}:${String(r).padStart(2, '0')}`;
+  };
+
+  function goalSpark(points, target) {
+    if (points.length < 2) return '';
+    const w = 300, h = 54, pad = 4;
+    const values = points.map(p => p.v).concat(target ? [target] : []);
+    const lo = Math.min(...values), hi = Math.max(...values), span = hi - lo || 1;
+    const t0 = points[0].t, t1 = points.at(-1).t, tspan = t1 - t0 || 1;
+    const x = t => pad + (t - t0) / tspan * (w - 2 * pad);
+    // Snabbare tid = lägre värde = högre upp i grafen.
+    const y = v => pad + (v - lo) / span * (h - 2 * pad);
+    const line = points.map(p => `${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
+    const last = points.at(-1);
+    const goal = target ? `<line class="st-goal-target" x1="0" x2="${w}" y1="${y(target).toFixed(1)}" y2="${y(target).toFixed(1)}"/>` : '';
+    return `<svg class="st-goal-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${goal}
+      <polyline points="${line}"/><circle cx="${x(last.t).toFixed(1)}" cy="${y(last.v).toFixed(1)}" r="3"/></svg>`;
+  }
+
+  let goalPolls = 0, goalTimer = null;
+  function renderGoal(data) {
+    const root = $('st-goal');
+    if (!root) return;
+    if (!data) {
+      root.innerHTML = `<span class="st-pass-kicker">Prognos</span><p class="st-goal-empty">Prognosen kunde inte hämtas just nu.</p>`;
+      return;
+    }
+    if (!data.available) {
+      root.innerHTML = `<span class="st-pass-kicker">Prognos</span><p class="st-goal-empty">${esc(data.reason || 'Ingen prognos ännu.')}</p>`;
+    } else {
+      const t = data.target;
+      const key = t?.distance || 'half';
+      const main = data.predictions.find(p => p.key === key) || data.predictions.find(p => p.key === 'half');
+      const change = data.change28?.[main.key];
+      const trend = change == null || change === 0 ? ''
+        : `<span class="st-goal-trend" data-tone="${change < 0 ? 'good' : 'watch'}">${change < 0 ? '−' : '+'}${fmtTime(change)} på 4 v</span>`;
+      const day = iso => new Date(iso + 'T12:00:00').getTime();
+      const since = day(data.today) - 90 * 864e5;
+      const points = (data.history || [])
+        .filter(p => Number.isFinite(p[main.key]) && day(p.t) >= since)
+        .map(p => ({ t: day(p.t), v: p[main.key] }));
+      const target = t && t.distance === main.key ? t.seconds : null;
+      let goal = '';
+      if (t) {
+        const gap = t.reached ? `Före målet med ${fmtTime(t.gapSec)}` : `${fmtTime(t.gapSec)} kvar · ${num(Math.abs(t.paceGapSec))} s/km`;
+        const weeks = t.weeksLeft != null ? Math.round(t.weeksLeft) : null;
+        goal = `<span class="st-goal-target-box" data-tone="${t.reached ? 'good' : 'watch'}">
+          <small>Mål</small><strong>${esc(t.time)}</strong><small>${esc(gap)}</small>
+          ${weeks != null ? `<small>${weeks} ${weeks === 1 ? 'vecka' : 'veckor'} kvar</small>` : ''}</span>`;
+      }
+      root.innerHTML = `
+        <span class="st-pass-kicker">${esc(main.label)} just nu</span>
+        <span class="st-goal-row">
+          <span class="st-goal-now">
+            <strong>${esc(main.time)}</strong>
+            <small>${esc(main.pace)}</small>
+            ${trend}
+          </span>
+          ${goal}
+        </span>
+        ${goalSpark(points, target)}`;
+    }
+    clearTimeout(goalTimer);
+    if (data.refreshing && goalPolls < 10) { goalPolls += 1; goalTimer = setTimeout(loadGoal, 5000); }
+    else if (!data.refreshing) goalPolls = 0;
+  }
+
+  async function loadGoal() {
+    try { renderGoal(await getJson('/api/race-predictor')); }
+    catch { renderGoal(null); }
+  }
+
+  // ─── Topbaren: tillbaka, ladda om och profil ────────────────
+  // Appen byter sida med goto() utan webbläsarhistorik, så stegen bakåt
+  // sparas här: varje sidbyte lägger den förra sidan på stacken.
+  const PAGE_NAMES = {
+    home: 'Idag', morning: 'Morgon', overview: 'Översikt', upcoming: 'Plan', physiology: 'Fysiologi',
+    intensity: 'Intensitet', strength: 'Styrka', analysis: 'Utveckling', health: 'Läget', sleep: 'Sömn',
+    niggles: 'Känningar', habits: 'Vanor', settings: 'Profil', climate: 'Klimat',
+  };
+  const trail = [];
+  let current = document.querySelector('.page.active')?.id.replace('page-', '') || 'home';
+  let goingBack = false;
+
+  function renderTopbar() {
+    const back = $('topbar-back');
+    const onHome = current === 'home';
+    document.querySelector('.topbar')?.classList.toggle('is-sub', !onHome);
+    if (back) {
+      back.hidden = onHome;
+      const label = $('topbar-back-label');
+      if (label) label.textContent = PAGE_NAMES[trail.at(-1) || 'home'] || 'Tillbaka';
+    }
+  }
+
+  new MutationObserver(() => {
+    const active = document.querySelector('.page.active')?.id.replace('page-', '');
+    if (!active || active === current) return;
+    if (goingBack) goingBack = false;
+    else trail.push(current);
+    if (trail.length > 30) trail.shift();
+    current = active;
+    renderTopbar();
+  }).observe(document.querySelector('.content') || document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
+
+  function goBack() {
+    goingBack = true;
+    goto(trail.pop() || 'home');
+  }
+
+  async function refreshAll() {
+    const btn = $('topbar-refresh');
+    if (!btn || btn.classList.contains('is-busy')) return;
+    btn.classList.add('is-busy');
+    btn.disabled = true;
+    try {
+      await refreshData();
+      await loadStart();
+    } finally {
+      btn.classList.remove('is-busy');
+      btn.disabled = false;
+    }
+  }
+
   // ─── Laddning ───────────────────────────────────────────────
 
   function renderHeader() {
@@ -270,6 +402,7 @@
     if (loading) return loading;
     renderHeader();
     loading = (async () => {
+      loadGoal();
       const [health, today] = await Promise.allSettled([getJson('/api/health'), getJson('/api/today')]);
       todayData = today.status === 'fulfilled' ? today.value : todayData;
       renderTiles(health.status === 'fulfilled' ? health.value : null, todayData);
@@ -278,15 +411,23 @@
     return loading;
   }
 
+  const CLICKS = {
+    'st-pass': openPass,
+    'st-goal': () => goto('overview'),
+    'topbar-back': goBack,
+    'topbar-refresh': refreshAll,
+  };
   document.addEventListener('click', event => {
-    if (event.target.closest('#st-pass')) openPass();
+    const el = event.target.closest('#st-pass, #st-goal, #topbar-back, #topbar-refresh');
+    if (el) CLICKS[el.id]();
   });
   document.addEventListener('keydown', event => {
-    if ((event.key === 'Enter' || event.key === ' ') && event.target.id === 'st-pass') {
+    if ((event.key === 'Enter' || event.key === ' ') && (event.target.id === 'st-pass' || event.target.id === 'st-goal')) {
       event.preventDefault();
-      openPass();
+      CLICKS[event.target.id]();
     }
   });
+  renderTopbar();
 
   window.loadStart = loadStart;
   // Anropas av renderTodaySession() i app.js när planen eller passen har laddats.
