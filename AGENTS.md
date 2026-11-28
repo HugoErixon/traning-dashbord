@@ -402,3 +402,6 @@ a column a view uses: drop/recreate the matching `coach.*` view in the same migr
 
 Mobilappen utvecklas av flera agenter samtidigt, var och en i egen worktree och gren (`app/<agent>`).
 Läs `docs/PARALLELLT.md` för ansvarsområden, portar och regler innan du ändrar något i `public/app/`.
+Hur arbetet med flera agenter går till (uppdrag, integration, tester och simulator) står i
+`docs/ARBETSSATT.md`. `tools/sim-shot.mjs` tar en skärmbild av den öppna simulatorn och listar
+fel i konsolen.
