@@ -58,6 +58,7 @@ class MobileAppTests(unittest.TestCase):
                      '/app/training-status.js', '/app/training-status.css',
                      '/app/kropp.js', '/app/kropp.css', '/app/morgon.js', '/app/morgon.css', '/app/intro.css',
                      '/app/start.js', '/app/start.css', '/app/start-detalj.js', '/app/start-detalj.css', '/app/prognos.js', '/app/prognos.css',
+                     '/app/integrations.js', '/app/integrations.css',
                      '/app/icons/icon-192.png', '/app/icons/apple-touch-icon.png',
                      '/app/sw.js'):
             with self.subTest(path=path):

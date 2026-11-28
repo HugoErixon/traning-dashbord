@@ -39,6 +39,7 @@
   <link rel="stylesheet" href="start-detalj.css?v=__ASSETV__">
   <link rel="stylesheet" href="halsa.css?v=__ASSETV__">
   <link rel="stylesheet" href="prognos.css?v=__ASSETV__">
+  <link rel="stylesheet" href="integrations.css?v=__ASSETV__">
   <link rel="stylesheet" href="intro.css?v=__ASSETV__">
   <script src="ambient-fibers.js?v=__ASSETV__" defer></script>
 </head>
@@ -1492,6 +1493,30 @@
             </div>
           </article>
 
+          <article class="integration-card integration-intervals">
+            <div class="integration-card-top">
+              <div class="integration-brand"><span class="integration-mark">I</span><div><strong>Intervals.icu</strong><small>Pass, sömn, HRV och belastning</small></div></div>
+              <span class="integration-state" id="settings-intervals-state"><i></i>Kontrollerar</span>
+            </div>
+            <p id="settings-intervals-copy">Anslut med OAuth eller personlig API-nyckel. Synkar pass och hälsodata.</p>
+            <div class="integration-actions">
+              <button type="button" class="settings-btn primary intervals" id="settings-intervals-primary" data-int-action="open-intervals">Koppla Intervals.icu</button>
+              <button type="button" class="settings-btn quiet" id="settings-intervals-disconnect" data-int-action="disconnect-intervals" style="display:none;">Koppla från</button>
+            </div>
+          </article>
+
+          <article class="integration-card integration-samsung">
+            <div class="integration-card-top">
+              <div class="integration-brand"><span class="integration-mark">SH</span><div><strong>Samsung Health</strong><small>Exportfil eller via Intervals.icu</small></div></div>
+              <span class="integration-state" id="settings-samsung-state"><i></i>Kontrollerar</span>
+            </div>
+            <p id="settings-samsung-copy">Importera ZIP/CSV-export eller koppla automatisk synk via Health Connect &amp; Intervals.icu.</p>
+            <div class="integration-actions">
+              <button type="button" class="settings-btn primary samsung" id="settings-samsung-primary" data-int-action="open-samsung">Anslut / Importera</button>
+              <button type="button" class="settings-btn quiet" id="settings-samsung-clear" data-int-action="clear-samsung" style="display:none;">Rensa</button>
+            </div>
+          </article>
+
           <article class="integration-card integration-calendar">
             <div class="integration-card-top">
               <div class="integration-brand"><span class="integration-mark">31</span><div><strong>Google Kalender</strong><small>Planering och vardagsbelastning</small></div></div>
@@ -1566,5 +1591,6 @@
 <script src="start-detalj.js?v=__ASSETV__"></script>
 <script src="halsa.js?v=__ASSETV__"></script>
 <script src="prognos.js?v=__ASSETV__"></script>
+<script src="integrations.js?v=__ASSETV__"></script>
 </body>
 </html>
