@@ -123,6 +123,12 @@ Koden ligger i `public/app/start.js` och `start.css`. Den gamla Idag-vyn finns k
     kurva per kvart och tid per nivå (`health.stress.day`, från `_stress_breakdown()` i servern),
     30 dagars dagssnitt, Body Battery och skalan.
   - **Träningsstatus** (`page-trainingstatus`): Codex kort med signalerna och alla lägen förklarade.
+- **Mot målet** (`page-prognosis`, `prognos.js`): öppnas från prognoskortet. Prognosen stort med
+  spann och förändring på 4 veckor, målet (kvar, per km, veckor), en mätare över hur stor del av
+  glappet sedan 90 dagar som är stängd, din förbättringstakt mot den takt som behövs, en graf som
+  man drar fingret över (distans och period går att välja), alla fyra distanser, underlaget som
+  etiketter, loppen som kontroll och Ändra mål (`PUT /api/race-target`, tröskelpulsen lämnas
+  orörd). Lite text: siffrorna och grafen ska tala för sig själva. Garmins jämförelse visas inte.
 - **Träningsstatus** (Codex, `training_status.py`, `/api/training-status`,
   `public/app/training-status.js`): den regelbaserade motsvarigheten till klockans
   träningsstatus. Den jämför belastningen senaste veckan mot vecka 3–6 bakåt,

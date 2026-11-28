@@ -46,7 +46,7 @@ Regler:
   `window.trainingStatus` och sänder `trainyze:training-status`. Rutan Status visar läget.
 - **En ruta öppnar en egen kort sida** om just det måttet, aldrig en lång översiktssida:
   Sömn → `page-night`, Status → `page-trainingstatus` (Codex kort ligger i `#ts-slot`),
-  Stress → `page-stress`. Sidorna finns i `start-detalj.js` och `start-detalj.css` (prefix
+  Stress → `page-stress`, och prognoskortet Mot målet → `page-prognosis` (`prognos.js`, `prognos.css`, prefix `pg-`). Sidorna finns i `start-detalj.js` och `start-detalj.css` (prefix
   `sd-`), hör till Start-fliken i `NAV_SECTION` och laddas via `window.loadStartDetail(id)`
   i `goto()`. Varje sida slutar med en länk till den större sidan (Sömn eller Läget). En ny
   ruta ska följa samma mönster.

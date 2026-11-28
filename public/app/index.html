@@ -37,6 +37,7 @@
   <link rel="stylesheet" href="traning.css?v=__ASSETV__">
   <link rel="stylesheet" href="start.css?v=__ASSETV__">
   <link rel="stylesheet" href="start-detalj.css?v=__ASSETV__">
+  <link rel="stylesheet" href="prognos.css?v=__ASSETV__">
   <link rel="stylesheet" href="intro.css?v=__ASSETV__">
   <script src="ambient-fibers.js?v=__ASSETV__" defer></script>
 </head>
@@ -539,6 +540,36 @@
       <section class="sd-card" id="sd-stress-battery" hidden></section>
       <section class="sd-card sd-scale" id="sd-stress-scale"></section>
       <button type="button" class="sd-more" data-action="goto" data-page="health"><span>Hela dygnet under Läget</span><b>›</b></button>
+    </div>
+
+    <!-- MOT MÅLET (prognos.js, prognos.css): Trainyzes egen loppprognos, öppnas
+         från prognoskortet på startsidan. Lite text, data och graf först. -->
+    <div class="page sd-page" id="page-prognosis">
+      <header class="sd-head"><span class="sd-kicker">Mot målet</span><h2 id="pg-title">Prognos</h2></header>
+      <section class="sd-card pg-hero" id="pg-hero"><p class="pg-muted">Räknar…</p></section>
+      <section class="sd-card" id="pg-goal"></section>
+      <section class="sd-card pg-chart-card">
+        <div class="pg-seg" role="group" aria-label="Distans">
+          <button type="button" data-pg-dist="5k">5 km</button><button type="button" data-pg-dist="10k">10 km</button><button type="button" data-pg-dist="half">Halvmara</button><button type="button" data-pg-dist="marathon">Maraton</button>
+        </div>
+        <div class="pg-readout" id="pg-readout" aria-live="polite"></div>
+        <div class="pg-chart" id="pg-chart"></div>
+        <div class="pg-seg pg-seg-small" role="group" aria-label="Period">
+          <button type="button" data-pg-window="30">30 d</button><button type="button" data-pg-window="90">90 d</button><button type="button" data-pg-window="180">6 mån</button>
+        </div>
+      </section>
+      <section class="pg-dists" id="pg-dists"></section>
+      <section class="sd-card" id="pg-basis"></section>
+      <details class="sd-card pg-edit">
+        <summary>Ändra mål</summary>
+        <form id="pg-form" class="pg-form">
+          <label>Distans<select id="pg-f-dist"><option value="5k">5 km</option><option value="10k">10 km</option><option value="half" selected>Halvmaraton</option><option value="marathon">Maraton</option></select></label>
+          <label>Måltid<input id="pg-f-time" type="text" inputmode="numeric" placeholder="1:22:00" required></label>
+          <label>Loppdatum<input id="pg-f-date" type="date"></label>
+          <button type="submit" class="pg-save">Spara</button>
+          <span class="pg-f-msg" id="pg-f-msg" role="status"></span>
+        </form>
+      </details>
     </div>
 
     <div class="page sd-page" id="page-night">
@@ -1457,5 +1488,6 @@
 <script src="traning.js?v=__ASSETV__"></script>
 <script src="start.js?v=__ASSETV__"></script>
 <script src="start-detalj.js?v=__ASSETV__"></script>
+<script src="prognos.js?v=__ASSETV__"></script>
 </body>
 </html>

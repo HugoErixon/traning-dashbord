@@ -378,7 +378,7 @@
     home: 'Idag', morning: 'Morgon', overview: 'Översikt', upcoming: 'Plan', physiology: 'Fysiologi',
     intensity: 'Intensitet', strength: 'Styrka', analysis: 'Utveckling', health: 'Läget', sleep: 'Sömn',
     niggles: 'Känningar', habits: 'Vanor', settings: 'Profil', climate: 'Klimat',
-    trainingstatus: 'Träningsstatus', stress: 'Stress', night: 'Sömn',
+    trainingstatus: 'Träningsstatus', stress: 'Stress', night: 'Sömn', prognosis: 'Mot målet',
   };
   const trail = [];
   let current = document.querySelector('.page.active')?.id.replace('page-', '') || 'home';
@@ -447,7 +447,7 @@
 
   const CLICKS = {
     'st-pass': openPass,
-    'st-goal': () => goto('overview'),
+    'st-goal': () => goto('prognosis'),
     'topbar-back': goBack,
     'topbar-refresh': refreshAll,
   };
