@@ -27,6 +27,8 @@ Trainyze delas i två delar mot samma API (`garmin_server.py`):
 
 Bottenmenyn (Codex, 2026-11-28): **Start · Löpning · Styrka · Hälsa**. Profil och inställningar
 nås från profilknappen uppe till höger, och loggan uppe till vänster är bara ett märke.
+Startsidan har ingen undermeny (Idag · Morgon · Översikt togs bort 2026-11-28). Morgon öppnas
+fortfarande av morgonnotisen, och Översikt (`overview`) finns kvar som sida men saknar länk.
 
 | Flik | Sida | Innehåll |
 |---|---|---|
