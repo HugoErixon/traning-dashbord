@@ -21,10 +21,16 @@ Public site: **https://trainyze.com** (Cloudflare named tunnel).
   agent rules) is documented in `~/G3.md` on g3 (source: `HugoErixon/bryggan-2`
   `docs/G3.md`). Uncommitted work on g3 is snapshotted to `backup/g3/<branch>`.
 
-- **Local dev clone:** this directory, on the machine `t490` (Tailscale hostname `t490`).
+- **Dev clones:** the laptop (`hugo-thinkpad-t14s-gen-3`, `~/trainyze`, plus worktrees
+  `~/trainyze-claude|codex|gemini`) and the Windows desktop `stationar`
+  (`C:\Users\Hocke\traning-dashbord`, HTTPS remote). `t490` is retired. Agent instructions for
+  stationar live in its user-level `CLAUDE.md`/`AGENTS.md`/`GEMINI.md`. The iPhone simulator
+  works on Windows too.
+- **Beta:** `feature/mobilapp` runs on g3 at https://g3.tail91d6c1.ts.net:8444/app/
+  (`~/trainyze-beta`, `trainyze-beta.service`, shared prod DB); `node tools/iphone-sim.mjs --beta`.
 - **Production:** machine `g3` (Tailscale hostname `g3`, reachable via `ssh g3`), running
   as systemd service `dashboard.service`, local Postgres on the same box.
-- Both t490 and g3 have their own clone of `HugoErixon/traning-dashbord` and push/pull via
+- The laptop and g3 have their own clone of `HugoErixon/traning-dashbord` and push/pull via
   SSH deploy keys (alias `github.com-traning-dashbord` in each machine's `~/.ssh/config`) —
   **not** HTTPS. HTTPS clone is read-only.
 - Custom slash commands drive the workflow: `/codex <task>` runs `codex exec` against this
