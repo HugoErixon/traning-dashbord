@@ -1531,6 +1531,7 @@ document.addEventListener('keydown', event => {
     if (id === 'home') { loadToday(); window.loadStart?.(); }
     if (id === 'trainingstatus' || id === 'stress' || id === 'night' || id === 'cns') window.loadStartDetail?.(id);
     if (id === 'prognosis') window.loadPrognosis?.();
+    if (id === 'running') window.loadRunning?.();
     if (id === 'morning') window.loadMorning?.();
     if (id === 'overview') { loadHealth(); loadOverview(); loadRacePrediction(); }
   }

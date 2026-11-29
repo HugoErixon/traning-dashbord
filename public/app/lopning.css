@@ -1,0 +1,15 @@
+/* Löpning-fliken: fyra rutor överst. Rutorna använder startsidans st-* (start.css);
+   här finns bara det som skiljer. Kod i lopning.js. */
+
+.lp-home { margin-bottom: var(--section-gap); }
+
+/* 80/20: den hårda delen ligger under den lugna, och ett streck markerar 80 %. */
+.lp-hard { fill: none; stroke: color-mix(in srgb, var(--amber) 70%, var(--border2)); stroke-width: 6; }
+.lp-mark { stroke: var(--text); stroke-width: 2; stroke-linecap: round; opacity: 0.8; }
+.lp-pct small { font-size: 11px; font-weight: 700; margin-left: 1px; color: var(--muted3); }
+
+/* Form: zonen "I balans" i accentfärgen. */
+.lp-zone[data-tone="calm"] { stroke: var(--accent); }
+
+/* VDOT: talet i en ring i accentfärgen, som Status på startsidan. */
+.lp-vdot { color: var(--text); font-family: var(--font-num); font-size: 17px; font-weight: 700; }
