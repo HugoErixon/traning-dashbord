@@ -6,10 +6,9 @@
 .sy-of { font-size: 12px; font-weight: 700; color: var(--muted2); }
 .sy-vol { flex-direction: column; gap: 0; color: var(--text); font-family: var(--font-num); font-size: 17px; font-weight: 800; line-height: 1; }
 .sy-vol small { font-size: 9.5px; font-weight: 600; color: var(--muted2); }
-.sy-trophy { position: relative; }
-.sy-trophy b { position: absolute; right: -2px; bottom: -2px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
-  background: var(--tone); color: var(--accent-ink); font-family: var(--font-num); font-size: 11px; font-weight: 800; line-height: 18px; }
-.st-tile[data-tone="none"] .sy-trophy b { background: var(--bg4); color: var(--muted); }
+.sy-trophy { flex-direction: column; gap: 1px; }
+.sy-trophy svg { width: 19px; height: 19px; }
+.sy-trophy b { font-family: var(--font-num); font-size: 14px; font-weight: 800; line-height: 1; color: var(--text); }
 #sy-next { margin-top: 12px; }
 .sy-log-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 12px; padding: 13px;
   border: 1px dashed var(--border3); border-radius: var(--radius-xl); background: none; color: var(--accent);
