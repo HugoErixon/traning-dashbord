@@ -54,7 +54,7 @@ class MobileAppTests(unittest.TestCase):
     def test_app_assets_are_served(self):
         for path in ('/app/app.js', '/app/styles.css', '/app/ambient-fibers.js', '/app/manifest.json',
                      '/app/runner-profile.js', '/app/runner-profile.css',
-                     '/app/halsa.js', '/app/halsa.css', '/app/lopning.js', '/app/lopning.css', '/app/plan-rum.js', '/app/plan-rum.css', '/app/skal.js', '/app/skal.css', '/app/kalender.js', '/app/kalender.css', '/app/halsa-rum.js', '/app/halsa-rum.css',
+                     '/app/halsa.js', '/app/halsa.css', '/app/lopning.js', '/app/lopning.css', '/app/plan-rum.js', '/app/plan-rum.css', '/app/skal.js', '/app/skal.css', '/app/kalender.js', '/app/kalender.css', '/app/halsa-rum.js', '/app/halsa-rum.css', '/app/chatt.js', '/app/chatt.css',
                      '/app/training-status.js', '/app/training-status.css',
                      '/app/kropp.js', '/app/kropp.css', '/app/morgon.js', '/app/morgon.css', '/app/intro.css',
                      '/app/start.js', '/app/start.css', '/app/start-detalj.js', '/app/start-detalj.css', '/app/prognos.js', '/app/prognos.css',
