@@ -1,0 +1,60 @@
+/* Appens skal i mobilappen: avstånd under topbaren, profilmenyn och
+   bottenmenyn som tonar ut mot skärmens underkant. Kod i skal.js. */
+
+/* ── Profilmenyn ──────────────────────────────────────────── */
+.topbar-actions { position: relative; }
+.topbar-profile.is-open { background: var(--bg3); color: var(--accent); }
+.profile-menu {
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 60;
+  min-width: 236px; padding: 6px;
+  background: var(--bg2); border: 1px solid var(--border2); border-radius: var(--radius-xl);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+  transform-origin: top right; animation: pm-in .16s ease-out;
+}
+.profile-menu[hidden] { display: none; }
+@keyframes pm-in { from { opacity: 0; transform: translateY(-4px) scale(0.97); } }
+.profile-menu button {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px;
+  background: none; border: 0; border-radius: var(--radius-lg); color: var(--text); font: inherit; text-align: left;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.profile-menu button + button { margin-top: 2px; }
+.profile-menu button:hover, .profile-menu button:focus-visible { background: var(--bg3); outline: none; }
+.profile-menu button:active { background: var(--bg4); }
+.pm-icon { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--bg3); color: var(--accent); }
+.pm-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pm-text strong { font-size: 15px; font-weight: 700; }
+.pm-text small { font-size: 12px; color: var(--muted2); }
+
+@media (max-width: 720px) {
+  /* ── Sidorna börjar närmare toppen ──────────────────────── */
+  .content { padding-top: 6px; }
+  .page-header { margin: 4px 2px 12px; }
+  .page-header h2 { margin: 0; font-size: 26px; letter-spacing: -0.02em; }
+
+  /* ── Bottenmenyn: högre upp och tonar ut mot underkanten ── */
+  body { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+  .topnav {
+    height: auto;
+    padding: 18px 8px max(22px, calc(env(safe-area-inset-bottom, 0px) + 8px));
+    border-top: none;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  /* Bakgrunden är en egen yta som är genomskinlig upptill och mörk nedtill,
+     med oskärpa som också tonar in, så att det inte blir någon kant. */
+  .topnav::before {
+    content: ''; position: absolute; inset: -28px 0 0; z-index: -1; pointer-events: none;
+    background: linear-gradient(to bottom,
+      transparent 0,
+      color-mix(in srgb, var(--bg) 70%, transparent) 38%,
+      color-mix(in srgb, var(--bg) 94%, transparent) 70%,
+      var(--bg) 100%);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 45%);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 45%);
+  }
+}
