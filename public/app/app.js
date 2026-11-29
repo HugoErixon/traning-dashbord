@@ -1497,7 +1497,7 @@ document.addEventListener('keydown', event => {
     home: 'home', overview: 'home', morning: 'home',
     trainingstatus: 'home', stress: 'home', night: 'home', prognosis: 'home', cns: 'home',  // rutornas egna sidor (start-detalj.js, prognos.js)
     upcoming: 'running', physiology: 'running', intensity: 'running', analysis: 'running', planroom: 'running', calendar: 'running',
-    strength: 'strength-tab',
+    strength: 'strength-tab', stprogram: 'strength-tab', stlog: 'strength-tab', stprogress: 'strength-tab', strecords: 'strength-tab',
     health: 'health-tab', sleep: 'health-tab', niggles: 'health-tab', habits: 'health-tab',
     heart: 'health-tab', food: 'health-tab', recovery: 'health-tab', breath: 'health-tab',  // Hälsans rum (halsa-rum.js)
   };
@@ -1535,6 +1535,8 @@ document.addEventListener('keydown', event => {
     if (id === 'running') window.loadRunning?.();
     if (id === 'planroom') window.loadPlanRoom?.();
     if (id === 'calendar') window.loadCalendar?.();
+    if (id === 'strength-tab') window.loadStrengthTab?.();
+    if (id === 'stprogram' || id === 'stlog' || id === 'stprogress' || id === 'strecords') window.loadStrengthRoom?.(id);
     if (id === 'heart' || id === 'food' || id === 'recovery' || id === 'breath') window.loadHealthRoom?.(id);
     if (id === 'morning') window.loadMorning?.();
     if (id === 'overview') { loadHealth(); loadOverview(); loadRacePrediction(); }

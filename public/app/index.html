@@ -40,6 +40,7 @@
   <link rel="stylesheet" href="halsa.css?v=__ASSETV__">
   <link rel="stylesheet" href="halsa-rum.css?v=__ASSETV__">
   <link rel="stylesheet" href="chatt.css?v=__ASSETV__">
+  <link rel="stylesheet" href="styrka.css?v=__ASSETV__">
   <link rel="stylesheet" href="prognos.css?v=__ASSETV__">
   <link rel="stylesheet" href="lopning.css?v=__ASSETV__">
   <link rel="stylesheet" href="plan-rum.css?v=__ASSETV__">
@@ -172,6 +173,31 @@
     </div>
     <div class="page" id="page-strength-tab">
       <div class="page-header"><h2>Styrka</h2></div>
+      <section class="sy-home" aria-label="Styrkan i korthet">
+        <div class="st-tiles" id="sy-tiles"></div>
+        <div class="st-pass" id="sy-next" role="button" tabindex="0" data-action="goto" data-page="stprogram" aria-label="Öppna veckans program"></div>
+        <button type="button" class="sy-log-btn" data-action="goto" data-page="strength">+ Logga ett styrkepass</button>
+      </section>
+    </div>
+
+    <!-- STYRKANS RUM (styrka.js, styrka.css): öppnas från rutorna på Styrka. -->
+    <div class="page sd-page" id="page-stprogram">
+      <header class="sd-head"><span class="sd-kicker">Styrka</span><h2>Veckans program</h2><p>Passen och vikterna planmotorn föreslår för fasen du är i.</p></header>
+      <div id="sy-program"><p class="sy-muted">Hämtar…</p></div>
+      <button type="button" class="sd-more" data-action="goto" data-page="strength"><span>Logga ett styrkepass</span><b>›</b></button>
+    </div>
+    <div class="page sd-page" id="page-stlog">
+      <header class="sd-head"><span class="sd-kicker">Styrka</span><h2>Dina pass</h2><p>Det du har loggat de senaste 90 dagarna.</p></header>
+      <div id="sy-log"><p class="sy-muted">Hämtar…</p></div>
+      <button type="button" class="sd-more" data-action="goto" data-page="strength"><span>Logga ett styrkepass</span><b>›</b></button>
+    </div>
+    <div class="page sd-page" id="page-stprogress">
+      <header class="sd-head"><span class="sd-kicker">Styrka</span><h2>Utveckling</h2><p>Volym per vecka och hur starka lyften är.</p></header>
+      <div id="sy-progress"><p class="sy-muted">Hämtar…</p></div>
+    </div>
+    <div class="page sd-page" id="page-strecords">
+      <header class="sd-head"><span class="sd-kicker">Styrka</span><h2>Rekord</h2><p>Nya rekord och dina bästa lyft.</p></header>
+      <div id="sy-records"><p class="sy-muted">Hämtar…</p></div>
     </div>
     <div class="page health-page" id="page-health-tab">
       <header class="health-page-head">
@@ -1599,6 +1625,7 @@
 <script src="halsa.js?v=__ASSETV__"></script>
 <script src="halsa-rum.js?v=__ASSETV__"></script>
 <script src="chatt.js?v=__ASSETV__"></script>
+<script src="styrka.js?v=__ASSETV__"></script>
 <script src="prognos.js?v=__ASSETV__"></script>
 <script src="lopning.js?v=__ASSETV__"></script>
 <script src="plan-rum.js?v=__ASSETV__"></script>
