@@ -46,3 +46,26 @@ button.health-card:focus-visible, .health-text-button:focus-visible {
   font: inherit;
   cursor: pointer;
 }
+
+/* ── Korten (halsa.js): ett per område, alla öppnar ett eget rum ── */
+.health-cards { display: flex; flex-direction: column; gap: 10px; }
+.health-big { --area: var(--accent); display: flex; align-items: flex-start; gap: 14px; padding: 16px 36px 16px 16px;
+  border-radius: var(--radius-xl); border-color: var(--border);
+  background: linear-gradient(110deg, color-mix(in srgb, var(--area) 13%, var(--bg2)), var(--bg2) 70%);
+  -webkit-tap-highlight-color: transparent; transition: transform .12s ease; }
+.health-big:active { transform: scale(0.985); }
+.health-big[data-area="sleep"]    { --area: var(--blue); }
+.health-big[data-area="heart"]    { --area: var(--red); }
+.health-big[data-area="food"]     { --area: var(--amber); }
+.health-big[data-area="recovery"] { --area: var(--green); }
+.health-big[data-area="breath"]   { --area: color-mix(in srgb, var(--blue) 55%, var(--green)); }
+.hb-icon { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
+  color: var(--area); background: color-mix(in srgb, var(--area) 16%, var(--bg3)); }
+.hb-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.health-big .health-label { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted2); }
+.health-big strong { font-family: var(--font-num); font-size: 1.6rem; font-weight: 800; line-height: 1.1; }
+.hb-unit { font-family: var(--font-body, inherit); font-size: 13px !important; font-weight: 600; color: var(--muted2) !important; }
+.hb-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+.hb-chips em { font-style: normal; font-size: 11.5px; font-weight: 650; padding: 3px 8px; border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--area) 12%, var(--bg3)); color: var(--muted3); }
+.health-big .health-card-arrow { top: 50%; right: 14px; transform: translateY(-50%); color: var(--muted); font-size: 1.4rem; }

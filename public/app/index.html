@@ -38,6 +38,7 @@
   <link rel="stylesheet" href="start.css?v=__ASSETV__">
   <link rel="stylesheet" href="start-detalj.css?v=__ASSETV__">
   <link rel="stylesheet" href="halsa.css?v=__ASSETV__">
+  <link rel="stylesheet" href="halsa-rum.css?v=__ASSETV__">
   <link rel="stylesheet" href="prognos.css?v=__ASSETV__">
   <link rel="stylesheet" href="lopning.css?v=__ASSETV__">
   <link rel="stylesheet" href="plan-rum.css?v=__ASSETV__">
@@ -179,55 +180,29 @@
         <button type="button" class="health-text-button" id="health-retry" hidden>Försök igen</button>
       </header>
 
-      <button type="button" class="health-card health-sleep" data-action="goto" data-page="night">
-        <span class="health-label">Sömn</span>
-        <strong data-health-value="sleep">–</strong>
-        <small data-health-note="sleep"></small>
-        <span class="health-card-arrow" aria-hidden="true">›</span>
-      </button>
+      <!-- Korten ritas av halsa.js. Varje kort öppnar ett eget rum (halsa-rum.js):
+           Sömn → night, Hjärta → heart, Kost → food, Återhämtning → recovery, Andning → breath. -->
+      <div class="health-cards" id="health-cards"></div>
+    </div>
 
-      <section aria-labelledby="health-recovery-heading">
-        <h3 id="health-recovery-heading">Puls och återhämtning</h3>
-        <div class="health-grid">
-          <div class="health-card">
-            <span class="health-label">Vilopuls</span>
-            <strong data-health-value="pulse">–</strong>
-            <small data-health-note="pulse"></small>
-          </div>
-          <div class="health-card">
-            <span class="health-label">HRV</span>
-            <strong data-health-value="hrv">–</strong>
-            <small data-health-note="hrv"></small>
-          </div>
-          <button type="button" class="health-card" data-action="goto" data-page="stress">
-            <span class="health-label">Stress</span>
-            <strong data-health-value="stress">–</strong>
-            <small data-health-note="stress"></small>
-            <span class="health-card-arrow" aria-hidden="true">›</span>
-          </button>
-          <div class="health-card">
-            <span class="health-label">Body Battery</span>
-            <strong data-health-value="battery">–</strong>
-            <small data-health-note="battery"></small>
-          </div>
-        </div>
-      </section>
-
-      <section aria-labelledby="health-breath-heading">
-        <h3 id="health-breath-heading">Andning och syremättnad</h3>
-        <div class="health-grid">
-          <div class="health-card">
-            <span class="health-label">Andningsfrekvens</span>
-            <strong data-health-value="respiration">–</strong>
-            <small data-health-note="respiration"></small>
-          </div>
-          <div class="health-card">
-            <span class="health-label">Syremättnad</span>
-            <strong data-health-value="oxygen">–</strong>
-            <small data-health-note="oxygen"></small>
-          </div>
-        </div>
-      </section>
+    <!-- HÄLSANS RUM (halsa-rum.js, halsa-rum.css): öppnas från korten på Hälsa. -->
+    <div class="page sd-page" id="page-heart">
+      <header class="sd-head"><span class="sd-kicker">Hälsa</span><h2>Hjärta</h2><p>Vilopuls, HRV och dina pulszoner.</p></header>
+      <div class="hr-room" id="hr-heart"><p class="hr-muted">Hämtar…</p></div>
+      <button type="button" class="sd-more" data-action="goto" data-page="night"><span>Nattens sömn och puls</span><b>›</b></button>
+    </div>
+    <div class="page sd-page" id="page-food">
+      <header class="sd-head"><span class="sd-kicker">Hälsa</span><h2>Kost</h2><p>Vad du har förbrukat i dag. Matloggen kommer snart.</p></header>
+      <div class="hr-room" id="hr-food"><p class="hr-muted">Hämtar…</p></div>
+    </div>
+    <div class="page sd-page" id="page-recovery">
+      <header class="sd-head"><span class="sd-kicker">Hälsa</span><h2>Återhämtning</h2><p>Body Battery, stress och hur utvilad du är.</p></header>
+      <div class="hr-room" id="hr-recovery"><p class="hr-muted">Hämtar…</p></div>
+      <button type="button" class="sd-more" data-action="goto" data-page="stress"><span>Dygnets stresskurva</span><b>›</b></button>
+    </div>
+    <div class="page sd-page" id="page-breath">
+      <header class="sd-head"><span class="sd-kicker">Hälsa</span><h2>Andning</h2><p>Andningsfrekvens och syremättnad (SpO₂).</p></header>
+      <div class="hr-room" id="hr-breath"><p class="hr-muted">Hämtar…</p></div>
     </div>
 
     <!-- ÖVERSIKT — underflik under Start. Hur kroppen och formen utvecklas
@@ -1617,6 +1592,7 @@
 <script src="start.js?v=__ASSETV__"></script>
 <script src="start-detalj.js?v=__ASSETV__"></script>
 <script src="halsa.js?v=__ASSETV__"></script>
+<script src="halsa-rum.js?v=__ASSETV__"></script>
 <script src="prognos.js?v=__ASSETV__"></script>
 <script src="lopning.js?v=__ASSETV__"></script>
 <script src="plan-rum.js?v=__ASSETV__"></script>

@@ -1499,6 +1499,7 @@ document.addEventListener('keydown', event => {
     upcoming: 'running', physiology: 'running', intensity: 'running', analysis: 'running', planroom: 'running', calendar: 'running',
     strength: 'strength-tab',
     health: 'health-tab', sleep: 'health-tab', niggles: 'health-tab', habits: 'health-tab',
+    heart: 'health-tab', food: 'health-tab', recovery: 'health-tab', breath: 'health-tab',  // Hälsans rum (halsa-rum.js)
   };
 
   function goto(id) {
@@ -1534,6 +1535,7 @@ document.addEventListener('keydown', event => {
     if (id === 'running') window.loadRunning?.();
     if (id === 'planroom') window.loadPlanRoom?.();
     if (id === 'calendar') window.loadCalendar?.();
+    if (id === 'heart' || id === 'food' || id === 'recovery' || id === 'breath') window.loadHealthRoom?.(id);
     if (id === 'morning') window.loadMorning?.();
     if (id === 'overview') { loadHealth(); loadOverview(); loadRacePrediction(); }
   }
