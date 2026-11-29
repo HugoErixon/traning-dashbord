@@ -1,0 +1,209 @@
+// Säsongsplanen i mobilappen: kortet under rutorna på Löpning och "rummet"
+// (page-planroom) med faserna fram till loppet.
+//
+// Data från /api/season-plan (säsongsplanen som planmotorn räknar fram:
+// fas, km-mål, långpass, nyckelpass och avlastning per vecka). Allt är
+// regelbaserat. Kortet ritas av window.loadPlanCard() (anropas från
+// lopning.js) och rummet av window.loadPlanRoom() (anropas från goto()).
+(() => {
+  const $ = id => document.getElementById(id);
+  const esc = value => escapeHtml(String(value ?? ''));
+  const num = (value, digits = 0) => Number(value).toLocaleString('sv-SE', { maximumFractionDigits: digits });
+
+  const PHASE_ORDER = ['base', 'build', 'specific', 'sharpen', 'taper', 'race'];
+  const MONTHS = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+  const DIST = { '5k': '5 km', '10k': '10 km', half: 'Halvmaraton', marathon: 'Maraton' };
+
+  function shortDate(iso, withYear = false) {
+    const [y, m, d] = String(iso).split('-').map(Number);
+    return `${d} ${MONTHS[m - 1]}${withYear ? ' ' + y : ''}`;
+  }
+
+  function clock(sec) {
+    if (!sec) return '';
+    const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = Math.round(sec % 60);
+    return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
+  }
+
+  let cache = null;
+  let cacheAt = 0;
+  async function seasonPlan() {
+    if (cache && Date.now() - cacheAt < 60_000) return cache;
+    const res = await fetch('/api/season-plan');
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.message || data.error || 'Kunde inte hämtas.');
+    cache = data; cacheAt = Date.now();
+    return data;
+  }
+
+  // Veckor i följd med samma fas blir en fas.
+  function phasesOf(weeks) {
+    const out = [];
+    for (const w of weeks) {
+      const last = out.at(-1);
+      if (last && last.key === w.phase) last.weeks.push(w);
+      else out.push({ key: w.phase, label: w.phaseLabel || w.phase, weeks: [w] });
+    }
+    const currentIdx = out.findIndex(p => p.weeks.some(w => w.current));
+    out.forEach((p, i) => {
+      p.state = currentIdx < 0 ? (p.weeks.every(w => w.past) ? 'done' : 'next')
+        : i < currentIdx ? 'done' : i === currentIdx ? 'now' : 'next';
+      p.weekNo = p.weeks.findIndex(w => w.current) + 1;
+      const km = p.weeks.map(w => w.targetKm || 0);
+      p.kmMin = Math.min(...km); p.kmMax = Math.max(...km);
+      p.longMax = Math.max(...p.weeks.map(w => w.longRunKm || 0));
+      p.recovery = p.weeks.filter(w => w.recovery).length;
+    });
+    return out;
+  }
+
+  // Remsan: en bit per vecka i fasens färg. Avlastningsveckor är ljusare,
+  // passerade veckor dämpade och veckan nu har en markering.
+  function strip(weeks, big = false) {
+    return `<div class="pr-strip${big ? ' pr-strip-big' : ''}" aria-hidden="true">${weeks.map(w =>
+      `<i data-phase="${esc(w.phase)}"${w.current ? ' data-now' : ''}${w.past ? ' data-past' : ''}${w.recovery ? ' data-rec' : ''}></i>`).join('')}</div>`;
+  }
+
+  const FLAG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg>';
+
+  // ─── Kortet på Löpning ────────────────────────────────────────
+
+  function renderCard(data) {
+    const root = $('lp-plan');
+    if (!root) return;
+    const weeks = data?.weeks || [];
+    if (!data?.available || !weeks.length) {
+      root.innerHTML = `<span class="st-pass-kicker">Säsongsplanen</span>
+        <span class="st-pass-row"><span class="st-pass-icon" data-tone="rest">${FLAG}</span>
+          <span class="st-pass-text"><strong>Ingen plan än</strong><small>Sätt ett mål för att få en plan med faser</small></span>
+          <span class="st-chev" aria-hidden="true">›</span></span>`;
+      return;
+    }
+    const phases = phasesOf(weeks);
+    const now = phases.find(p => p.state === 'now') || phases[0];
+    const race = data.race || {};
+    const left = race.weeksLeft != null ? `${race.weeksLeft} v kvar till loppet` : '';
+    root.innerHTML = `
+      <span class="st-pass-kicker">Säsongsplanen</span>
+      <span class="st-pass-row">
+        <span class="st-pass-icon pr-icon" data-phase="${esc(now.key)}">${FLAG}</span>
+        <span class="st-pass-text">
+          <strong>${esc(now.label)}</strong>
+          <small>${esc([now.weekNo ? `Vecka ${now.weekNo} av ${now.weeks.length}` : '', left].filter(Boolean).join(' · '))}</small>
+        </span>
+        <span class="st-chev" aria-hidden="true">›</span>
+      </span>
+      ${strip(weeks)}
+      <span class="pr-legend">${phases.map(p =>
+        `<span data-phase="${esc(p.key)}"${p.state === 'now' ? ' data-now' : ''}>${esc(p.label)}</span>`).join('')}</span>`;
+  }
+
+  window.loadPlanCard = async () => {
+    const root = $('lp-plan');
+    if (!root) return;
+    if (!root.innerHTML.trim()) root.innerHTML = '<span class="st-pass-kicker">Säsongsplanen</span><small class="pr-muted">Laddar…</small>';
+    try { renderCard(await seasonPlan()); }
+    catch { root.innerHTML = '<span class="st-pass-kicker">Säsongsplanen</span><small class="pr-muted">Kunde inte hämtas.</small>'; }
+  };
+
+  // ─── Rummet ───────────────────────────────────────────────────
+
+  function weekRow(w) {
+    const tags = [
+      w.current ? '<em data-tone="now">Nu</em>' : '',
+      w.recovery ? '<em>Avlastning</em>' : '',
+      w.holiday ? '<em>Helgdagar</em>' : '',
+    ].join('');
+    const done = (w.past || w.current) && w.actualKm
+      ? `<span class="pr-week-done">${num(w.actualKm)} av ${num(w.targetKm)} km</span>` : `<span>${num(w.targetKm)} km</span>`;
+    return `<li class="pr-week"${w.current ? ' data-now' : ''}${w.past ? ' data-past' : ''}>
+        <span class="pr-week-name"><b>v. ${esc(w.isoWeek)}</b><small>${esc(shortDate(w.monday))}</small></span>
+        <span class="pr-week-tags">${tags}</span>
+        <span class="pr-week-km">${done}<small>långpass ${num(w.longRunKm)} km</small></span>
+      </li>`;
+  }
+
+  function keySessions(w) {
+    if (!w?.keySessions?.length) return '';
+    return `<div class="pr-keys"><h4>Veckans nyckelpass</h4><ul>${w.keySessions.map(s =>
+      `<li data-kind="${esc(s.kind)}"><b>${esc(s.title)}</b><small>${esc(s.detail)}</small></li>`).join('')}</ul>
+      ${w.strength?.text ? `<p class="pr-strength"><b>Styrka:</b> ${esc(w.strength.text)}</p>` : ''}</div>`;
+  }
+
+  function phaseCard(p) {
+    const first = p.weeks[0], last = p.weeks.at(-1);
+    const chip = p.state === 'now' ? `Nu · vecka ${p.weekNo} av ${p.weeks.length}` : p.state === 'done' ? 'Klar' : `Från ${shortDate(first.monday)}`;
+    const km = p.kmMin === p.kmMax ? `${num(p.kmMax)} km/v` : `${num(p.kmMin)}–${num(p.kmMax)} km/v`;
+    const stats = [
+      `<span><b>${km}</b>volym</span>`,
+      `<span><b>${num(p.longMax)} km</b>längsta långpass</span>`,
+      `<span><b>${p.weeks.length}</b>${p.weeks.length === 1 ? 'vecka' : 'veckor'}</span>`,
+    ].join('');
+    const current = p.weeks.find(w => w.current);
+    return `<details class="sd-card pr-phase" data-phase="${esc(p.key)}" data-state="${p.state}"${p.state === 'now' ? ' open' : ''}>
+        <summary>
+          <span class="pr-phase-head">
+            <i class="pr-dot"></i>
+            <span class="pr-phase-name"><strong>${esc(p.label)}</strong>
+              <small>v. ${esc(first.isoWeek)}${p.weeks.length > 1 ? '–' + esc(last.isoWeek) : ''} · ${esc(shortDate(first.monday))}–${esc(shortDate(addDays(last.monday, 6)))}</small></span>
+            <span class="pr-chip">${esc(chip)}</span>
+          </span>
+          <span class="pr-aim">${esc(first.aim || '')}</span>
+          <span class="pr-stats">${stats}</span>
+        </summary>
+        ${keySessions(current)}
+        <ul class="pr-weeks">${p.weeks.map(weekRow).join('')}</ul>
+      </details>`;
+  }
+
+  function addDays(iso, n) {
+    const [y, m, d] = String(iso).split('-').map(Number);
+    const dt = new Date(y, m - 1, d + n);
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  }
+
+  function renderRoom(data) {
+    const head = $('pr-head'), map = $('pr-map'), list = $('pr-phases');
+    if (!head || !map || !list) return;
+    const weeks = data?.weeks || [];
+    if (!data?.available || !weeks.length) {
+      head.innerHTML = '<span class="sd-kicker">Säsongsplanen</span><h2>Ingen plan än</h2><p>Sätt ett mål under Mot målet så bygger Trainyze en plan med faser fram till loppet.</p>';
+      map.hidden = true; list.innerHTML = '';
+      return;
+    }
+    const race = data.race || {};
+    const phases = phasesOf(weeks);
+    const facts = [
+      race.date ? shortDate(race.date, true) : '',
+      DIST[race.distance] || race.distance || '',
+      race.goalSeconds ? `mål ${clock(race.goalSeconds)}` : '',
+    ].filter(Boolean).join(' · ');
+    head.innerHTML = `<span class="sd-kicker">Säsongsplanen</span>
+      <h2>${esc(race.label || 'Loppet')}</h2>
+      <p>${esc(facts)}</p>`;
+
+    map.hidden = false;
+    map.innerHTML = `
+      <div class="pr-map-top">
+        <span class="pr-big">${race.weeksLeft ?? '–'}<small>veckor kvar</small></span>
+        <span class="pr-big">${num(data.peakKm)}<small>km/v på toppen</small></span>
+        <span class="pr-big">${data.vdot ? num(data.vdot, 1) : '–'}<small>VDOT nu</small></span>
+      </div>
+      ${strip(weeks, true)}
+      <span class="pr-legend">${phases.map(p =>
+        `<span data-phase="${esc(p.key)}"${p.state === 'now' ? ' data-now' : ''}>${esc(p.label)} · ${p.weeks.length} v</span>`).join('')}</span>`;
+
+    list.innerHTML = phases.map(phaseCard).join('');
+  }
+
+  window.loadPlanRoom = async () => {
+    const list = $('pr-phases');
+    if (list && !list.innerHTML.trim()) list.innerHTML = '<p class="pr-muted">Laddar planen…</p>';
+    try { renderRoom(await seasonPlan()); }
+    catch { if (list) list.innerHTML = '<p class="pr-muted">Planen kunde inte hämtas.</p>'; }
+  };
+
+  // Planens fasordning används inte för att sortera (servern skickar veckorna i
+  // ordning), men exporteras för den som vill färga något efter fas.
+  window.PLAN_PHASE_ORDER = PHASE_ORDER;
+})();

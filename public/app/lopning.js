@@ -206,6 +206,7 @@
   let loading = null;
   window.loadRunning = () => {
     const root = $('lp-tiles');
+    window.loadPlanCard?.();
     if (!root || loading) return loading;
     if (!root.children.length) {
       root.innerHTML = loadingTile('week', 'Veckan') + loadingTile('split', '80/20')
