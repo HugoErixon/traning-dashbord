@@ -55,7 +55,7 @@
 .pg-readout strong { font-size: 22px; font-weight: 800; }
 .pg-readout em { --tone: var(--muted); font-style: normal; font-size: 12px; font-weight: 700; color: var(--tone); }
 
-.pg-chart { position: relative; padding-right: 46px; }
+.pg-chart { position: relative; }
 .pg-svg { display: block; width: 100%; height: 190px; overflow: visible; touch-action: none; cursor: crosshair; }
 .pg-grid { stroke: var(--border); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .pg-goal-line { stroke: var(--amber); stroke-width: 1.4; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
@@ -63,8 +63,11 @@
 .pg-line { fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .pg-cursor { stroke: var(--muted2); stroke-width: 1; stroke-dasharray: 2 3; vector-effect: non-scaling-stroke; }
 .pg-pt { fill: var(--accent); stroke: var(--bg2); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
-.pg-yaxis { position: absolute; right: 0; top: 0; height: 190px; width: 42px; display: flex; flex-direction: column; justify-content: space-between;
-  padding: 2px 0; pointer-events: none; font-family: var(--font-num); font-size: 10px; color: var(--muted); text-align: right; }
+.pg-yaxis { position: absolute; right: 0; top: 0; height: 190px; display: flex; flex-direction: column; justify-content: space-between;
+  align-items: flex-end; padding: 2px 0; pointer-events: none; z-index: 1;
+  font-family: var(--font-num); font-size: 10px; color: var(--muted); text-align: right; }
+/* Etiketterna ligger ovanpå grafen, så att linjen fyller hela bredden. */
+.pg-yaxis span { padding: 1px 4px; border-radius: 4px; background: color-mix(in srgb, var(--bg2) 82%, transparent); }
 .pg-xaxis { display: flex; justify-content: space-between; margin-top: 4px; font-size: 11px; color: var(--muted); }
 .pg-legend-goal { color: var(--amber); }
 .pg-legend-goal::before { content: ''; display: inline-block; width: 14px; margin-right: 5px; vertical-align: middle;
