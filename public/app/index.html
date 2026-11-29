@@ -41,6 +41,7 @@
   <link rel="stylesheet" href="prognos.css?v=__ASSETV__">
   <link rel="stylesheet" href="lopning.css?v=__ASSETV__">
   <link rel="stylesheet" href="plan-rum.css?v=__ASSETV__">
+  <link rel="stylesheet" href="kalender.css?v=__ASSETV__">
   <link rel="stylesheet" href="skal.css?v=__ASSETV__">
   <link rel="stylesheet" href="integrations.css?v=__ASSETV__">
   <link rel="stylesheet" href="intro.css?v=__ASSETV__">
@@ -147,7 +148,16 @@
         <div class="st-tiles" id="lp-tiles"></div>
         <div class="st-pass pr-card" id="lp-plan" role="button" tabindex="0" data-action="goto" data-page="planroom"
           aria-label="Öppna säsongsplanen"></div>
+        <div class="kl-card" id="lp-week"></div>
       </section>
+    </div>
+
+    <!-- KALENDERN (kalender.js, kalender.css): hela kalendern bakåt och framåt,
+         öppnas med pilen på veckokortet på Löpning. -->
+    <div class="page sd-page" id="page-calendar">
+      <header class="sd-head"><span class="sd-kicker">Kalendern</span><h2>Dina pass</h2><p id="kl-sub"></p></header>
+      <div id="kl-weeks"></div>
+      <button type="button" class="sd-more" data-action="goto" data-page="upcoming"><span>Planera veckorna och passen</span><b>›</b></button>
     </div>
 
     <!-- SÄSONGSPLANEN (plan-rum.js, plan-rum.css): faserna fram till loppet,
@@ -1610,6 +1620,7 @@
 <script src="prognos.js?v=__ASSETV__"></script>
 <script src="lopning.js?v=__ASSETV__"></script>
 <script src="plan-rum.js?v=__ASSETV__"></script>
+<script src="kalender.js?v=__ASSETV__"></script>
 <script src="skal.js?v=__ASSETV__"></script>
 <script src="integrations.js?v=__ASSETV__"></script>
 </body>

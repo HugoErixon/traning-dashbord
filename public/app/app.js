@@ -1496,7 +1496,7 @@ document.addEventListener('keydown', event => {
   const NAV_SECTION = {
     home: 'home', overview: 'home', morning: 'home',
     trainingstatus: 'home', stress: 'home', night: 'home', prognosis: 'home', cns: 'home',  // rutornas egna sidor (start-detalj.js, prognos.js)
-    upcoming: 'running', physiology: 'running', intensity: 'running', analysis: 'running', planroom: 'running',
+    upcoming: 'running', physiology: 'running', intensity: 'running', analysis: 'running', planroom: 'running', calendar: 'running',
     strength: 'strength-tab',
     health: 'health-tab', sleep: 'health-tab', niggles: 'health-tab', habits: 'health-tab',
   };
@@ -1533,6 +1533,7 @@ document.addEventListener('keydown', event => {
     if (id === 'prognosis') window.loadPrognosis?.();
     if (id === 'running') window.loadRunning?.();
     if (id === 'planroom') window.loadPlanRoom?.();
+    if (id === 'calendar') window.loadCalendar?.();
     if (id === 'morning') window.loadMorning?.();
     if (id === 'overview') { loadHealth(); loadOverview(); loadRacePrediction(); }
   }
