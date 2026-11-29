@@ -4,7 +4,7 @@
 .kl-muted { margin: 6px 0 0; font-size: 13px; color: var(--muted2); }
 
 /* ── Kortet på Löpning ────────────────────────────────────── */
-.kl-card { margin-top: 12px; padding: 14px 12px 8px; background: var(--bg2); border: 1px solid var(--border);
+.kl-card { margin-top: 12px; padding: 14px 12px 10px; background: var(--bg2); border: 1px solid var(--border);
   border-radius: var(--radius-xl); }
 .kl-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 4px 8px; }
 .kl-card-title { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
@@ -15,6 +15,39 @@
 .kl-open:active { transform: scale(0.96); }
 
 .kl-card .kl-week { margin: 0; padding: 0; background: none; border: 0; border-radius: 0; }
+
+/* Sju rutor på bredden */
+.kl-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; padding-top: 4px; }
+.kl-cell { --tone: var(--muted2); position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  min-width: 0; padding: 8px 0 9px; background: var(--bg3); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  color: var(--text); font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform .12s ease; }
+.kl-cell:active { transform: scale(0.94); }
+.kl-cell[data-tone="easy"] { --tone: var(--green); }
+.kl-cell[data-tone="quality"] { --tone: var(--amber); }
+.kl-cell[data-tone="lift"] { --tone: var(--blue); }
+.kl-cell[data-past]:not([data-state="done"]) { opacity: 0.75; }
+.kl-cell[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--bg3)); }
+.kl-cell-day { font-size: 9.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted2); }
+.kl-cell-date { font-family: var(--font-num); font-size: 15px; font-weight: 700; line-height: 1; }
+.kl-cell[data-today] .kl-cell-day { color: var(--accent); }
+.kl-cell[data-today] .kl-cell-date { display: grid; place-items: center; width: 24px; height: 24px; margin: -4px 0;
+  border-radius: 50%; background: var(--accent); color: var(--accent-ink); }
+.kl-cell .kl-dot { width: 22px; height: 22px; }
+.kl-cell[data-state="rest"] .kl-dot { border: 0; }
+.kl-cell[data-state="rest"] .kl-dot::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--border3); }
+.kl-cell[data-state="done"] .kl-dot { background: var(--tone); border-color: var(--tone); color: var(--accent-ink); }
+.kl-cell[data-state="missed"] .kl-dot { --tone: var(--red); border-style: dashed; }
+.kl-cell[data-state="planned"] .kl-dot { border-style: dashed; }
+.kl-cell-km { font-family: var(--font-num); font-size: 12px; font-weight: 700; line-height: 1; color: var(--muted3); white-space: nowrap; }
+.kl-cell-km small { margin-left: 1px; font-size: 9px; font-weight: 600; color: var(--muted2); }
+.kl-cell[data-state="rest"] .kl-cell-km { font-family: inherit; font-size: 10.5px; font-weight: 500; color: var(--muted); }
+.kl-cell-more { position: absolute; top: -9px; right: -6px; z-index: 1; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px;
+  border: 2px solid var(--bg2); box-sizing: content-box; background: var(--accent); color: var(--accent-ink); font-style: normal; font-size: 9px; font-weight: 800; line-height: 15px; }
+
+.kl-selected { margin: 10px 2px 2px; padding-top: 8px; border-top: 1px solid var(--border); }
+.kl-selected-name { display: block; margin: 0 6px 2px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--muted2); }
+.kl-selected .kl-rest { display: block; padding: 8px 6px 10px; }
 
 /* ── Dagar ────────────────────────────────────────────────── */
 .kl-days { margin: 0; padding: 0; list-style: none; }

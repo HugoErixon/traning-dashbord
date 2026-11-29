@@ -213,6 +213,73 @@
   }
 
   // ─── Veckokortet på Löpning ───────────────────────────────────
+  // Sju rutor på bredden, en per dag. Rutan visar dagens läge (klart, missat,
+  // planerat, extra eller vila) och km. Ett tryck på en dag visar dagens pass
+  // under remsan, och därifrån öppnas detaljerna.
+
+  let weekData = null;
+  let selectedDay = null;
+
+  function dayItems(entry) {
+    return [...(entry?.sessions || []).filter(s => s.type !== 'rest'), ...(entry?.extras || [])];
+  }
+
+  function daySummary(key, entry, todayKey) {
+    const sessions = (entry?.sessions || []).filter(s => s.type !== 'rest');
+    const extras = entry?.extras || [];
+    const states = sessions.map(s => sessionState(s, key, todayKey));
+    let km = 0;
+    for (const s of sessions) {
+      const st = sessionState(s, key, todayKey);
+      if (st === 'done' && s.execution?.distanceKm && s.execution.discipline !== 'strength') km += Number(s.execution.distanceKm) || 0;
+      else if (st === 'planned' && s.type !== 'lift') km += Number(s.km) || 0;
+    }
+    for (const a of extras) if (calendarActivityType(a) === 'run') km += (a.distance || 0) / 1000;
+    const state = states.includes('done') ? 'done' : states.includes('planned') ? 'planned'
+      : states.includes('missed') ? 'missed' : extras.length ? 'done' : 'rest';
+    const main = sessions[0];
+    const tone = !main ? (extras.length ? 'extra' : '') : main.type === 'lift' ? 'lift'
+      : (main.type === 'run' || main.type === 'race') ? 'quality' : 'easy';
+    const onlyLift = sessions.length && sessions.every(s => s.type === 'lift') && !extras.some(a => calendarActivityType(a) === 'run');
+    const label = state === 'rest' ? 'Vila' : onlyLift ? 'Styrka' : km > 0 ? num(km, km >= 10 ? 0 : 1) : state === 'missed' ? '–' : '';
+    return { state, tone, label, unit: !onlyLift && km > 0 ? 'km' : '', count: sessions.length + extras.length };
+  }
+
+  function dayCell(key, entry, todayKey) {
+    const d = parseKey(key);
+    const sum = daySummary(key, entry, todayKey);
+    const when = key === todayKey ? ' data-today' : key < todayKey ? ' data-past' : '';
+    const sel = key === selectedDay ? ' aria-pressed="true"' : ' aria-pressed="false"';
+    return `<button type="button" class="kl-cell" data-kl-day="${key}" data-state="${sum.state}"${sum.tone ? ` data-tone="${sum.tone}"` : ''}${when}${sel}
+        aria-label="${DAYS[(d.getDay() + 6) % 7]} ${d.getDate()}: ${sum.state === 'rest' ? 'vila' : sum.label + ' ' + sum.unit}">
+        <span class="kl-cell-day">${DAYS[(d.getDay() + 6) % 7]}</span>
+        <span class="kl-cell-date">${d.getDate()}</span>
+        <span class="kl-dot">${sum.state === 'rest' ? '' : icon(sum.state === 'done' && !sum.tone ? 'extra' : sum.state)}</span>
+        <span class="kl-cell-km">${esc(sum.label)}${sum.unit ? `<small>${sum.unit}</small>` : ''}</span>
+        ${sum.count > 1 ? `<i class="kl-cell-more" aria-hidden="true">${sum.count}</i>` : ''}
+      </button>`;
+  }
+
+  function renderSelectedDay() {
+    const box = $('kl-selected');
+    if (!box || !weekData) return;
+    const todayKey = keyOf(new Date());
+    const entry = weekData.days.get(selectedDay);
+    const d = parseKey(selectedDay);
+    const name = ['Söndag', 'Måndag', 'Tisdag', 'Onsdag', 'Torsdag', 'Fredag', 'Lördag'][d.getDay()];
+    box.innerHTML = `<span class="kl-selected-name">${selectedDay === todayKey ? 'I dag' : name} ${d.getDate()} ${MONTHS[d.getMonth()]}</span>
+      ${dayItems(entry).length ? `<div class="kl-items">${dayRow(selectedDay, entry, todayKey).match(/<div class="kl-items">([\s\S]*)<\/div>\s*<\/li>/)[1]}</div>`
+        : '<span class="kl-rest">Vila. Inget pass planerat.</span>'}`;
+  }
+
+  document.addEventListener('click', event => {
+    const cell = event.target.closest('[data-kl-day]');
+    if (!cell) return;
+    selectedDay = cell.dataset.klDay;
+    document.querySelectorAll('#lp-week [data-kl-day]').forEach(el =>
+      el.setAttribute('aria-pressed', String(el.dataset.klDay === selectedDay)));
+    renderSelectedDay();
+  });
 
   window.loadWeekCard = async () => {
     const root = $('lp-week');
@@ -231,7 +298,13 @@
       const data = await loadData();
       const { done, planned } = weekKm(data, monday);
       const km = planned > 0 ? `${num(done, 0)} av ${num(planned, 0)} km` : '';
-      root.innerHTML = head(km) + weekBlock(data, monday, todayKey, { head: false });
+      weekData = data;
+      if (!selectedDay || mondayOf(selectedDay) !== monday) selectedDay = todayKey;
+      const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+      root.innerHTML = head(km)
+        + `<div class="kl-strip">${days.map(key => dayCell(key, data.days.get(key), todayKey)).join('')}</div>`
+        + '<div class="kl-selected" id="kl-selected" aria-live="polite"></div>';
+      renderSelectedDay();
     } catch {
       root.innerHTML = head() + '<p class="kl-muted">Veckan kunde inte hämtas.</p>';
     }
