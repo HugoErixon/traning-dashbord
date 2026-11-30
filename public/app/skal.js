@@ -45,8 +45,12 @@
     if (!choice) return;
     event.stopPropagation();
     setOpen(false);
-    goto('settings');
-    setProfileTab(choice.dataset.profileMenu);
+    if (choice.dataset.profileMenu === 'settings') {
+      goto('prefs');
+    } else {
+      goto('settings');
+      setProfileTab(choice.dataset.profileMenu);
+    }
     window.scrollTo(0, 0);
   });
 

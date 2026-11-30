@@ -41,6 +41,7 @@
   <link rel="stylesheet" href="halsa-rum.css?v=__ASSETV__">
   <link rel="stylesheet" href="chatt.css?v=__ASSETV__">
   <link rel="stylesheet" href="styrka.css?v=__ASSETV__">
+  <link rel="stylesheet" href="installningar.css?v=__ASSETV__">
   <link rel="stylesheet" href="prognos.css?v=__ASSETV__">
   <link rel="stylesheet" href="lopning.css?v=__ASSETV__">
   <link rel="stylesheet" href="plan-rum.css?v=__ASSETV__">
@@ -178,6 +179,33 @@
         <div class="st-pass" id="sy-next" role="button" tabindex="0" data-action="goto" data-page="stprogram" aria-label="Öppna veckans program"></div>
         <button type="button" class="sy-log-btn" data-action="goto" data-page="strength">+ Logga ett styrkepass</button>
       </section>
+    </div>
+
+    <!-- INSTÄLLNINGAR (installningar.js, installningar.css): navet och dess rum.
+         Korten för anslutningar, notiser, verktyg och konto flyttas hit från profilsidan. -->
+    <div class="page sd-page" id="page-prefs">
+      <header class="sd-head"><h2>Inställningar</h2></header>
+      <div id="ps-hub"></div>
+    </div>
+    <div class="page sd-page" id="page-prefslook">
+      <header class="sd-head"><span class="sd-kicker">Inställningar</span><h2>Utseende</h2><p>Hur appen ser ut.</p></header>
+      <div id="ps-look"></div>
+    </div>
+    <div class="page sd-page" id="page-prefsconnect">
+      <header class="sd-head"><span class="sd-kicker">Inställningar</span><h2>Anslutningar</h2><p id="ps-connect-summary">Var din tränings- och hälsodata kommer ifrån. </p></header>
+      <div class="ps-slot" id="ps-connect-slot"></div>
+    </div>
+    <div class="page sd-page" id="page-prefsnotify">
+      <header class="sd-head"><span class="sd-kicker">Inställningar</span><h2>Notiser</h2><p>Morgonrapport, nya pass och varningar på den här telefonen.</p></header>
+      <div class="ps-slot" id="ps-notify-slot"></div>
+    </div>
+    <div class="page sd-page" id="page-prefstools">
+      <header class="sd-head"><span class="sd-kicker">Inställningar</span><h2>Verktyg</h2><p>Underhåll och funktioner utanför träningen.</p></header>
+      <div class="ps-slot" id="ps-tools-slot"></div>
+    </div>
+    <div class="page sd-page" id="page-prefsaccount">
+      <header class="sd-head"><span class="sd-kicker">Inställningar</span><h2>Konto</h2></header>
+      <div class="ps-slot" id="ps-account-slot"></div>
     </div>
 
     <!-- STYRKANS RUM (styrka.js, styrka.css): öppnas från rutorna på Styrka. -->
@@ -1626,6 +1654,7 @@
 <script src="halsa-rum.js?v=__ASSETV__"></script>
 <script src="chatt.js?v=__ASSETV__"></script>
 <script src="styrka.js?v=__ASSETV__"></script>
+<script src="installningar.js?v=__ASSETV__"></script>
 <script src="prognos.js?v=__ASSETV__"></script>
 <script src="lopning.js?v=__ASSETV__"></script>
 <script src="plan-rum.js?v=__ASSETV__"></script>

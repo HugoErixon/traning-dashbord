@@ -1,0 +1,56 @@
+/* Inställningar: navet page-prefs och rummen page-prefs*. Prefix ps-. Kod i installningar.js. */
+
+.ps-note { margin: 10px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--muted2); }
+.ps-version { margin: 18px 0 4px; text-align: center; font-size: 11.5px; color: var(--muted); }
+
+.ps-me { display: flex; align-items: center; gap: 14px; }
+.ps-avatar { flex: 0 0 auto; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center;
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 40%, var(--green)));
+  color: var(--accent-ink); font-size: 22px; font-weight: 800; }
+.ps-me-text { display: flex; flex-direction: column; gap: 3px; }
+.ps-me-text b { font-size: 18px; }
+.ps-me-text small { font-size: 12.5px; color: var(--muted2); }
+
+.ps-group { margin-bottom: 12px; background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-xl); overflow: hidden; }
+.ps-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; background: none; border: 0;
+  border-top: 1px solid var(--border); color: var(--text); font: inherit; text-align: left; cursor: pointer;
+  -webkit-tap-highlight-color: transparent; }
+.ps-row:first-child { border-top: 0; }
+.ps-row:active { background: var(--bg3); }
+.ps-icon { --c: var(--accent); flex: 0 0 auto; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+  color: var(--c); background: color-mix(in srgb, var(--c) 16%, var(--bg3)); }
+.ps-icon[data-ps-tone="blue"]  { --c: var(--blue); }
+.ps-icon[data-ps-tone="green"] { --c: var(--green); }
+.ps-icon[data-ps-tone="red"]   { --c: var(--red); }
+.ps-icon[data-ps-tone="amber"] { --c: var(--amber); }
+.ps-icon[data-ps-tone="muted"] { --c: var(--muted3); }
+.ps-row-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.ps-row-text b { font-size: 15px; font-weight: 650; }
+.ps-row-text small { font-size: 12.5px; color: var(--muted2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ps-chev { flex: 0 0 auto; font-size: 22px; line-height: 1; color: var(--muted); }
+
+/* Utseende */
+.ps-themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ps-theme { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px 12px; border-radius: var(--radius-lg);
+  background: var(--bg3); border: 2px solid transparent; color: var(--text); font: inherit; cursor: pointer; }
+.ps-theme[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--bg3)); }
+.ps-theme b { font-size: 13.5px; }
+.ps-theme small { font-size: 11px; color: var(--muted2); }
+.ps-theme-preview { display: flex; flex-direction: column; gap: 4px; width: 100%; aspect-ratio: 1.15; padding: 8px; margin-bottom: 4px;
+  border-radius: 10px; border: 1px solid var(--border2); }
+.ps-theme-preview i { height: 8px; border-radius: 3px; }
+.ps-theme-preview i:first-child { width: 55%; }
+.ps-theme-preview i:nth-child(2) { width: 85%; }
+.ps-theme-preview i:last-child { width: 70%; }
+.ps-theme-preview[data-preview="light"] { background: #F3F7FC; }
+.ps-theme-preview[data-preview="light"] i { background: #C9D8EA; }
+.ps-theme-preview[data-preview="dark"] { background: #0A1220; }
+.ps-theme-preview[data-preview="dark"] i { background: #24344D; }
+.ps-theme-preview[data-preview="system"] { background: linear-gradient(135deg, #F3F7FC 50%, #0A1220 50%); }
+.ps-theme-preview[data-preview="system"] i { background: color-mix(in srgb, #C9D8EA 50%, #24344D); }
+
+/* Rummen med flyttade kort: korten ligger i en kolumn. */
+.ps-slot .integration-grid, .ps-slot .settings-link-grid { display: flex; flex-direction: column; gap: 10px; }
+.ps-slot .integration-card, .ps-slot .settings-account-card { margin: 0; }
+.ps-slot [hidden] { display: none !important; }
+#ps-connect-summary { margin-top: 4px; font-size: 13px; color: var(--muted2); }

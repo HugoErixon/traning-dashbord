@@ -1536,6 +1536,7 @@ document.addEventListener('keydown', event => {
     if (id === 'planroom') window.loadPlanRoom?.();
     if (id === 'calendar') window.loadCalendar?.();
     if (id === 'strength-tab') window.loadStrengthTab?.();
+    if (id.startsWith('prefs')) window.loadPrefs?.(id);
     if (id === 'stprogram' || id === 'stlog' || id === 'stprogress' || id === 'strecords') window.loadStrengthRoom?.(id);
     if (id === 'heart' || id === 'food' || id === 'recovery' || id === 'breath') window.loadHealthRoom?.(id);
     if (id === 'morning') window.loadMorning?.();
