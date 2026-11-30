@@ -54,7 +54,7 @@
     const forced = document.documentElement.getAttribute('data-theme');
     return forced === 'light' || forced === 'dark' ? forced : 'system';
   }
-  const THEME_TEXT = { system: 'Följer telefonen', light: 'Ljust', dark: 'Mörkt' };
+  const THEME_TEXT = { system: appText('Följer telefonen'), light: appText('Ljust'), dark: appText('Mörkt') };
 
   function setTheme(choice) {
     if (choice === 'system') {
@@ -75,12 +75,12 @@
     const option = (key, label, sub) => `<button type="button" class="ps-theme" data-ps-theme="${key}" aria-pressed="${choice === key}">
         <span class="ps-theme-preview" data-preview="${key}"><i></i><i></i><i></i></span>
         <b>${label}</b><small>${sub}</small></button>`;
-    root.innerHTML = `<section class="sd-card">
+    root.innerHTML = appMarkup`<section class="sd-card">
         <h3 class="sd-title">Tema</h3>
         <div class="ps-themes">
-          ${option('system', 'Automatiskt', 'Som telefonen')}
-          ${option('light', 'Ljust', 'Dagläge')}
-          ${option('dark', 'Mörkt', 'Nattläge')}
+          ${option('system', appText('Automatiskt'), appText('Som telefonen'))}
+          ${option('light', appText('Ljust'), appText('Dagläge'))}
+          ${option('dark', appText('Mörkt'), appText('Nattläge'))}
         </div>
         <p class="ps-note">Automatiskt byter mellan ljust och mörkt när telefonen gör det. Valet sparas på den här enheten.</p>
       </section>`;
@@ -89,6 +89,8 @@
   document.addEventListener('click', event => {
     const btn = event.target.closest('[data-ps-theme]');
     if (btn) setTheme(btn.dataset.psTheme);
+    const language = event.target.closest('[data-ps-language]');
+    if (language) changeAppLanguage(language.dataset.psLanguage);
   });
   window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { renderLook(); });
 
@@ -96,6 +98,7 @@
 
   const ICONS = {
     look: '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/>',
+    language: '<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
     connect: '<path d="M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8"/>',
     notify: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
     profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
@@ -117,21 +120,24 @@
   function renderHub() {
     const root = $('ps-hub');
     if (!root) return;
-    const name = text('settings-account-title').replace(/^Inloggad som\s*/, '') || 'Ditt konto';
-    root.innerHTML = `
+    const name = currentUsername
+      ? currentUsername.charAt(0).toUpperCase() + currentUsername.slice(1)
+      : appText('Ditt konto');
+    root.innerHTML = appMarkup`
       <section class="sd-card ps-me">
         <span class="ps-avatar" aria-hidden="true">${esc(name.slice(0, 1).toUpperCase())}</span>
         <span class="ps-me-text"><b>${esc(name)}</b><small>Inloggad i Trainyze</small></span>
       </section>
       <div class="ps-group">
-        ${row('look', 'prefslook', 'Utseende', THEME_TEXT[themeChoice()], 'blue')}
-        ${row('connect', 'prefsconnect', 'Anslutningar', text('settings-connection-summary') || 'Garmin, Strava och fler', 'green')}
-        ${row('notify', 'prefsnotify', 'Notiser', text('settings-push-state') || 'Påminnelser och varningar', 'red')}
+        ${row('look', 'prefslook', appText('Utseende'), THEME_TEXT[themeChoice()], 'blue')}
+        ${row('language', 'prefslanguage', appText('Språk'), appLanguage === 'sv' ? 'Svenska' : 'English', 'blue')}
+        ${row('connect', 'prefsconnect', appText('Anslutningar'), text('settings-connection-summary') || appText('Garmin, Strava och fler'), 'green')}
+        ${row('notify', 'prefsnotify', appText('Notiser'), text('settings-push-state') || appText('Påminnelser och varningar'), 'red')}
       </div>
       <div class="ps-group">
-        ${row('profile', 'profile', 'Mål och profil', 'Mål, önskemål, puls- och fartzoner', 'amber')}
-        ${row('tools', 'prefstools', 'Verktyg', 'Uppdatera data, klimat och mer', 'muted')}
-        ${row('account', 'prefsaccount', 'Konto', 'Inloggning och utloggning', 'muted')}
+        ${row('profile', 'profile', appText('Mål och profil'), appText('Mål, önskemål, puls- och fartzoner'), 'amber')}
+        ${row('tools', 'prefstools', appText('Verktyg'), appText('Uppdatera data, klimat och mer'), 'muted')}
+        ${row('account', 'prefsaccount', appText('Konto'), appText('Inloggning och utloggning'), 'muted')}
       </div>
       <p class="ps-version">Trainyze · version ${esc(window.TRAINYZE_ASSET_VERSION || '')}</p>`;
   }
@@ -149,4 +155,16 @@
   const version = document.querySelector('script[src*="installningar.js"]')?.src.match(/v=([^&]+)/)?.[1];
   if (version) window.TRAINYZE_ASSET_VERSION = version;
   adopt();
+  for (const button of document.querySelectorAll('[data-ps-language]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.psLanguage === appLanguage));
+  }
+  authReady.then(() => {
+    try {
+      if (sessionStorage.getItem('trainyze:restore-language-settings') !== '1') return;
+      sessionStorage.removeItem('trainyze:restore-language-settings');
+    } catch { return; }
+    goto('prefs');
+    requestAnimationFrame(() => goto('prefslanguage'));
+    updatePushLanguage().catch(() => {});
+  });
 })();

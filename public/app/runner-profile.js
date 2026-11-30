@@ -19,13 +19,13 @@
   async function request(url, options) {
     let response;
     try { response = await fetch(url, options); }
-    catch (_) { throw new Error('Servern kunde inte nås. Dina ändringar finns kvar här; försök igen.'); }
+    catch (_) { throw new Error(appText('Servern kunde inte nås. Dina ändringar finns kvar här; försök igen.')); }
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       if (response.status === 404 && url.includes('runner-profile')) {
-        throw new Error('Löparprofilens API finns inte på den här servern ännu. Använd förhandsvisningen för att prova profilen.');
+        throw new Error(appText('Löparprofilens API finns inte på den här servern ännu. Använd förhandsvisningen för att prova profilen.'));
       }
-      throw new Error(data.message || data.error || 'Kunde inte spara. Försök igen.');
+      throw new Error(data.message || data.error || appText('Kunde inte spara. Försök igen.'));
     }
     return data;
   }
@@ -38,12 +38,12 @@
   }
 
   function summarize(profile) {
-    document.getElementById('rp-days-summary').textContent = profile.preferredDays.length ? `${profile.preferredDays.length} / vecka` : 'Valfria';
+    document.getElementById('rp-days-summary').textContent = profile.preferredDays.length ? `${profile.preferredDays.length} / vecka` : appText('Valfria');
     const count = Object.keys(profile.paceZones).length;
-    document.getElementById('rp-zones-summary').textContent = [profile.hrZones.length ? 'Puls' : '', count ? 'Tempo' : ''].filter(Boolean).join(' + ') || 'Ej angivna';
+    document.getElementById('rp-zones-summary').textContent = [profile.hrZones.length ? appText('Puls') : '', count ? 'Tempo' : ''].filter(Boolean).join(' + ') || appText('Ej angivna');
     document.getElementById('rp-summary').textContent = profile.displayName
-      ? `${profile.displayName} · ${profile.weeklyKm === null ? 'Din löpning, på dina villkor' : profile.weeklyKm + ' km per vecka just nu'}`
-      : 'Din löpning, på dina villkor. Fyll i det som är relevant för dig.';
+      ? `${profile.displayName} · ${profile.weeklyKm === null ? appText('Din löpning, på dina villkor') : profile.weeklyKm + appText(' km per vecka just nu')}`
+      : appText('Din löpning, på dina villkor. Fyll i det som är relevant för dig.');
   }
 
   function render(profile) {
@@ -67,11 +67,11 @@
   async function load() {
     if (loading || loaded) return;
     loading = true;
-    loadStatus.textContent = 'Laddar din löparprofil…';
+    loadStatus.textContent = appText('Laddar din löparprofil…');
     document.getElementById('rp-retry').hidden = true;
     try {
       const data = await request('/api/runner-profile');
-      if (!data.profile || !Array.isArray(data.profile.preferredDays)) throw new Error('Servern stöder inte löparprofilen ännu.');
+      if (!data.profile || !Array.isArray(data.profile.preferredDays)) throw new Error(appText('Servern stöder inte löparprofilen ännu.'));
       render(data.profile);
       loaded = true;
       fields.disabled = false;
@@ -90,7 +90,7 @@
     try {
       const data = await request('/api/goals');
       if (goalDirty) return; // Do not replace edits made while the request was in flight.
-      if (!Object.hasOwn(data, 'goal')) throw new Error('Målet kunde inte läsas. Försök igen.');
+      if (!Object.hasOwn(data, 'goal')) throw new Error(appText('Målet kunde inte läsas. Försök igen.'));
       const goal = data.goal || {};
       for (const [input, key] of Object.entries({goalTitle: 'goal_title', goalDeadline: 'goal_deadline', currentBest: 'current_best', secondaryGoal: 'secondary_goal'})) {
         // Flask may serialize SQL DATE as an HTTP date; date inputs need ISO.
@@ -103,7 +103,7 @@
       }
       goalLoaded = true;
       goalFields.disabled = false;
-      goalStatus.textContent = 'Samma mål används i resten av Trainyze. Att spara skapar ingen träningsplan.';
+      goalStatus.textContent = appText('Samma mål används i resten av Trainyze. Att spara skapar ingen träningsplan.');
     } catch (error) {
       goalStatus.textContent = error.message;
       document.getElementById('rp-goal-retry').hidden = false;
@@ -113,12 +113,12 @@
   form.addEventListener('input', () => {
     dirty = true;
     syncLongDay();
-    status.textContent = 'Du har osparade ändringar.';
+    status.textContent = appText('Du har osparade ändringar.');
     status.dataset.error = 'false';
   });
   goalForm.addEventListener('input', () => {
     goalDirty = true;
-    goalStatus.textContent = 'Målet har osparade ändringar.';
+    goalStatus.textContent = appText('Målet har osparade ändringar.');
   });
   form.addEventListener('submit', async event => {
     event.preventDefault();
@@ -133,14 +133,14 @@
     profile.paceZones = Object.fromEntries(keys.map(key => [key, {fast: value(`paceFast_${key}`), slow: value(`paceSlow_${key}`)}]));
     fields.disabled = true;
     save.disabled = true;
-    status.textContent = 'Sparar…';
+    status.textContent = appText('Sparar…');
     status.dataset.error = 'false';
     try {
       const data = await request('/api/runner-profile', {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(profile)});
-      if (!data.profile) throw new Error('Servern bekräftade inte sparningen. Försök igen.');
+      if (!data.profile) throw new Error(appText('Servern bekräftade inte sparningen. Försök igen.'));
       render(data.profile);
       dirty = false;
-      status.textContent = 'Löparprofilen är sparad.';
+      status.textContent = appText('Löparprofilen är sparad.');
     } catch (error) {
       status.textContent = error.message;
       status.dataset.error = 'true';
@@ -151,12 +151,12 @@
     if (!goalLoaded || goalFields.disabled) return;
     const data = Object.fromEntries(new FormData(goalForm));
     goalFields.disabled = true;
-    goalStatus.textContent = 'Sparar målet…';
+    goalStatus.textContent = appText('Sparar målet…');
     try {
       const saved = await request('/api/goals', {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)});
-      if (!saved.goal) throw new Error('Servern bekräftade inte målet. Försök igen.');
+      if (!saved.goal) throw new Error(appText('Servern bekräftade inte målet. Försök igen.'));
       goalDirty = false;
-      goalStatus.textContent = 'Ditt mål är sparat.';
+      goalStatus.textContent = appText('Ditt mål är sparat.');
       // Refresh the existing goal display without invoking plan generation.
       if (typeof loadUserGoal === 'function') loadUserGoal();
     } catch (error) { goalStatus.textContent = error.message; }

@@ -223,6 +223,16 @@
       <header class="sd-head"><span class="sd-kicker">Inställningar</span><h2>Utseende</h2><p>Hur appen ser ut.</p></header>
       <div id="ps-look"></div>
     </div>
+    <div class="page sd-page" id="page-prefslanguage">
+      <header class="sd-head"><span class="sd-kicker">Inställningar</span><h2>Språk</h2></header>
+      <section class="sd-card">
+        <div class="ps-group" id="ps-language" role="group" aria-label="Appens språk">
+          <button type="button" class="ps-row" data-ps-language="en" lang="en"><span class="ps-row-text"><b>English</b></span></button>
+          <button type="button" class="ps-row" data-ps-language="sv" lang="sv"><span class="ps-row-text"><b>Svenska</b></span></button>
+        </div>
+        <p class="ps-note">Språkvalet sparas på den här enheten.</p>
+      </section>
+    </div>
     <div class="page sd-page" id="page-prefsconnect">
       <header class="sd-head"><span class="sd-kicker">Inställningar</span><h2>Anslutningar</h2><p id="ps-connect-summary">Var din tränings- och hälsodata kommer ifrån. </p></header>
       <div class="ps-slot" id="ps-connect-slot"></div>
@@ -1674,6 +1684,8 @@
   </section>
 </div>
 
+<script src="/app/locale-catalog.js?v=__ASSETV__"></script>
+<script src="language.js?v=__ASSETV__"></script>
 <script src="app.js?v=__ASSETV__"></script>
 <script src="runner-profile.js?v=__ASSETV__"></script>
 <script src="kropp.js?v=__ASSETV__"></script>

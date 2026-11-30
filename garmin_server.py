@@ -2,6 +2,7 @@ from flask import Flask, request, jsonify, send_from_directory, g as flask_g, se
 from garminconnect import Garmin
 from pathlib import Path
 from dotenv import dotenv_values
+from html import escape
 from urllib.parse import urlparse
 import base64
 import hmac
@@ -34,6 +35,10 @@ import training_load as load_model
 import training_status
 import lab_tests
 import runner_profile
+from app_language import (
+    LANGUAGE_COOKIE, LANGUAGE_HEADER, app_language, catalog_script, english_push_body,
+    english_text, render_app_html, render_manifest, translate_api,
+)
 import niggles
 import strength_program
 import weekly_report
@@ -901,27 +906,36 @@ WEATHER_LOCATION = config.get('WEATHER_LOCATION', 'Smögen')
 if not APP_TESTING and (len(WATER_TOKEN) < 16 or len(AC_BUTTON_TOKEN) < 16):
     logger.warning('Hardware API token is missing or too short', extra={'event': 'auth.weak_hardware_token'})
 
-def _send_verification_email(to_email, username, token):
+def _send_verification_email(to_email, username, token, language=None):
     """Skickar verifieringslänk via Resend. Returnerar True/False (loggar fel, kastar aldrig)."""
     if not RESEND_API_KEY:
         logger.error('Cannot send verification email: RESEND_API_KEY not configured',
                       extra={'event': 'mail.no_api_key'})
         return False
     link = f"{PUBLIC_BASE_URL.rstrip('/')}/api/verify-email?token={token}"
+    if language:
+        link += f'&app={language}'
+    username = escape(username)
+    english = language == 'en'
+    heading = f'Welcome to Trainyze, {username}!' if english else f'Välkommen till Trainyze, {username}!'
+    intro = ('Use the link below to verify your email address and activate your account.' if english
+             else 'Klicka på länken nedan för att verifiera din e-postadress och aktivera ditt konto:')
+    button = 'Verify email address' if english else 'Verifiera e-postadress'
+    expiry = ('This link is valid for 24 hours. If you did not create this account, you can ignore this email.'
+              if english else 'Länken är giltig i 24 timmar. Om du inte skapade det här kontot kan du ignorera mejlet.')
     html = f'''<div style="font-family:sans-serif;max-width:480px;margin:0 auto;">
-      <h2 style="color:#111;">Välkommen till Trainyze, {username}!</h2>
-      <p>Klicka på länken nedan för att verifiera din e-postadress och aktivera ditt konto:</p>
-      <p><a href="{link}" style="display:inline-block;background:#C8F135;color:#1a2200;
+      <h2 style="color:#111;">{heading}</h2>
+      <p>{intro}</p>
+      <p><a href="{escape(link)}" style="display:inline-block;background:#C8F135;color:#1a2200;
          padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:700;">
-         Verifiera e-postadress</a></p>
-      <p style="color:#666;font-size:13px;">Länken är giltig i 24 timmar. Om du inte skapade
-      det här kontot kan du ignorera mejlet.</p>
+         {button}</a></p>
+      <p style="color:#666;font-size:13px;">{expiry}</p>
     </div>'''
     try:
         r = requests.post(
             'https://api.resend.com/emails',
             headers={'Authorization': f'Bearer {RESEND_API_KEY}', 'Content-Type': 'application/json'},
-            json={'from': MAIL_FROM, 'to': [to_email], 'subject': 'Verifiera din e-postadress',
+            json={'from': MAIL_FROM, 'to': [to_email], 'subject': button,
                   'html': html},
             timeout=8,
         )
@@ -936,27 +950,35 @@ def _send_verification_email(to_email, username, token):
         return False
 
 
-def _send_password_reset_email(to_email, username, token):
+def _send_password_reset_email(to_email, username, token, language=None):
     """Skickar återställningslänk via Resend. Returnerar True/False (loggar fel, kastar aldrig)."""
     if not RESEND_API_KEY:
         logger.error('Cannot send password reset email: RESEND_API_KEY not configured',
                       extra={'event': 'mail.no_api_key'})
         return False
-    link = f"{PUBLIC_BASE_URL.rstrip('/')}/index.html?reset={token}"
+    path = '/app/' if language else '/index.html'
+    link = f"{PUBLIC_BASE_URL.rstrip('/')}{path}?reset={token}"
+    username = escape(username)
+    english = language == 'en'
+    heading = 'Reset your password' if english else 'Återställ ditt lösenord'
+    intro = (f'Hi {username}, use the link below to choose a new password.' if english
+             else f'Hej {username}, klicka på länken nedan för att välja ett nytt lösenord:')
+    button = 'Reset password' if english else 'Återställ lösenord'
+    expiry = ('This link is valid for 1 hour. If you did not request a reset, you can ignore this email.'
+              if english else 'Länken är giltig i 1 timme. Om du inte bad om detta kan du ignorera mejlet.')
     html = f'''<div style="font-family:sans-serif;max-width:480px;margin:0 auto;">
-      <h2 style="color:#111;">Återställ ditt lösenord</h2>
-      <p>Hej {username}, klicka på länken nedan för att välja ett nytt lösenord:</p>
-      <p><a href="{link}" style="display:inline-block;background:#C8F135;color:#1a2200;
+      <h2 style="color:#111;">{heading}</h2>
+      <p>{intro}</p>
+      <p><a href="{escape(link)}" style="display:inline-block;background:#C8F135;color:#1a2200;
          padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:700;">
-         Återställ lösenord</a></p>
-      <p style="color:#666;font-size:13px;">Länken är giltig i 1 timme. Om du inte bad om detta
-      kan du ignorera mejlet — ditt lösenord ändras inte.</p>
+         {button}</a></p>
+      <p style="color:#666;font-size:13px;">{expiry}</p>
     </div>'''
     try:
         r = requests.post(
             'https://api.resend.com/emails',
             headers={'Authorization': f'Bearer {RESEND_API_KEY}', 'Content-Type': 'application/json'},
-            json={'from': MAIL_FROM, 'to': [to_email], 'subject': 'Återställ ditt lösenord',
+            json={'from': MAIL_FROM, 'to': [to_email], 'subject': heading,
                   'html': html},
             timeout=8,
         )
@@ -1288,6 +1310,8 @@ def migrate_db():
                 # Safari i stället för i hemskärmsappen.
                 cur.execute('''ALTER TABLE push_subscriptions
                     ADD COLUMN IF NOT EXISTS client TEXT NOT NULL DEFAULT 'web' ''')
+                cur.execute('''ALTER TABLE push_subscriptions
+                    ADD COLUMN IF NOT EXISTS language TEXT NOT NULL DEFAULT 'en' ''')
             except Exception as e:
                 print('migrate_db push_subscriptions:', e)
             try:
@@ -1762,7 +1786,16 @@ def secure_response(response):
     )
     if request.path.startswith('/api/'):
         response.headers['Cache-Control'] = 'no-store'
-        response.headers['Vary'] = 'Cookie'
+        response.vary.update(('Cookie', LANGUAGE_HEADER))
+        mobile_language = request.headers.get(LANGUAGE_HEADER)
+        if mobile_language is not None and response.is_json:
+            language = app_language(mobile_language)
+            if language == 'en':
+                payload = response.get_json()
+                translated = translate_api(payload, request.path, response.status_code)
+                if translated != payload:
+                    response.set_data(app.json.dumps(translated))
+            response.headers['Content-Language'] = language
     elif request.path in (
         '/', '/index.html', '/landing.html', '/app.js', '/styles.css',
         '/landing.css', '/landing.js', '/ambient-fibers.js',
@@ -1948,7 +1981,8 @@ def register():
         return _api_error('invalid_registration', str(e), 400)
 
     refresh_users()
-    sent = _send_verification_email(email, username, token)
+    language = request.headers.get(LANGUAGE_HEADER)
+    sent = _send_verification_email(email, username, token, app_language(language) if language is not None else None)
     logger.info('User registered', extra={
         'event': 'auth.registered', 'request_id': _request_id(),
         'user_id': new_id, 'mail_sent': sent,
@@ -1969,13 +2003,22 @@ def verify_email():
     if username:
         refresh_users()
     ok = bool(username)
+    mobile = request.args.get('app') in ('en', 'sv')
+    language = request.args['app'] if mobile else 'sv'
     title = 'E-post verifierad' if ok else 'Länken är ogiltig eller har gått ut'
     body = (
-        f'Ditt konto <strong>{username}</strong> är nu aktiverat. Du kan logga in.'
+        f'Ditt konto <strong>{escape(username)}</strong> är nu aktiverat. Du kan logga in.'
         if ok else
         'Länken har redan använts, gått ut, eller är felaktig. Registrera dig igen om det behövs.'
     )
-    html = f'''<!doctype html><html lang="sv"><head><meta charset="utf-8">
+    link_text = 'Gå till Trainyze'
+    if language == 'en':
+        title = 'Email verified' if ok else 'This link is invalid or has expired'
+        body = (f'Your account <strong>{escape(username)}</strong> is active. You can now log in.'
+                if ok else 'This link has already been used, has expired or is invalid. Register again if needed.')
+        link_text = 'Open Trainyze'
+    destination = PUBLIC_BASE_URL.rstrip('/') + ('/app/' if mobile else '/')
+    html = f'''<!doctype html><html lang="{language}"><head><meta charset="utf-8">
       <title>{title}</title>
       <style>body{{font-family:sans-serif;background:#0D0F14;color:#E5E7EB;
         display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;}}
@@ -1983,7 +2026,7 @@ def verify_email():
         padding:32px;max-width:420px;text-align:center;}}
         a{{color:#C8F135;}}</style></head>
       <body><div class="card"><h2>{title}</h2><p>{body}</p>
-      <p><a href="{PUBLIC_BASE_URL}">Gå till Trainyze</a></p></div></body></html>'''
+      <p><a href="{escape(destination)}">{link_text}</a></p></div></body></html>'''
     return html, 200 if ok else 400
 
 
@@ -2013,7 +2056,8 @@ def forgot_password():
     result = USER_STORE.create_password_reset_token(email)
     if result:
         username, token = result
-        sent = _send_password_reset_email(email, username, token)
+        language = request.headers.get(LANGUAGE_HEADER)
+        sent = _send_password_reset_email(email, username, token, app_language(language) if language is not None else None)
         logger.info('Password reset requested', extra={
             'event': 'auth.password_reset_requested', 'request_id': _request_id(), 'mail_sent': sent,
         })
@@ -4533,7 +4577,7 @@ def send_push(user_id, title, body, url='/', tag='trainyze'):
     try:
         with db() as conn:
             with conn.cursor() as cur:
-                cur.execute('''SELECT endpoint, p256dh, auth, client FROM push_subscriptions
+                cur.execute('''SELECT endpoint, p256dh, auth, client, language FROM push_subscriptions
                     WHERE user_id=%s''', (user_id,))
                 rows = cur.fetchall()
     except Exception as exc:
@@ -4544,7 +4588,11 @@ def send_push(user_id, title, body, url='/', tag='trainyze'):
     for row in rows:
         endpoint, p256dh, auth = row[:3]
         client = row[3] if len(row) > 3 else 'web'
-        payload = json.dumps({'title': title, 'body': body,
+        english_app = client == 'app' and app_language(row[4] if len(row) > 4 else None) == 'en'
+        display_title = title
+        if english_app and (not tag.startswith('activity-') or tag == 'activity-synced' or title == 'Nytt pass'):
+            display_title = english_text(title)
+        payload = json.dumps({'title': display_title, 'body': english_push_body(body) if english_app else body,
                               'url': push_url_for(client, url), 'tag': tag})
         try:
             webpush(
@@ -4592,6 +4640,7 @@ def push_subscribe():
     keys = data.get('keys') or {}
     p256dh, auth = keys.get('p256dh'), keys.get('auth')
     client = 'app' if data.get('client') == 'app' else 'web'
+    language = app_language(request.headers.get(LANGUAGE_HEADER)) if client == 'app' else 'sv'
     if not endpoint or not p256dh or not auth:
         return _api_error('invalid_subscription', 'Prenumerationen saknar nycklar.', 400)
     try:
@@ -4600,12 +4649,12 @@ def push_subscribe():
                 # Samma enhet kan prenumerera om efter en omregistrering; då ska
                 # raden bytas ut, och byter användare på enheten ska den följa med.
                 cur.execute('''INSERT INTO push_subscriptions
-                        (endpoint, user_id, p256dh, auth, created_at, client)
-                    VALUES (%s, %s, %s, %s, %s, %s)
+                        (endpoint, user_id, p256dh, auth, created_at, client, language)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
                     ON CONFLICT (endpoint) DO UPDATE SET
                         user_id=EXCLUDED.user_id, p256dh=EXCLUDED.p256dh,
-                        auth=EXCLUDED.auth, client=EXCLUDED.client''',
-                    (endpoint, uid(), p256dh, auth, time.time(), client))
+                        auth=EXCLUDED.auth, client=EXCLUDED.client, language=EXCLUDED.language''',
+                    (endpoint, uid(), p256dh, auth, time.time(), client, language))
             conn.commit()
     except Exception as exc:
         return _server_error(exc, 'push.subscribe_failed',
@@ -9837,7 +9886,8 @@ def move_plan_session(session_id):
                 WHERE user_id=%s AND week BETWEEN %s AND %s""", (user_id, low, high))
             rows = [dict(r) for r in cur.fetchall()]
             try:
-                result = plan_adjust.move(rows, session_id, to_week, to_dow, today)
+                result = plan_adjust.move(rows, session_id, to_week, to_dow, today,
+                                          language=app_language(request.headers.get(LANGUAGE_HEADER, 'sv')))
             except plan_adjust.MoveError as exc:
                 return _api_error('move_rejected', str(exc), 400)
             if dry_run:
@@ -12252,6 +12302,7 @@ def _asset_version():
     digest = hashlib.sha256()
     for name in ('app.js', 'styles.css', 'landing.css', 'landing.js', 'ambient-fibers.js',
                  'app/app.js', 'app/styles.css', 'app/ambient-fibers.js',
+                 'app/language.js', 'app/locales/en.json',
                  'app/runner-profile.js', 'app/runner-profile.css',
                  'app/kropp.js', 'app/kropp.css', 'app/traning.js', 'app/traning.css', 'app/morgon.js', 'app/morgon.css',
                  'app/start.js', 'app/start.css', 'app/start-detalj.js', 'app/start-detalj.css', 'app/prognos.js', 'app/prognos.css', 'app/training-status.js', 'app/training-status.css',
@@ -12291,8 +12342,32 @@ def mobile_app_redirect():
 
 
 @app.get('/app/')
+@app.get('/app/index.html')
 def mobile_app():
-    return _render_page('app/index.html')
+    language = app_language(request.cookies.get(LANGUAGE_COOKIE))
+    html = (PUBLIC_DIR / 'app/index.html').read_text(encoding='utf-8')
+    rendered = render_app_html(html.replace('__ASSETV__', ASSET_VERSION), language)
+    return app.response_class(rendered, mimetype='text/html', headers={
+        'Cache-Control': 'private, no-store',
+        'Content-Language': language,
+        'Vary': 'Cookie',
+    })
+
+
+@app.get('/app/locale-catalog.js')
+def mobile_locale_catalog():
+    return app.response_class(catalog_script(), mimetype='application/javascript')
+
+
+@app.get('/app/manifest.json')
+def mobile_manifest():
+    language = app_language(request.cookies.get(LANGUAGE_COOKIE))
+    manifest = (PUBLIC_DIR / 'app/manifest.json').read_text(encoding='utf-8')
+    return app.response_class(render_manifest(manifest, language), mimetype='application/manifest+json', headers={
+        'Cache-Control': 'private, no-store',
+        'Content-Language': language,
+        'Vary': 'Cookie',
+    })
 
 
 @app.get('/ai')

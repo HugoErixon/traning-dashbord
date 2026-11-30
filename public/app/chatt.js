@@ -6,7 +6,7 @@
   const root = document.getElementById('st-chat');
   if (!root) return;
   const esc = value => escapeHtml(String(value ?? ''));
-  root.innerHTML = `
+  root.innerHTML = appMarkup`
     <header class="ch-head">
       <span class="ch-avatar" aria-hidden="true">${esc(COACH_NAME.slice(0, 1))}<i></i></span>
       <span class="ch-name"><strong>${esc(COACH_NAME)}</strong><small>Din tränare i Trainyze</small></span>

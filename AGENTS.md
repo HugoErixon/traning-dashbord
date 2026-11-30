@@ -432,3 +432,10 @@ Läs `docs/PARALLELLT.md` för ansvarsområden, portar och regler innan du ändr
 Hur arbetet med flera agenter går till (uppdrag, integration, tester och simulator) står i
 `docs/ARBETSSATT.md`. `tools/sim-shot.mjs` tar en skärmbild av den öppna simulatorn och listar
 fel i konsolen.
+
+## Språk i mobilappen
+
+Engelska är standardspråk på `/app/`. Svenska väljs via **Settings → Language**
+och sparas per webbläsare eller hemskärmsapp. Lägg till båda språkversionerna
+när du ändrar text, även i API-svar, notiser, tillgänglighetsetiketter och felmeddelanden.
+Följ [appen och översättningskatalogen](docs/MOBILAPP.md#språk-och-översättningar).

@@ -24,9 +24,11 @@ Reglerna, i den ordning de körs:
 """
 
 from datetime import date
+from functools import partial
 import re
 
 import plan_calendar
+from app_language import localized
 
 RUN_TYPES = ('run', 'easy', 'race')
 HARD_TYPES = ('run', 'race')
@@ -67,15 +69,13 @@ def _label(s):
 
 
 MONTHS = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec']
+ENGLISH_MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
 
 
-def _where(week, dow):
+def _where(week, dow, language):
     day = plan_calendar.session_date(week, dow)
-    return f'{DAY_NAMES[dow]} {day.day} {MONTHS[day.month - 1]}'
-
-
-def _km(value):
-    return f'{value:g}'.replace('.', ',')
+    months = ENGLISH_MONTHS if language == 'en' else MONTHS
+    return f'{localized(language, DAY_NAMES[dow])} {day.day} {months[day.month - 1]}'
 
 
 def week_km(sessions, week):
@@ -83,7 +83,7 @@ def week_km(sessions, week):
                if s['week'] == week and is_run(s) and s.get('status') != 'skipped')
 
 
-def move(sessions, session_id, to_week, to_dow, today=None):
+def move(sessions, session_id, to_week, to_dow, today=None, *, language='sv'):
     """Flytta passet `session_id` till (to_week, to_dow).
 
     `sessions` är planens rader med minst id, week, dow, type, km, title och
@@ -91,6 +91,8 @@ def move(sessions, session_id, to_week, to_dow, today=None):
     En ändring är {'id', 'title', 'fromWeek', 'fromDow', 'toWeek', 'toDow',
     'fromKm', 'toKm', 'reason', 'primary'}. Inget i `sessions` ändras."""
     today = today or date.today()
+    copy = partial(localized, language)
+    where = partial(_where, language=language)
     rows = {s['id']: dict(s) for s in sessions}
     original = {sid: dict(s) for sid, s in rows.items()}
     target = rows.get(session_id)
@@ -133,12 +135,13 @@ def move(sessions, session_id, to_week, to_dow, today=None):
     place(target, to_week, to_dow, 'din flytt')
     for other in occupant:
         if not movable(other):
-            raise MoveError(f'{DAY_NAMES[to_dow].capitalize()} har redan ett genomfört pass. Välj en annan dag.')
-        place(other, from_week, from_dow, f'bytte plats med {_label(target)}')
+            raise MoveError(copy('{0} har redan ett genomfört pass. Välj en annan dag.',
+                                 copy(DAY_NAMES[to_dow]).capitalize()))
+        place(other, from_week, from_dow, copy('bytte plats med {0}', _label(target)))
     rests = [s for s in on_day(to_week, to_dow, lambda s: s.get('type') == 'rest') if movable(s)]
     if is_run(target):
         for rest in rests:
-            place(rest, from_week, from_dow, 'vilodagen byter plats med passet')
+            place(rest, from_week, from_dow, copy('vilodagen byter plats med passet'))
 
     # 2. Styrka följer det hårda passet.
     if is_hard(target):
@@ -146,13 +149,13 @@ def move(sessions, session_id, to_week, to_dow, today=None):
         for lift in on_day(from_week, from_dow, lambda s: s.get('type') == 'lift'):
             if lift['id'] in reasons or not movable(lift) or lifts_here:
                 continue
-            place(lift, to_week, to_dow, 'styrkan följer kvalitetspasset (hårda dagar hårda, lätta lätta)')
+            place(lift, to_week, to_dow, copy('styrkan följer kvalitetspasset (hårda dagar hårda, lätta lätta)'))
     elif any(is_hard(o) for o in occupant) and is_run(target):
         lifts_there = on_day(from_week, from_dow, lambda s: s.get('type') == 'lift')
         for lift in on_day(to_week, to_dow, lambda s: s.get('type') == 'lift'):
             if lift['id'] in reasons or not movable(lift) or lifts_there:
                 continue
-            place(lift, from_week, from_dow, 'styrkan följer kvalitetspasset (hårda dagar hårda, lätta lätta)')
+            place(lift, from_week, from_dow, copy('styrkan följer kvalitetspasset (hårda dagar hårda, lätta lätta)'))
 
     # 3. Minst en lätt dag mellan hårda pass.
     def hard_days(exclude=()):
@@ -181,16 +184,16 @@ def move(sessions, session_id, to_week, to_dow, today=None):
             return
         _, _, dow, runs = min(options)
         old_week, old_dow = hard['week'], hard['dow']
-        place(hard, old_week, dow, 'minst en lätt dag mellan hårda pass')
+        place(hard, old_week, dow, copy('minst en lätt dag mellan hårda pass'))
         for easy in runs:
-            place(easy, old_week, old_dow, f'bytte plats med {_label(hard)}')
+            place(easy, old_week, old_dow, copy('bytte plats med {0}', _label(hard)))
         for rest in on_day(old_week, dow, lambda s: s.get('type') == 'rest' and movable(s)):
-            place(rest, old_week, old_dow, 'vilodagen byter plats med passet')
+            place(rest, old_week, old_dow, copy('vilodagen byter plats med passet'))
         lifts_there = on_day(old_week, dow, lambda s: s.get('type') == 'lift')
         for lift in on_day(old_week, old_dow, lambda s: s.get('type') == 'lift'):
             if lift['id'] == session_id or not movable(lift) or lifts_there:
                 continue
-            place(lift, old_week, dow, 'styrkan följer kvalitetspasset (hårda dagar hårda, lätta lätta)')
+            place(lift, old_week, dow, copy('styrkan följer kvalitetspasset (hårda dagar hårda, lätta lätta)'))
 
     # Ett hårt pass som fick byta plats flyttas självt; atletens pass ligger fast
     # och då är det grannarna som får flytta på sig.
@@ -210,11 +213,11 @@ def move(sessions, session_id, to_week, to_dow, today=None):
             other = rows[other_id]
             first, second = sorted((s, other), key=_day)
             if _day(first) == _day(second):
-                text = f'{_label(first)} och {_label(second)} ligger samma dag.'
+                text = copy('{0} och {1} ligger samma dag.', _label(first), _label(second))
             else:
-                text = (f'{_label(first)} och {_label(second)} ligger dag efter dag '
-                        f'({DAY_NAMES[first["dow"]]} och {DAY_NAMES[second["dow"]]}).')
-            text += ' Kör det andra passet lugnt om benen känns tunga.'
+                text = copy('{0} och {1} ligger dag efter dag ({2} och {3}).', _label(first), _label(second),
+                            copy(DAY_NAMES[first['dow']]), copy(DAY_NAMES[second['dow']]))
+            text += ' ' + copy('Kör det andra passet lugnt om benen känns tunga.')
             # Bara krockar som flytten skapade eller rörde; gamla krockar är inte flyttens fel.
             if first['id'] in reasons or second['id'] in reasons:
                 warnings.append(text)
@@ -241,8 +244,8 @@ def move(sessions, session_id, to_week, to_dow, today=None):
                 s['_shortened'] = True
             after = week_km(rows.values(), to_week)
             if after > limit + 0.5:
-                warnings.append(f'Veckan blir {_km(round(after))} km, {round((after / before - 1) * 100)} % mer än '
-                                f'planerat. Fundera på att stryka ett lugnt pass.')
+                warnings.append(copy('Veckan blir {0} km, {1} % mer än planerat. Fundera på att stryka ett lugnt pass.',
+                                     round(after), round((after / before - 1) * 100)))
 
     changes = []
     for sid, s in rows.items():
@@ -251,31 +254,35 @@ def move(sessions, session_id, to_week, to_dow, today=None):
         shortened = s.get('_shortened') and float(s.get('km') or 0) != float(o.get('km') or 0)
         if not moved and not shortened:
             continue
-        reason = reasons.get(sid) or ''
+        reason = copy(reasons.get(sid) or '')
         if shortened:
             pct = round((week_km(rows.values(), s['week']) / max(week_km(original.values(), s['week']), 0.1) - 1) * 100)
-            short = f'kortas så att veckan ökar högst 10 % (nu {pct:+d} %)'
+            short = copy('kortas så att veckan ökar högst 10 % (nu {0} %)', f'{pct:+d}')
             reason = f'{reason}; {short}' if reason else short
         changes.append({
             'id': sid, 'title': _label(s), 'type': s.get('type'),
             'fromWeek': o['week'], 'fromDow': o['dow'], 'toWeek': s['week'], 'toDow': s['dow'],
             'fromKm': float(o.get('km') or 0), 'toKm': float(s.get('km') or 0),
             'reason': reason, 'primary': sid == session_id,
-            'text': _change_text(o, s, reason),
+            'text': _change_text(o, s, reason, where, language),
         })
     changes.sort(key=lambda c: (not c['primary'], plan_calendar.session_date(c['toWeek'], c['toDow'])))
     others = len(changes) - 1
-    summary = (f'{_label(target)} flyttas till {_where(to_week, to_dow)}.'
-               + (f' Planen anpassas på {others} {"punkt" if others == 1 else "punkter"}.' if others
-                  else ' Inget annat behöver ändras.'))
+    summary = copy('{0} flyttas till {1}.', _label(target), where(to_week, to_dow))
+    if others:
+        summary += ' ' + copy('Planen anpassas på 1 punkt.' if others == 1 else 'Planen anpassas på {0} punkter.', others)
+    else:
+        summary += ' ' + copy('Inget annat behöver ändras.')
     return {'changes': changes, 'warnings': list(dict.fromkeys(warnings)), 'summary': summary}
 
 
-def _change_text(old, new, reason):
+def _change_text(old, new, reason, where, language):
     parts = []
     if (old['week'], old['dow']) != (new['week'], new['dow']):
-        parts.append(f"{_where(old['week'], old['dow'])} → {_where(new['week'], new['dow'])}")
+        parts.append(f"{where(old['week'], old['dow'])} → {where(new['week'], new['dow'])}")
     if float(old.get('km') or 0) != float(new.get('km') or 0):
-        parts.append(f"{_km(float(old.get('km') or 0))} → {_km(float(new.get('km') or 0))} km")
+        old_km, new_km = float(old.get('km') or 0), float(new.get('km') or 0)
+        numbers = f'{old_km:g} → {new_km:g}'
+        parts.append((numbers if language == 'en' else numbers.replace('.', ',')) + ' km')
     text = f"{_label(new)}: {', '.join(parts)}"
     return f'{text} ({reason})' if reason else text

@@ -37,14 +37,21 @@ import time
 from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from http.cookies import SimpleCookie
 from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 import plan_adjust
 import runner_profile
+import strength_overview
+import strength_program
 import training_status
 import vdot
+from app_language import (
+    LANGUAGE_COOKIE, LANGUAGE_HEADER, app_language, catalog_script, clear_catalog_cache,
+    render_app_html, render_manifest, translate_api,
+)
 
 MOCK_RUNNER_PROFILE = runner_profile.normalize({})
 MOCK_GOAL = {'goal_title': 'Mitt första 10 km-lopp', 'goal_deadline': None,
@@ -115,7 +122,7 @@ def mock_plan():
         sessions.append({
             'id': 1000 + offset, 'week': week, 'dow': dow, 'type': typ, 'title': title,
             'km': km, 'detail': detail, 'status': status,
-            'ai_note': 'Håll igen första intervallen – HRV var lite låg i går.' if typ == 'run' and d >= today else None,
+            'ai_note': 'Trainyze planmotor',
             'strength_recommendations': [], 'strength_recommendation_text': '',
         })
     return {'sessions': sessions}
@@ -188,6 +195,20 @@ def mock_training_status():
     return training_status.assess(activities, metrics, health, today)
 
 
+def mock_strength_overview():
+    today = date.today()
+    payload = strength_overview.overview([], today)
+    payload['todaySession'] = {'sessionId': today.isoformat(), 'activity': None, 'rows': []}
+    return payload
+
+
+def mock_strength_program():
+    today = date.today()
+    week, _ = plan_week_dow(today)
+    return {**strength_program.program('heavy', {}, today),
+            'week': week, 'isoWeek': today.isocalendar().week, 'phase': 'Bas'}
+
+
 MOCK_GET = {
     '/api/session': lambda: {'authenticated': True, 'username': 'demo', 'userId': 2, 'isAdmin': False,
                              'garminConnected': True, 'stravaConfigured': False, 'stravaConnected': False,
@@ -200,6 +221,8 @@ MOCK_GET = {
     '/api/today': mock_today,
     '/api/training-status': mock_training_status,
     '/api/health': mock_health,
+    '/api/strength/overview': mock_strength_overview,
+    '/api/strength/program': mock_strength_program,
     '/api/health/spark': lambda: {'sleep': [74, 80, 68, 85, 79, 77, 82], 'hrv': [55, 58, 61, 57, 60, 59, 62],
                                   'rhr': [48, 47, 47, 49, 46, 47, 46], 'strain': [35, 62, 20, 48, 70, 15, 41]},
     '/api/plan': mock_plan,
@@ -240,6 +263,10 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def _json(self, data, status=200):
+        path = urlparse(self.path).path
+        language = self.headers.get(LANGUAGE_HEADER) if path.startswith('/api/') else None
+        if language == 'en':
+            data = translate_api(data, path, status)
         self._send(status, json.dumps(data, ensure_ascii=False).encode(), 'application/json; charset=utf-8')
 
     def _redirect(self, to):
@@ -247,6 +274,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Location', to)
         self.send_header('Content-Length', '0')
         self.end_headers()
+
+    def _app_language(self):
+        cookies = SimpleCookie(self.headers.get('Cookie', ''))
+        preference = cookies.get(LANGUAGE_COOKIE)
+        return app_language(preference.value if preference else None)
 
     def _file(self, base, rel):
         file = (base / rel).resolve()
@@ -275,8 +307,20 @@ class Handler(BaseHTTPRequestHandler):
             return self._redirect(path + '/')
         if path.startswith('/__iphone/'):
             return self._file(IPHONE, path[len('/__iphone/'):] or 'index.html')
-        if path == '/app/':
-            return self._file(PUBLIC, 'app/index.html')
+        if path in ('/app/', '/app/index.html'):
+            clear_catalog_cache()
+            language = self._app_language()
+            html = (PUBLIC / 'app/index.html').read_text(encoding='utf-8')
+            rendered = render_app_html(html.replace('__ASSETV__', asset_version()), language)
+            return self._send(200, rendered.encode(), 'text/html; charset=utf-8',
+                              [('Content-Language', language)])
+        if path == '/app/locale-catalog.js':
+            return self._send(200, catalog_script().encode(), 'application/javascript')
+        if path == '/app/manifest.json':
+            language = self._app_language()
+            manifest = (PUBLIC / 'app/manifest.json').read_text(encoding='utf-8')
+            return self._send(200, render_manifest(manifest, language).encode(),
+                              'application/manifest+json', [('Content-Language', language)])
         if path in ('/', ''):
             return self._file(PUBLIC, 'index.html')
         return self._file(PUBLIC, path.lstrip('/'))
@@ -330,7 +374,8 @@ class Handler(BaseHTTPRequestHandler):
         if path.endswith('/move') and move.isdigit():
             try:
                 target = date.fromisoformat(str(body.get('date') or '')[:10])
-                result = plan_adjust.move(mock_plan()['sessions'], int(move), *plan_week_dow(target), date.today())
+                result = plan_adjust.move(mock_plan()['sessions'], int(move), *plan_week_dow(target), date.today(),
+                                          language=app_language(self.headers.get(LANGUAGE_HEADER, 'sv')))
             except (ValueError, plan_adjust.MoveError) as exc:
                 return self._json({'error': str(exc), 'code': 'move_rejected'}, status=400)
             if not body.get('dryRun'):
@@ -362,7 +407,7 @@ class Handler(BaseHTTPRequestHandler):
         headers = {'Host': (host if port == 443 else f'{host}:{port}') if scheme == 'https' else f'{host}:{port}',
                    'User-Agent': 'trainyze-dev-proxy',
                    'Accept': self.headers.get('Accept', 'application/json')}
-        for name in ('Cookie', 'Content-Type', 'X-CSRF-Token'):
+        for name in ('Cookie', 'Content-Type', 'X-CSRF-Token', LANGUAGE_HEADER):
             if self.headers.get(name):
                 headers[name] = self.headers[name]
         try:
@@ -381,6 +426,13 @@ class Handler(BaseHTTPRequestHandler):
                 # Kakan ska gälla localhost, inte trainyze.com.
                 parts = [p for p in value.split(';') if not p.strip().lower().startswith('domain=')]
                 extra.append(('Set-Cookie', ';'.join(parts)))
+        if self.headers.get(LANGUAGE_HEADER) == 'en' and not resp.getheader('Content-Language'):
+            # Older beta versions return Swedish display copy.
+            if resp.getheader('Content-Type', '').startswith('application/json'):
+                try:
+                    data = json.dumps(translate_api(json.loads(data), path, resp.status), ensure_ascii=False).encode()
+                except ValueError:
+                    pass
         self._send(resp.status, data, resp.getheader('Content-Type', 'application/json'), extra)
 
 
@@ -419,11 +471,11 @@ def main():
     elif ARGS.prod:
         UPSTREAM = ('https', PROD_HOST, 443)
     host = '0.0.0.0' if ARGS.lan else '127.0.0.1'
-    source = f'G3 ({UPSTREAM[1]})' if ARGS.g3 else 'betan på G3' if ARGS.beta else 'trainyze.com'
-    mode = (f'riktig data från {source}' + ('' if ARGS.skriv else ' (skrivskyddat)')) if UPSTREAM else 'påhittad data'
+    source = f'G3 ({UPSTREAM[1]})' if ARGS.g3 else 'G3 beta' if ARGS.beta else 'trainyze.com'
+    mode = (f'live data from {source}' + ('' if ARGS.skriv else ' (read-only)')) if UPSTREAM else 'mock data'
     print(f'Trainyze dev – {mode}', flush=True)
-    print(f'  Webbsidan:  http://localhost:{ARGS.port}/', flush=True)
-    print(f'  Mobilappen: http://localhost:{ARGS.port}/app/', flush=True)
+    print(f'  Website:   http://localhost:{ARGS.port}/', flush=True)
+    print(f'  Mobile app: http://localhost:{ARGS.port}/app/', flush=True)
     print(f'  iPhone:     http://localhost:{ARGS.port}/__iphone/', flush=True)
     ThreadingHTTPServer((host, ARGS.port), Handler).serve_forever()
 

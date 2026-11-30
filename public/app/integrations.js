@@ -50,8 +50,8 @@
   function renderCards() {
     const iv = state.intervals;
     const ivBadge = iv.connected
-      ? 'Ansluten'
-      : (iv.configured ? 'Ej ansluten' : 'API-nyckel redo');
+      ? appText('Ansluten')
+      : (iv.configured ? appText('Ej ansluten') : appText('API-nyckel redo'));
     setBadge('settings-intervals-state', iv.connected, ivBadge);
 
     const ivCopy = document.getElementById('settings-intervals-copy');
@@ -61,27 +61,27 @@
       if (iv.connected) {
         const who = iv.athleteName || iv.athleteId || 'konto';
         const modeLabel = iv.mode === 'api_key' ? 'personlig API-nyckel' : 'OAuth';
-        ivCopy.textContent = `Ansluten som ${who} (${modeLabel}). Synkar pass, sömn, HRV och belastning.`;
+        ivCopy.textContent = appText`Ansluten som ${who} (${modeLabel}). Synkar pass, sömn, HRV och belastning.`;
       } else {
-        ivCopy.textContent = 'Anslut med OAuth eller personlig API-nyckel. Synkar pass och hälsodata (Garmin prioriteras om båda finns).';
+        ivCopy.textContent = appText('Anslut med OAuth eller personlig API-nyckel. Synkar pass och hälsodata (Garmin prioriteras om båda finns).');
       }
     }
     if (ivPrimary) ivPrimary.textContent = iv.connected ? 'Hantera / Synka' : 'Koppla Intervals.icu';
     if (ivDisconnect) ivDisconnect.style.display = iv.connected ? '' : 'none';
 
     const sh = state.samsung;
-    setBadge('settings-samsung-state', sh.imported, sh.imported ? 'Importerad' : 'Ej importerad');
+    setBadge('settings-samsung-state', sh.imported, sh.imported ? appText('Importerad') : appText('Ej importerad'));
     const shCopy = document.getElementById('settings-samsung-copy');
     const shPrimary = document.getElementById('settings-samsung-primary');
     const shClear = document.getElementById('settings-samsung-clear');
     if (shCopy) {
       if (sh.imported) {
-        shCopy.textContent = `Senaste import: ${sh.activities} pass och ${sh.wellnessDays} hälsodagar. Du kan även synka automatiskt via Intervals.icu.`;
+        shCopy.textContent = appText`Senaste import: ${sh.activities} pass och ${sh.wellnessDays} hälsodagar. Du kan även synka automatiskt via Intervals.icu.`;
       } else {
-        shCopy.textContent = 'Saknar moln-API — importera ZIP/CSV-export här eller koppla automatisk synk via Health Connect & Intervals.icu.';
+        shCopy.textContent = appText('Saknar moln-API — importera ZIP/CSV-export här eller koppla automatisk synk via Health Connect & Intervals.icu.');
       }
     }
-    if (shPrimary) shPrimary.textContent = sh.imported ? 'Importera mer' : 'Anslut / Importera';
+    if (shPrimary) shPrimary.textContent = sh.imported ? appText('Importera mer') : appText('Anslut / Importera');
     if (shClear) shClear.style.display = sh.imported ? '' : 'none';
   }
 
@@ -133,8 +133,8 @@
     let bodyHtml = '';
     if (iv.connected) {
       const modeLabel = iv.mode === 'api_key' ? 'Personlig API-nyckel' : 'OAuth 2.0';
-      const who = esc(iv.athleteName || iv.athleteId || 'Ansluten');
-      bodyHtml = `
+      const who = esc(iv.athleteName || iv.athleteId || appText('Ansluten'));
+      bodyHtml = appMarkup`
         <p class="tz-int-intro">Ditt Intervals.icu-konto är anslutet. Garmin prioriteras automatiskt om du också har Garmin kopplat.</p>
         <div class="tz-int-meta">
           <div class="tz-int-stat"><span>Atlet</span><strong>${who}</strong></div>
@@ -145,9 +145,9 @@
       `;
     } else {
       const oauthHint = iv.configured
-        ? 'Öppnar Intervals.icu så du kan godkänna läsåtkomst för pass och hälsodata.'
-        : 'OAuth Client ID/Secret saknas i serverns konfiguration — använd din personliga API-nyckel nedan för att testa direkt.';
-      bodyHtml = `
+        ? appText('Öppnar Intervals.icu så du kan godkänna läsåtkomst för pass och hälsodata.')
+        : appText('OAuth Client ID/Secret saknas i serverns konfiguration — använd din personliga API-nyckel nedan för att testa direkt.');
+      bodyHtml = appMarkup`
         <div class="tz-int-section">
           <h3>OAuth 2.0</h3>
           <p>${oauthHint}</p>
@@ -169,7 +169,7 @@
       `;
     }
 
-    document.body.insertAdjacentHTML('beforeend', `
+    document.body.insertAdjacentHTML('beforeend', appMarkup`
       <div id="tz-integration-modal" class="tz-int-overlay" role="presentation">
         <div class="tz-int-modal" role="dialog" aria-modal="true" aria-labelledby="tz-int-title">
           <div class="tz-int-head">
@@ -191,14 +191,14 @@
   function openSamsungModal() {
     closeModal();
     const sh = state.samsung;
-    const statusSection = sh.imported ? `
+    const statusSection = sh.imported ? appMarkup`
       <div class="tz-int-meta">
         <div class="tz-int-stat"><span>Importerade pass</span><strong>${sh.activities}</strong></div>
         <div class="tz-int-stat"><span>Hälsodagar</span><strong>${sh.wellnessDays}</strong></div>
       </div>
     ` : '';
 
-    document.body.insertAdjacentHTML('beforeend', `
+    document.body.insertAdjacentHTML('beforeend', appMarkup`
       <div id="tz-integration-modal" class="tz-int-overlay" role="presentation">
         <div class="tz-int-modal" role="dialog" aria-modal="true" aria-labelledby="tz-int-title">
           <div class="tz-int-head">
@@ -239,12 +239,12 @@
   async function connectIntervalsOAuth() {
     const btn = document.getElementById('tz-iv-oauth-btn');
     if (btn) btn.disabled = true;
-    setModalMsg('Öppnar Intervals.icu…', false);
+    setModalMsg(appText('Öppnar Intervals.icu…'), false);
     try {
       const res = await fetch('/api/intervals/connect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.authorizationUrl) {
-        throw new Error(data.error || 'Kunde inte starta OAuth mot Intervals.icu.');
+        throw new Error(data.error || appText('Kunde inte starta OAuth mot Intervals.icu.'));
       }
       window.location.assign(data.authorizationUrl);
     } catch (err) {
@@ -260,11 +260,11 @@
     const apiKey = (keyInput?.value || '').trim();
     const athleteId = (idInput?.value || '0').trim() || '0';
     if (!apiKey) {
-      setModalMsg('Klistra in din API-nyckel först.', true);
+      setModalMsg(appText('Klistra in din API-nyckel först.'), true);
       return;
     }
     if (btn) btn.disabled = true;
-    setModalMsg('Verifierar nyckel och hämtar data…', false);
+    setModalMsg(appText('Verifierar nyckel och hämtar data…'), false);
     try {
       const res = await fetch('/api/intervals/connect', {
         method: 'POST',
@@ -272,11 +272,11 @@
         body: JSON.stringify({ apiKey, athleteId }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'Kunde inte verifiera API-nyckeln.');
+      if (!res.ok) throw new Error(data.error || appText('Kunde inte verifiera API-nyckeln.'));
       await loadIntegrationStatuses();
       await reloadAppViews();
       openIntervalsModal();
-      setModalMsg('Ansluten! Första synken körs nu i bakgrunden.', false);
+      setModalMsg(appText('Ansluten! Första synken körs nu i bakgrunden.'), false);
     } catch (err) {
       setModalMsg(err.message || 'Fel vid anslutning.', true);
       if (btn) btn.disabled = false;
@@ -287,22 +287,22 @@
     const btn = document.getElementById('tz-iv-sync-btn');
     if (btn) {
       btn.disabled = true;
-      btn.textContent = 'Synkar…';
+      btn.textContent = appText('Synkar…');
     }
-    setModalMsg('Hämtar pass och hälsodata från Intervals.icu…', false);
+    setModalMsg(appText('Hämtar pass och hälsodata från Intervals.icu…'), false);
     try {
       const res = await fetch('/api/intervals/sync', { method: 'POST' });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Synken misslyckades.');
       await loadIntegrationStatuses();
       await reloadAppViews();
-      setModalMsg(`Klart! ${data.activities || 0} pass och ${data.wellnessDays || 0} hälsodagar synkade.`, false);
+      setModalMsg(appText`Klart! ${data.activities || 0} pass och ${data.wellnessDays || 0} hälsodagar synkade.`, false);
     } catch (err) {
       setModalMsg(err.message || 'Synken misslyckades.', true);
     } finally {
       if (btn) {
         btn.disabled = false;
-        btn.textContent = 'Synka pass och hälsa nu';
+        btn.textContent = appText('Synka pass och hälsa nu');
       }
     }
   }
@@ -313,11 +313,11 @@
     try {
       const res = await fetch('/api/intervals/disconnect', { method: 'POST' });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'Kunde inte koppla från.');
+      if (!res.ok) throw new Error(data.error || appText('Kunde inte koppla från.'));
       await loadIntegrationStatuses();
       closeModal();
     } catch (err) {
-      setModalMsg(err.message || 'Kunde inte koppla från.', true);
+      setModalMsg(err.message || appText('Kunde inte koppla från.'), true);
       if (btn) btn.disabled = false;
     }
   }
@@ -327,14 +327,14 @@
     const btn = document.getElementById('tz-sh-import-btn');
     const file = fileInput?.files?.[0];
     if (!file) {
-      setModalMsg('Välj en .zip- eller .csv-fil först.', true);
+      setModalMsg(appText('Välj en .zip- eller .csv-fil först.'), true);
       return;
     }
     if (btn) {
       btn.disabled = true;
       btn.textContent = 'Importerar…';
     }
-    setModalMsg('Läser Samsung Health-export…', false);
+    setModalMsg(appText('Läser Samsung Health-export…'), false);
     try {
       const form = new FormData();
       form.append('file', file);
@@ -344,13 +344,13 @@
       await loadIntegrationStatuses();
       await reloadAppViews();
       openSamsungModal();
-      setModalMsg(`Klart! Importerade ${data.activities || 0} pass och ${data.wellnessDays || 0} hälsodagar.`, false);
+      setModalMsg(appText`Klart! Importerade ${data.activities || 0} pass och ${data.wellnessDays || 0} hälsodagar.`, false);
     } catch (err) {
       setModalMsg(err.message || 'Importen misslyckades.', true);
     } finally {
       if (btn) {
         btn.disabled = false;
-        btn.textContent = 'Importera data';
+        btn.textContent = appText('Importera data');
       }
     }
   }

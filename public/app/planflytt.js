@@ -9,7 +9,6 @@
 // (openPlanSessionDetails); den här filen fyller på den när den öppnas.
 (() => {
   const esc = value => escapeHtml(String(value ?? ''));
-  const DAYS = ['Mån', 'Tis', 'Ons', 'Tor', 'Fre', 'Lör', 'Sön'];
   const RANGE_DAYS = 14;
 
   const LOCK = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"
@@ -31,7 +30,8 @@
       const d = addDays(today, i);
       const key = localDateKey(d);
       if (key === currentKey) continue;
-      const name = i === 0 ? 'I dag' : i === 1 ? 'I morgon' : DAYS[(d.getDay() + 6) % 7];
+      const name = i === 0 ? appText('I dag') : i === 1 ? appText('I morgon')
+        : d.toLocaleDateString(appLocale, { weekday: 'short' });
       chips.push(`<button type="button" class="pf-day" data-pf-date="${key}" aria-pressed="false">
           <span>${name}</span><b>${d.getDate()}</b></button>`);
     }
@@ -39,7 +39,7 @@
   }
 
   function lockedSection() {
-    return `<section class="plan-session-section pf-move pf-locked">
+    return appMarkup`<section class="plan-session-section pf-move pf-locked">
         <h3>${LOCK} Flytta passet</h3>
         <p>Flytta ett pass så anpassar Trainyze resten av veckan: krockar byter plats, hårda pass får en lätt dag
           emellan och veckan ökar aldrig mer än 10 %. Ingår i Trainyze Premium.</p>
@@ -47,7 +47,7 @@
   }
 
   function openSection() {
-    return `<section class="plan-session-section pf-move">
+    return appMarkup`<section class="plan-session-section pf-move">
         <h3>Flytta passet</h3>
         <p class="pf-hint">Välj en dag. Du ser hur planen anpassar sig innan något sparas.</p>
         <div class="pf-days" role="group" aria-label="Flytta till dag"></div>
@@ -62,7 +62,7 @@
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const err = new Error(data.error || 'Passet kunde inte flyttas.');
+      const err = new Error(data.error || appText('Passet kunde inte flyttas.'));
       err.code = data.code;
       throw err;
     }
@@ -71,7 +71,7 @@
 
   function renderPreview(box, data) {
     const others = data.changes.filter(c => !c.primary);
-    box.innerHTML = `<p class="pf-summary">${esc(data.summary)}</p>
+    box.innerHTML = appMarkup`<p class="pf-summary">${esc(data.summary)}</p>
       ${others.length ? `<ul class="pf-changes">${others.map(c => `<li>${esc(c.text)}</li>`).join('')}</ul>` : ''}
       ${data.warnings.length ? `<ul class="pf-warnings">${data.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
       <div class="pf-actions">
@@ -114,7 +114,7 @@
       if (chip && !busy) {
         chosen = chip.dataset.pfDate;
         days.querySelectorAll('[data-pf-date]').forEach(el => el.setAttribute('aria-pressed', String(el === chip)));
-        box.innerHTML = '<p class="pf-hint">Räknar…</p>';
+        box.innerHTML = appMarkup('<p class="pf-hint">Räknar…</p>');
         try {
           const data = await post(id, chosen, true);
           if (chosen === chip.dataset.pfDate) renderPreview(box, data);
@@ -133,16 +133,16 @@
       if (confirm && chosen && !busy) {
         busy = true;
         confirm.disabled = true;
-        confirm.textContent = 'Flyttar…';
+        confirm.textContent = appText('Flyttar…');
         try {
           const data = await post(id, chosen, false);
-          box.innerHTML = `<p class="pf-done">Klart. ${esc(data.summary)}</p>`;
+          box.innerHTML = appMarkup`<p class="pf-done">Klart. ${esc(data.summary)}</p>`;
           await refreshViews();
           setTimeout(() => dialog.open && dialog.close(), 900);
         } catch (err) {
           box.insertAdjacentHTML('beforeend', `<p class="pf-error">${esc(err.message)}</p>`);
           confirm.disabled = false;
-          confirm.textContent = 'Flytta';
+          confirm.textContent = appText('Flytta');
         } finally {
           busy = false;
         }

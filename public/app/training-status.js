@@ -2,7 +2,7 @@
   const card = document.createElement('details');
   card.id = 'training-status-card';
   card.className = 'training-status';
-  card.innerHTML = `
+  card.innerHTML = appMarkup`
     <summary>
       <span class="training-status-heading">Träningsstatus</span>
       <strong data-status aria-live="polite">Laddar…</strong>
@@ -36,7 +36,7 @@
   const signals = card.querySelector('dl');
   const periods = card.querySelector('.training-status-periods');
   const retry = card.querySelector('button');
-  const percent = new Intl.NumberFormat('sv-SE', {
+  const percent = new Intl.NumberFormat(appLocale, {
     style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero',
   });
 
@@ -56,7 +56,7 @@
         const name = document.createElement('dt');
         const value = document.createElement('dd');
         name.textContent = signal.label;
-        value.textContent = signal.change === null ? 'Saknas' : percent.format(signal.change / 100);
+        value.textContent = signal.change === null ? appText('Saknas') : percent.format(signal.change / 100);
         row.append(name, value);
         return row;
       }));
@@ -66,8 +66,8 @@
     }).catch(() => {
       announce(null);
       delete card.dataset.state;
-      label.textContent = 'Tillfälligt otillgänglig';
-      description.textContent = 'Träningsstatusen kunde inte hämtas.';
+      label.textContent = appText('Tillfälligt otillgänglig');
+      description.textContent = appText('Träningsstatusen kunde inte hämtas.');
       signals.replaceChildren();
       periods.hidden = true;
       retry.hidden = false;

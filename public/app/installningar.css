@@ -17,6 +17,7 @@
   -webkit-tap-highlight-color: transparent; }
 .ps-row:first-child { border-top: 0; }
 .ps-row:active { background: var(--bg3); }
+.ps-row[data-ps-language][aria-pressed="true"]::after { content: '✓'; color: var(--accent); }
 .ps-icon { --c: var(--accent); flex: 0 0 auto; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
   color: var(--c); background: color-mix(in srgb, var(--c) 16%, var(--bg3)); }
 .ps-icon[data-ps-tone="blue"]  { --c: var(--blue); }

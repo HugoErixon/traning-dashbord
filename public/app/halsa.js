@@ -8,8 +8,8 @@
   const source = document.getElementById('health-source');
   const connect = document.getElementById('health-connect');
   const retry = document.getElementById('health-retry');
-  const number = new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 1 });
-  const date = new Intl.DateTimeFormat('sv-SE', { day: 'numeric', month: 'long' });
+  const number = new Intl.NumberFormat(appLocale, { maximumFractionDigits: 1 });
+  const date = new Intl.DateTimeFormat(appLocale, { day: 'numeric', month: 'long' });
   let lastHealth = null;
 
   const ok = value => Number.isFinite(value) && value >= 0;
@@ -32,22 +32,22 @@
   function card({ key, page: target, label, value, unit, note, chips = [] }) {
     const has = Boolean(value);
     const shown = chips.filter(Boolean);
-    return `<button type="button" class="health-card health-big" data-area="${key}"
-        data-action="goto" data-page="${target}" aria-label="${esc(label)}: ${esc(has ? value + ' ' + (unit || '') : 'ingen mätning')}. Öppna ${esc(label.toLowerCase())}">
+    return appMarkup`<button type="button" class="health-card health-big" data-area="${key}"
+        data-action="goto" data-page="${target}" aria-label="${esc(label)}: ${esc(has ? value + ' ' + (unit || '') : appText('ingen mätning'))}. Öppna ${esc(label.toLowerCase())}">
         <span class="hb-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"
           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[key]}</svg></span>
         <span class="hb-body">
           <span class="health-label">${esc(label)}</span>
           <strong>${has ? esc(value) : '–'}${has && unit ? `<small class="hb-unit"> ${esc(unit)}</small>` : ''}</strong>
-          <small>${esc(has ? note : 'Ingen mätning')}</small>
+          <small>${esc(has ? note : appText('Ingen mätning'))}</small>
           ${shown.length ? `<span class="hb-chips">${shown.map(c => `<em>${esc(c)}</em>`).join('')}</span>` : ''}
         </span>
         <span class="health-card-arrow" aria-hidden="true">›</span>
       </button>`;
   }
 
-  const STRESS = avg => avg <= 25 ? 'Vila' : avg <= 50 ? 'Låg' : avg <= 75 ? 'Medel' : 'Hög';
-  const HRV = { BALANCED: 'Balanserad', UNBALANCED: 'Obalanserad', LOW: 'Låg', POOR: 'Mycket låg' };
+  const STRESS = avg => avg <= 25 ? appText('Vila') : avg <= 50 ? appText('Låg') : avg <= 75 ? appText('Medel') : appText('Hög');
+  const HRV = { BALANCED: appText('Balanserad'), UNBALANCED: appText('Obalanserad'), LOW: appText('Låg'), POOR: appText('Mycket låg') };
 
   function render(h, failed = false) {
     const sleep = h.sleep || {};
@@ -58,22 +58,22 @@
     const resp = h.respiration || {}, spo2 = h.spo2 || {};
 
     const list = [
-      { key: 'sleep', page: 'night', label: 'Sömn',
+      { key: 'sleep', page: 'night', label: appText('Sömn'),
         value: minutes > 0 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : '', unit: '',
-        note: sleepDate ? `Natten till ${sleepDate}` : 'Senaste natten',
-        chips: [ok(sleep.score) && `${fmt(sleep.score)}/100 poäng`, ok(sleep.deepPct) && `Djup ${sleep.deepPct} %`, ok(sleep.remPct) && `REM ${sleep.remPct} %`] },
-      { key: 'heart', page: 'heart', label: 'Hjärta', value: fmt(rhr.value), unit: 'slag/min',
-        note: ok(rhr.sevenDayAvg) ? `Vilopuls · 7 dagar ${fmt(rhr.sevenDayAvg)}` : 'Vilopuls',
+        note: sleepDate ? appText`Natten till ${sleepDate}` : appText('Senaste natten'),
+        chips: [ok(sleep.score) && appText`${fmt(sleep.score)}/100 poäng`, ok(sleep.deepPct) && appText`Djup ${sleep.deepPct} %`, ok(sleep.remPct) && `REM ${sleep.remPct} %`] },
+      { key: 'heart', page: 'heart', label: appText('Hjärta'), value: fmt(rhr.value), unit: appText('slag/min'),
+        note: ok(rhr.sevenDayAvg) ? appText`Vilopuls · 7 dagar ${fmt(rhr.sevenDayAvg)}` : appText('Vilopuls'),
         chips: [ok(hrv.lastNightAvg) && `HRV ${fmt(hrv.lastNightAvg)} ms`, HRV[hrv.status]] },
-      { key: 'food', page: 'food', label: 'Kost', value: fmt(daily.caloriesTotal), unit: 'kcal',
-        note: 'Förbrukat hittills i dag',
-        chips: [ok(daily.caloriesActive) && `Aktivt ${fmt(daily.caloriesActive)}`, ok(daily.caloriesBmr) && `Vila ${fmt(daily.caloriesBmr)}`] },
-      { key: 'recovery', page: 'recovery', label: 'Återhämtning', value: fmt(bb.current), unit: 'Body Battery',
-        note: ok(bb.max) ? `Högst ${fmt(bb.max)} i dag` : 'Energinivå just nu',
-        chips: [ok(stress.avg) && `Stress ${fmt(stress.avg)} · ${STRESS(stress.avg)}`, ok(h.readiness?.score) && `Beredskap ${h.readiness.score}`] },
-      { key: 'breath', page: 'breath', label: 'Andning', value: fmt(resp.sleepAvg ?? resp.avg), unit: 'andetag/min',
-        note: ok(resp.sleepAvg) ? 'Under sömn' : 'Dagens snitt',
-        chips: [ok(spo2.avg) && `SpO₂ ${fmt(spo2.avg)} %`, ok(spo2.min) && `Lägst ${fmt(spo2.min)} %`] },
+      { key: 'food', page: 'food', label: appText('Kost'), value: fmt(daily.caloriesTotal), unit: 'kcal',
+        note: appText('Förbrukat hittills i dag'),
+        chips: [ok(daily.caloriesActive) && appText`Aktivt ${fmt(daily.caloriesActive)}`, ok(daily.caloriesBmr) && appText`Vila ${fmt(daily.caloriesBmr)}`] },
+      { key: 'recovery', page: 'recovery', label: appText('Återhämtning'), value: fmt(bb.current), unit: 'Body Battery',
+        note: ok(bb.max) ? appText`Högst ${fmt(bb.max)} i dag` : appText('Energinivå just nu'),
+        chips: [ok(stress.avg) && `Stress ${fmt(stress.avg)} · ${STRESS(stress.avg)}`, ok(h.readiness?.score) && appText`Beredskap ${h.readiness.score}`] },
+      { key: 'breath', page: 'breath', label: appText('Andning'), value: fmt(resp.sleepAvg ?? resp.avg), unit: appText('andetag/min'),
+        note: ok(resp.sleepAvg) ? appText('Under sömn') : appText('Dagens snitt'),
+        chips: [ok(spo2.avg) && `SpO₂ ${fmt(spo2.avg)} %`, ok(spo2.min) && appText`Lägst ${fmt(spo2.min)} %`] },
     ];
     cards.innerHTML = list.map(card).join('');
     const hasData = list.some(c => c.value);
@@ -83,15 +83,15 @@
     connect.hidden = !h.notConnected;
     retry.hidden = !failed;
     if (failed) {
-      source.textContent = hasData ? 'Kunde inte uppdatera. Visar senast hämtade värden.' : 'Hälsodatan kunde inte hämtas.';
+      source.textContent = hasData ? appText('Kunde inte uppdatera. Visar senast hämtade värden.') : appText('Hälsodatan kunde inte hämtas.');
     } else if (h.notConnected) {
-      source.textContent = savedDate ? `Garmin är frånkopplat. Visar sparade data från ${savedDate}.` : 'Anslut Garmin för att se dina hälsomätningar.';
+      source.textContent = savedDate ? appText`Garmin är frånkopplat. Visar sparade data från ${savedDate}.` : appText('Anslut Garmin för att se dina hälsomätningar.');
     } else if (h.fallback && savedDate) {
       source.textContent = `Senast sparade Garmin-data · ${savedDate}`;
     } else if (!hasData) {
-      source.textContent = 'Garmin har ännu inga hälsomätningar att visa.';
+      source.textContent = appText('Garmin har ännu inga hälsomätningar att visa.');
     } else {
-      source.textContent = dataDate ? `Garmin · ${dataDate}` : 'Data från Garmin';
+      source.textContent = dataDate ? `Garmin · ${dataDate}` : appText('Data från Garmin');
     }
   }
 

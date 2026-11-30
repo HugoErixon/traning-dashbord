@@ -51,6 +51,7 @@
 .pf-zone[data-z="3"] b { color: color-mix(in srgb, var(--green) 40%, var(--amber)); }
 .pf-zone[data-z="4"] b { color: var(--amber); }
 .pf-zone[data-z="5"] b { color: var(--red); }
-.pf-pace[data-own="true"] .pf-zone-name b::after { content: ' · egen'; font-size: 11px; font-weight: 600; color: var(--green); }
+:lang(sv) .pf-pace[data-own="true"] .pf-zone-name b::after { content: ' · egen'; }
+.pf-pace[data-own="true"] .pf-zone-name b::after { content: ' · custom'; font-size: 11px; font-weight: 600; color: var(--green); }
 .pf-pace-head { display: grid; grid-template-columns: 1fr 64px 10px 64px; gap: 6px; margin-bottom: -4px; }
 .pf-pace-head small { font-size: 10.5px; color: var(--muted); text-align: center; }

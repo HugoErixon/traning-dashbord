@@ -10,19 +10,19 @@
   const $ = id => document.getElementById(id);
   const esc = value => escapeHtml(String(value ?? ''));
   const num = (value, digits = 0) => value == null || !Number.isFinite(Number(value)) ? '–'
-    : Number(value).toLocaleString('sv-SE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    : Number(value).toLocaleString(appLocale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
   const hm = minutes => {
     if (minutes == null) return '–';
     const m = Math.round(minutes), h = Math.floor(m / 60);
     return h ? `${h} h ${String(m % 60).padStart(2, '0')} min` : `${m} min`;
   };
-  const clock = date => date.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' });
-  const shortDate = iso => new Date(iso + 'T12:00:00').toLocaleDateString('sv-SE', { day: 'numeric', month: 'short' });
+  const clock = date => date.toLocaleTimeString(appLocale, { hour: '2-digit', minute: '2-digit' });
+  const shortDate = iso => new Date(iso + 'T12:00:00').toLocaleDateString(appLocale, { day: 'numeric', month: 'short' });
 
   async function getJson(url) {
     const res = await fetch(url);
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.message || data.error || 'Kunde inte hämtas.');
+    if (!res.ok) throw new Error(data.message || data.error || appText('Kunde inte hämtas.'));
     return data;
   }
   const settle = async promise => { try { return await promise; } catch { return null; } };
@@ -42,10 +42,10 @@
   // ─── Stress ─────────────────────────────────────────────────
 
   const STRESS = [
-    { key: 'rest', label: 'Vila', upper: 25, tone: 'calm', text: 'Kroppen återhämtar sig, oftast i sömn eller lugn vila.' },
-    { key: 'low', label: 'Låg', upper: 50, tone: 'good', text: 'Vardaglig belastning utan större påfrestning.' },
-    { key: 'medium', label: 'Medel', upper: 75, tone: 'watch', text: 'Tydlig påfrestning, till exempel möten, värme eller trötthet.' },
-    { key: 'high', label: 'Hög', upper: 100, tone: 'bad', text: 'Kraftig påfrestning. Många timmar här tär på återhämtningen.' },
+    { key: 'rest', label: appText('Vila'), upper: 25, tone: 'calm', text: appText('Kroppen återhämtar sig, oftast i sömn eller lugn vila.') },
+    { key: 'low', label: appText('Låg'), upper: 50, tone: 'good', text: appText('Vardaglig belastning utan större påfrestning.') },
+    { key: 'medium', label: appText('Medel'), upper: 75, tone: 'watch', text: appText('Tydlig påfrestning, till exempel möten, värme eller trötthet.') },
+    { key: 'high', label: appText('Hög'), upper: 100, tone: 'bad', text: appText('Kraftig påfrestning. Många timmar här tär på återhämtningen.') },
   ];
   const stressLevel = value => value == null || value < 0 ? null : STRESS.find(s => value <= s.upper);
 
@@ -66,7 +66,7 @@
     }).join('');
     const ticks = [0, 6, 12, 18, 24].map(hh => `<text class="sd-axis" x="${(hh / 24 * w).toFixed(1)}" y="${h - 4}" text-anchor="${hh === 0 ? 'start' : hh === 24 ? 'end' : 'middle'}">${String(hh).padStart(2, '0')}</text>`).join('');
     const grid = [25, 50, 75].map(v => `<line class="sd-grid" x1="0" x2="${w}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/>`).join('');
-    return `<svg class="sd-chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Stress under dygnet">${grid}${bars}${ticks}</svg>`;
+    return appMarkup`<svg class="sd-chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Stress under dygnet">${grid}${bars}${ticks}</svg>`;
   }
 
   function renderStress(health, history) {
@@ -76,19 +76,19 @@
     const values = history?.values || [];
     const todayIso = localDateKey(new Date());
     const base = baseline(values.filter(v => v.date !== todayIso).map(v => Number(v.value)));
-    $('sd-stress-date').textContent = new Date().toLocaleDateString('sv-SE', { weekday: 'long', day: 'numeric', month: 'long' });
+    $('sd-stress-date').textContent = new Date().toLocaleDateString(appLocale, { weekday: 'long', day: 'numeric', month: 'long' });
 
     let compare = '';
     if (avg != null && base) {
-      const where = avg < base.lo ? 'Lägre än du brukar' : avg > base.hi ? 'Högre än du brukar' : 'Som du brukar';
-      compare = `<p class="sd-note">${where}. Ditt normala dagssnitt är ${num(base.lo)}–${num(base.hi)}.</p>`;
+      const where = avg < base.lo ? appText('Lägre än du brukar') : avg > base.hi ? appText('Högre än du brukar') : appText('Som du brukar');
+      compare = appMarkup`<p class="sd-note">${where}. Ditt normala dagssnitt är ${num(base.lo)}–${num(base.hi)}.</p>`;
     }
     $('sd-stress-hero').innerHTML = avg == null
-      ? '<p class="sd-empty">Ingen stressmätning från klockan i dag ännu.</p>'
+      ? appMarkup('<p class="sd-empty">Ingen stressmätning från klockan i dag ännu.</p>')
       : `<div class="sd-hero-row">
           <span class="sd-big-dot" data-tone="${level.tone}">${num(avg)}</span>
           <span class="sd-hero-text"><strong>${esc(level.label)} stress</strong>
-            <small>Dagssnitt${stress.max != null ? ` · högsta ${num(stress.max)}` : ''}</small></span>
+            <small>Dagssnitt${stress.max != null ? appText` · högsta ${num(stress.max)}` : ''}</small></span>
         </div>${compare}`;
 
     const day = stress.day;
@@ -96,12 +96,12 @@
     if (day && day.curve?.length) {
       const total = STRESS.reduce((s, l) => s + (day.minutes?.[l.key] || 0), 0) || 1;
       dayEl.hidden = false;
-      dayEl.innerHTML = `<h3 class="sd-title">Under dygnet</h3>
+      dayEl.innerHTML = appMarkup`<h3 class="sd-title">Under dygnet</h3>
         ${stressCurve(day)}
         <div class="sd-stack" aria-hidden="true">${STRESS.map(l => `<i data-tone="${l.tone}" style="flex:${day.minutes?.[l.key] || 0}"></i>`).join('')}</div>
         <ul class="sd-legend">${STRESS.map(l => `<li><span class="sd-swatch" data-tone="${l.tone}"></span>${l.label}
           <b>${hm(day.minutes?.[l.key] || 0)}</b><small>${Math.round((day.minutes?.[l.key] || 0) / total * 100)} %</small></li>`).join('')}
-          ${day.activityMin ? `<li><span class="sd-swatch" data-tone="activity"></span>Aktivitet<b>${hm(day.activityMin)}</b><small>mäts inte</small></li>` : ''}</ul>`;
+          ${day.activityMin ? appMarkup`<li><span class="sd-swatch" data-tone="activity"></span>Aktivitet<b>${hm(day.activityMin)}</b><small>mäts inte</small></li>` : ''}</ul>`;
     } else {
       dayEl.hidden = true;
     }
@@ -118,18 +118,18 @@
         return `<rect class="sd-bar" data-tone="${lvl ? lvl.tone : 'activity'}" data-today="${v.date === todayIso}"
           x="${(i * bw + gap / 2).toFixed(1)}" y="${y(value).toFixed(1)}" width="${(bw - gap).toFixed(1)}" height="${(h - y(value)).toFixed(1)}"/>`;
       }).join('');
-      trendEl.innerHTML = `<h3 class="sd-title">Senaste ${recent.length} dagarna</h3>
+      trendEl.innerHTML = appMarkup`<h3 class="sd-title">Senaste ${recent.length} dagarna</h3>
         <svg class="sd-chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Dagssnitt för stress">${band}${bars}</svg>
-        <div class="sd-axis-row"><span>${esc(shortDate(recent[0].date))}</span><span>${base ? 'Skuggat = ditt normala' : ''}</span><span>${esc(shortDate(recent.at(-1).date))}</span></div>`;
+        <div class="sd-axis-row"><span>${esc(shortDate(recent[0].date))}</span><span>${base ? appText('Skuggat = ditt normala') : ''}</span><span>${esc(shortDate(recent.at(-1).date))}</span></div>`;
     } else {
-      trendEl.innerHTML = '<h3 class="sd-title">Över tid</h3><p class="sd-empty">För få dagar med stressmätning än.</p>';
+      trendEl.innerHTML = appMarkup('<h3 class="sd-title">Över tid</h3><p class="sd-empty">För få dagar med stressmätning än.</p>');
     }
 
     const bb = health?.bodyBattery || {};
     const bbEl = $('sd-stress-battery');
     bbEl.hidden = bb.current == null && bb.charged == null;
     if (!bbEl.hidden) {
-      bbEl.innerHTML = `<h3 class="sd-title">Body Battery</h3>
+      bbEl.innerHTML = appMarkup`<h3 class="sd-title">Body Battery</h3>
         <div class="sd-trio">
           <div><small>Nu</small><strong>${num(bb.current)}</strong></div>
           <div><small>Laddat</small><strong data-tone="good">+${num(bb.charged)}</strong></div>
@@ -138,7 +138,7 @@
         <p class="sd-note">Stress tömmer batteriet och vila laddar det. Mycket tid i medel eller hög stress syns som ett snabbare fall.</p>`;
     }
 
-    $('sd-stress-scale').innerHTML = `<h3 class="sd-title">Så läser du skalan</h3>
+    $('sd-stress-scale').innerHTML = appMarkup`<h3 class="sd-title">Så läser du skalan</h3>
       <ul class="sd-scale-list">${STRESS.map((l, i) => `<li data-current="${level?.key === l.key}">
         <span class="sd-swatch" data-tone="${l.tone}"></span><b>${l.label}</b><small>${i ? STRESS[i - 1].upper + 1 : 0}–${l.upper}</small><p>${l.text}</p></li>`).join('')}</ul>`;
   }
@@ -153,10 +153,10 @@
 
   const SLEEP_TARGET_H = 7.5;
   const STAGES = [
-    { key: 'deep', label: 'Djup', target: [15, 25] },
+    { key: 'deep', label: appText('Djup'), target: [15, 25] },
     { key: 'rem', label: 'REM', target: [20, 25] },
-    { key: 'light', label: 'Lätt', target: null },
-    { key: 'awake', label: 'Vaken', target: null },
+    { key: 'light', label: appText('Lätt'), target: null },
+    { key: 'awake', label: appText('Vaken'), target: null },
   ];
 
   function ring(score) {
@@ -178,7 +178,7 @@
   // ett block visar stadiet, klockslagen och längden.
   const LEVEL_STAGE = { 0: 'deep', 1: 'light', 2: 'rem', 3: 'awake' };
   const LANES = ['awake', 'rem', 'light', 'deep'];
-  const LANE_LABEL = { awake: 'Vaken', rem: 'REM', light: 'Lätt', deep: 'Djup' };
+  const LANE_LABEL = { awake: appText('Vaken'), rem: 'REM', light: appText('Lätt'), deep: appText('Djup') };
 
   function renderTimeline(levels) {
     const el = $('sd-night-timeline');
@@ -215,7 +215,7 @@
     const tickPct = t => ((x(t) - left) / (W - left) * 100).toFixed(2);
     const ticks = hours.map(t => `<span style="left:${tickPct(t)}%">${String(new Date(t).getHours()).padStart(2, '0')}</span>`).join('');
     el.hidden = false;
-    el.innerHTML = `<h3 class="sd-title">Tidslinje</h3>
+    el.innerHTML = appMarkup`<h3 class="sd-title">Tidslinje</h3>
       <svg class="sd-hyp" viewBox="0 0 ${W} ${H - gap}" role="img" aria-label="Sömnstadier under natten">${grid}${labels}${joins}${blocks}</svg>
       <div class="sd-hyp-axis" style="margin-left:${(left / W * 100).toFixed(2)}%">${ticks}</div>
       <p class="sd-hyp-info" id="sd-hyp-info">Tryck på ett block för att se tiden.</p>`;
@@ -237,43 +237,43 @@
     const score = sleep.score ?? null;
     const total = sleep.totalSec || 0;
     const tone = score == null ? 'none' : score >= 80 ? 'good' : score >= 60 ? 'watch' : 'bad';
-    const verdict = !total ? 'Ingen sömn registrerad i natt'
-      : score >= 80 ? 'God återhämtning' : score >= 60 ? 'Godkänt, men det finns mer att hämta' : 'Prioritera sömnen i natt';
+    const verdict = !total ? appText('Ingen sömn registrerad i natt')
+      : score >= 80 ? appText('God återhämtning') : score >= 60 ? appText('Godkänt, men det finns mer att hämta') : appText('Prioritera sömnen i natt');
     const night = nights.find(n => n.date === sleep.sourceDate) || null;
     const start = parseGMT(sleep.startGMT), end = parseGMT(sleep.endGMT);
     const times = start && end ? `${clock(start)} → ${clock(end)}`
       : night?.sleep_start && night?.sleep_end ? `${night.sleep_start} → ${night.sleep_end}` : '';
     $('sd-night-date').textContent = sleep.fallback && sleep.sourceDate
-      ? `Natten till ${shortDate(sleep.sourceDate)} · klockan har inte synkat i natt än` : 'I natt';
+      ? appText`Natten till ${shortDate(sleep.sourceDate)} · klockan har inte synkat i natt än` : 'I natt';
 
     $('sd-night-hero').innerHTML = `<div class="sd-hero-row">
         <span class="sd-ring-wrap" data-tone="${tone}">${ring(score)}<strong>${score ?? '–'}</strong></span>
         <span class="sd-hero-text"><strong>${esc(verdict)}</strong>
-          <small>${total ? hm(total / 60) + ' sömn' : ''}${times ? ' · ' + esc(times) : ''}</small></span>
+          <small>${total ? hm(total / 60) + appText(' sömn') : ''}${times ? ' · ' + esc(times) : ''}</small></span>
       </div>`;
 
     renderTimeline(sleep.levels);
 
     const pct = { deep: sleep.deepPct, rem: sleep.remPct, light: sleep.lightPct, awake: sleep.awakePct };
-    $('sd-night-stages').innerHTML = !total ? '<h3 class="sd-title">Sömnstadier</h3><p class="sd-empty">Inga sömnstadier i natt.</p>'
-      : `<h3 class="sd-title">Sömnstadier</h3>
+    $('sd-night-stages').innerHTML = !total ? appMarkup('<h3 class="sd-title">Sömnstadier</h3><p class="sd-empty">Inga sömnstadier i natt.</p>')
+      : appMarkup`<h3 class="sd-title">Sömnstadier</h3>
         <div class="sd-stack sd-stack-tall" aria-hidden="true">${STAGES.map(s => `<i data-stage="${s.key}" style="flex:${pct[s.key] || 0}"></i>`).join('')}</div>
         <ul class="sd-legend">${STAGES.map(s => {
           const p = pct[s.key] || 0;
           const ok = s.target ? (p >= s.target[0] && p <= s.target[1] ? 'ok' : p < s.target[0] ? 'low' : 'high') : '';
           return `<li><span class="sd-swatch" data-stage="${s.key}"></span>${s.label}<b>${hm(p / 100 * total / 60)}</b>
-            <small>${p} %${s.target ? ` · mål ${s.target[0]}–${s.target[1]} %` : ''}</small>${ok && ok !== 'ok' ? `<em data-state="${ok}">${ok === 'low' ? 'Under' : 'Över'}</em>` : ''}</li>`;
+            <small>${p} %${s.target ? appText` · mål ${s.target[0]}–${s.target[1]} %` : ''}</small>${ok && ok !== 'ok' ? `<em data-state="${ok}">${ok === 'low' ? 'Under' : appText('Över')}</em>` : ''}</li>`;
         }).join('')}</ul>`;
 
     const hrv = health?.hrv || {}, rhr = health?.restingHR || {}, bb = health?.bodyBattery || {};
     const delta = (now, ref, better) => {
       if (now == null || ref == null) return '';
       const d = Math.round(now - ref);
-      if (!d) return '<em data-state="ok">som snittet</em>';
+      if (!d) return appMarkup('<em data-state="ok">som snittet</em>');
       const good = better === 'high' ? d > 0 : d < 0;
       return `<em data-state="${good ? 'ok' : 'low'}">${d > 0 ? '+' : '−'}${Math.abs(d)} mot 7 d</em>`;
     };
-    $('sd-night-recovery').innerHTML = `<h3 class="sd-title">Nattens återhämtning</h3>
+    $('sd-night-recovery').innerHTML = appMarkup`<h3 class="sd-title">Nattens återhämtning</h3>
       <div class="sd-trio">
         <div><small>HRV</small><strong>${num(hrv.lastNightAvg)}<span> ms</span></strong>${delta(hrv.lastNightAvg, hrv.weeklyAvg, 'high')}</div>
         <div><small>Vilopuls</small><strong>${num(rhr.value)}<span> bpm</span></strong>${delta(rhr.value, rhr.sevenDayAvg, 'low')}</div>
@@ -290,13 +290,13 @@
         data-today="${n.date === sleep.sourceDate}" x="${(i * bw + gap / 2).toFixed(1)}" y="${y(n.sleep_hours).toFixed(1)}"
         width="${(bw - gap).toFixed(1)}" height="${(h - y(n.sleep_hours)).toFixed(1)}"/>`).join('');
       const target = `<line class="sd-target" x1="0" x2="${w}" y1="${y(SLEEP_TARGET_H).toFixed(1)}" y2="${y(SLEEP_TARGET_H).toFixed(1)}"/>`;
-      $('sd-night-trend').innerHTML = `<h3 class="sd-title">Senaste ${recent.length} nätterna</h3>
+      $('sd-night-trend').innerHTML = appMarkup`<h3 class="sd-title">Senaste ${recent.length} nätterna</h3>
         <svg class="sd-chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Sömntimmar per natt">${bars}${target}</svg>
         <div class="sd-axis-row"><span>${esc(shortDate(recent[0].date))}</span><span>Streckat = ${num(SLEEP_TARGET_H, 1)} h</span><span>${esc(shortDate(recent.at(-1).date))}</span></div>
-        ${debt ? `<p class="sd-note">Senaste ${debt.nights} nätterna: snitt ${num(debt.averageH, 1)} h${debt.debtH > 0
-          ? ` · ${num(debt.debtH, 1)} h under målet` : ' · målet nått'}.</p>` : ''}`;
+        ${debt ? appMarkup`<p class="sd-note">Senaste ${debt.nights} nätterna: snitt ${num(debt.averageH, 1)} h${debt.debtH > 0
+          ? appText` · ${num(debt.debtH, 1)} h under målet` : appText(' · målet nått')}.</p>` : ''}`;
     } else {
-      $('sd-night-trend').innerHTML = '<h3 class="sd-title">Över tid</h3><p class="sd-empty">För få nätter registrerade än.</p>';
+      $('sd-night-trend').innerHTML = appMarkup('<h3 class="sd-title">Över tid</h3><p class="sd-empty">För få nätter registrerade än.</p>');
     }
   }
 
@@ -311,23 +311,23 @@
   // och läggs i #ts-slot. Här ritas förklaringen av alla lägen.
 
   const TS_STATES = [
-    ['productive', 'Produktiv', 'Formen stiger vid en belastning nära din vanliga.'],
-    ['maintaining', 'Bibehåller', 'Formen står still vid din vanliga belastning.'],
-    ['building', 'Ökad belastning', 'Mer träning än vanligt. Bra i lagom doser.'],
-    ['recovery', 'Återhämtning', 'Lättare vecka än vanligt.'],
-    ['peaking', 'Formtopp på gång', 'Nedtrappning inför lopp med bibehållen form.'],
-    ['strained', 'Ansträngd', 'HRV eller vilopuls avviker från din baslinje.'],
-    ['unproductive', 'Oproduktiv', 'Formen sjunker trots vanlig belastning.'],
-    ['detraining', 'Tappad träningsform', 'Flera lätta veckor och sjunkande form.'],
-    ['overreaching', 'Mycket hög belastning', 'Långt över vanligt och sämre återhämtning.'],
-    ['insufficient', 'Samlar underlag', 'Fler pass eller mätningar behövs.'],
+    ['productive', appText('Produktiv'), appText('Formen stiger vid en belastning nära din vanliga.')],
+    ['maintaining', appText('Bibehåller'), appText('Formen står still vid din vanliga belastning.')],
+    ['building', appText('Ökad belastning'), appText('Mer träning än vanligt. Bra i lagom doser.')],
+    ['recovery', appText('Återhämtning'), appText('Lättare vecka än vanligt.')],
+    ['peaking', appText('Formtopp på gång'), appText('Nedtrappning inför lopp med bibehållen form.')],
+    ['strained', appText('Ansträngd'), appText('HRV eller vilopuls avviker från din baslinje.')],
+    ['unproductive', appText('Oproduktiv'), 'Formen sjunker trots vanlig belastning.'],
+    ['detraining', appText('Tappad träningsform'), appText('Flera lätta veckor och sjunkande form.')],
+    ['overreaching', appText('Mycket hög belastning'), appText('Långt över vanligt och sämre återhämtning.')],
+    ['insufficient', appText('Samlar underlag'), appText('Fler pass eller mätningar behövs.')],
   ];
 
   function renderStatusLegend() {
     const el = $('sd-ts-legend');
     if (!el) return;
     const current = window.trainingStatus?.state;
-    el.innerHTML = `<h3 class="sd-title">Lägena</h3>
+    el.innerHTML = appMarkup`<h3 class="sd-title">Lägena</h3>
       <ul class="sd-states">${TS_STATES.map(([key, label, text]) =>
         `<li data-current="${key === current}"><b>${esc(label)}</b><p>${esc(text)}</p></li>`).join('')}</ul>
       <p class="sd-note">Allt räknas med fasta regler ur dina egna pass, din prognos och dina morgonmätningar.</p>`;
@@ -340,11 +340,11 @@
   // bort. Talet överst är /api/today.readiness, samma som rutan och beskedet.
 
   const CNS_ZONES = [
-    { from: 0, to: 45, tone: 'bad', label: 'Vila eller zon 2' },
-    { from: 45, to: 70, tone: 'watch', label: 'Normalt eller lugnt' },
-    { from: 70, to: 100, tone: 'good', label: 'Redo för kvalitet' },
+    { from: 0, to: 45, tone: 'bad', label: appText('Vila eller zon 2') },
+    { from: 45, to: 70, tone: 'watch', label: appText('Normalt eller lugnt') },
+    { from: 70, to: 100, tone: 'good', label: appText('Redo för kvalitet') },
   ];
-  const DECISION = { keep: 'Kör enligt plan', reduce: 'Lätta passet', reschedule: 'Flytta passet', rest: 'Vila', no_session: 'Vilodag' };
+  const DECISION = { keep: appText('Kör enligt plan'), reduce: appText('Lätta passet'), reschedule: appText('Flytta passet'), rest: appText('Vila'), no_session: appText('Vilodag') };
 
   function polar(c, r, deg) {
     const rad = (deg - 90) * Math.PI / 180;
@@ -373,7 +373,7 @@
     $('sd-cns-hero').innerHTML = `<div class="sd-cns-hero">
         <span class="sd-gauge-wrap">${cnsGauge(score)}<strong>${score ?? '–'}</strong><small>av 100</small></span>
         ${zone ? `<span class="sd-cns-zone" data-tone="${zone.tone}">${esc(zone.label)}</span>` : ''}
-        ${decision ? `<span class="sd-cns-decision">Dagens besked: <b>${esc(decision)}</b></span>` : ''}
+        ${decision ? `<span class="sd-cns-decision">${appText('Dagens besked:')} <b>${esc(decision)}</b></span>` : ''}
       </div>`;
 
     const h = health || {};
@@ -383,20 +383,20 @@
     const parts = isTrainyze ? h.cns.parts : [
       { label: 'HRV', weight: 40, value: hrvPart == null ? null : Math.min(Number(hrvPart), 100),
         raw: hrv.lastNightAvg != null ? `${num(hrv.lastNightAvg)} ms` : '' },
-      { label: 'Sömnpoäng', weight: 30, value: h.sleep?.score ?? null, raw: '' },
-      { label: 'Klockans beredskap', weight: 20, value: h.readiness?.score ?? null, raw: '' },
-      { label: 'Låg stress', weight: 10, value: h.stress?.avg != null && h.stress.avg >= 0 ? 100 - Math.min(h.stress.avg, 100) : null,
+      { label: appText('Sömnpoäng'), weight: 30, value: h.sleep?.score ?? null, raw: '' },
+      { label: appText('Klockans beredskap'), weight: 20, value: h.readiness?.score ?? null, raw: '' },
+      { label: appText('Låg stress'), weight: 10, value: h.stress?.avg != null && h.stress.avg >= 0 ? 100 - Math.min(h.stress.avg, 100) : null,
         raw: h.stress?.avg != null && h.stress.avg >= 0 ? `stress ${num(h.stress.avg)}` : '' },
     ];
     const used = parts.filter(p => p.value != null).reduce((s, p) => s + p.weight, 0) || 1;
     const penalty = isTrainyze ? Number(h.cns?.workoutPenalty || 0) : 0;
     const todayLoad = isTrainyze ? Number(h.cns?.todayLoad || 0) : 0;
-    const workoutItem = isTrainyze ? `<li data-tone="${penalty >= 25 ? 'bad' : penalty > 0 ? 'watch' : 'good'}">
-        <div class="sd-part-head"><b>Dagens träning</b><small>${todayLoad > 0 ? `TL ${num(todayLoad)}` : 'inget pass idag'}</small>
+    const workoutItem = isTrainyze ? appMarkup`<li data-tone="${penalty >= 25 ? 'bad' : penalty > 0 ? 'watch' : 'good'}">
+        <div class="sd-part-head"><b>Dagens träning</b><small>${todayLoad > 0 ? `TL ${num(todayLoad)}` : appText('inget pass idag')}</small>
           <strong>${penalty > 0 ? `−${num(penalty)}` : '0'}</strong></div>
         <div class="sd-part-bar"><i style="width:${penalty > 0 ? Math.min(100, Math.round(penalty / 45 * 100)) : 0}%"></i></div>
-        <em>${penalty > 0 ? `−${num(penalty)} poäng från dagens pass` : 'inget avdrag i dag'}</em></li>` : '';
-    $('sd-cns-parts').innerHTML = `<h3 class="sd-title">Så räknas talet</h3>
+        <em>${penalty > 0 ? appText`−${num(penalty)} poäng från dagens pass` : appText('inget avdrag i dag')}</em></li>` : '';
+    $('sd-cns-parts').innerHTML = appMarkup`<h3 class="sd-title">Så räknas talet</h3>
       <ul class="sd-parts">${parts.map(p => {
         const tone = p.value == null ? 'none' : p.value >= 70 ? 'good' : p.value >= 45 ? 'watch' : 'bad';
         const share = p.value == null ? null : Math.round(p.value * p.weight / used);
@@ -404,10 +404,10 @@
           <div class="sd-part-head"><b>${esc(p.label)}</b><small>${p.weight} %${p.raw ? ' · ' + esc(p.raw) : ''}</small>
             <strong>${p.value == null ? '–' : num(p.value)}</strong></div>
           <div class="sd-part-bar"><i style="width:${p.value == null ? 0 : Math.max(2, p.value)}%"></i></div>
-          ${share != null ? `<em>+${share} poäng</em>` : '<em>saknas i dag</em>'}</li>`;
+          ${share != null ? appMarkup`<em>+${share} poäng</em>` : '<em>saknas i dag</em>'}</li>`;
       }).join('')}${workoutItem}</ul>`;
 
-    $('sd-cns-zones').innerHTML = `<h3 class="sd-title">Gränserna</h3>
+    $('sd-cns-zones').innerHTML = appMarkup`<h3 class="sd-title">Gränserna</h3>
       <ul class="sd-scale-list">${CNS_ZONES.slice().reverse().map(z => `<li data-current="${zone === z}">
         <span class="sd-swatch" data-tone="${z.tone}"></span><b>${esc(z.label)}</b><small>${z.from}${z.to === 100 ? '+' : '–' + (z.to - 1)}</small></li>`).join('')}</ul>`;
   }

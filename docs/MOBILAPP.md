@@ -178,3 +178,21 @@ Tryck på ett planerat pass (kalendern, veckokortet eller startsidan). Under dat
 `plan_adjust.py` och i `AGENTS.md`. Utan premium visas ett låst kort; spärren sitter i servern (402).
 I mockläget (`node tools/iphone-sim.mjs` utan flagga) fungerar flytten mot påhittad data.
 Betan behöver `PREMIUM_FOR_ALL=true` i `~/trainyze-beta/.env` för att alla testare ska ha funktionen.
+
+## Språk och översättningar
+
+- `/app/` serveras på engelska som standard. Svenska går att välja under
+  **Settings → Language**. Valet sparas i `trainyze_app_language` per enhet och appinstallation.
+- Befintlig svensk källtext fungerar som nyckel i `public/app/locales/en.json`.
+  Ändra källtext och engelsk motsvarighet samtidigt. Svensk källtext i `index.html`
+  översätts när Flask eller den lokala utvecklingsservern serverar sidan.
+- Använd `appText('Spara')` för text och `appMarkup` som tagg för HTML-mallar
+  med text. Etiketter som interpoleras i markup översätts med `appText` innan de
+  HTML-escapas. För den taggade mallen `` appText`Vecka ${week}` `` är katalogens nyckel `Vecka {0}`
+  och det engelska värdet `Week {0}`. Lokalisera datum och tal med `appLocale`.
+- Mobilappen skickar `X-Trainyze-Language` med sina API-anrop. Lokalisera därför
+  systemgenererad text i `app_language.py` när den levereras till appen.
+  Behåll koder, lagrade värden, träningsnamn från importer och användarnas fritext i original.
+  Webbplatsen på `/` använder sitt befintliga språk.
+- Kontrollera båda språken i simulatorn. Kör `python -m unittest tests.test_mobile_app`
+  för att verifiera standardvalet, svenska via cookie, manifestet och språkvalet i API:t.

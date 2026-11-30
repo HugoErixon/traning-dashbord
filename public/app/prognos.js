@@ -6,7 +6,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   const esc = value => escapeHtml(String(value ?? ''));
-  const num = (value, digits = 0) => Number(value).toLocaleString('sv-SE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const num = (value, digits = 0) => Number(value).toLocaleString(appLocale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
   const fmt = sec => {
     if (sec == null || !Number.isFinite(sec)) return '–';
     const s = Math.round(Math.abs(sec));
@@ -15,8 +15,8 @@
   };
   const signed = sec => (sec < 0 ? '−' : '+') + fmt(sec);
   const day = iso => new Date(iso + 'T12:00:00');
-  const short = iso => day(iso).toLocaleDateString('sv-SE', { day: 'numeric', month: 'short' });
-  const SHORT_LABEL = { '5k': '5 km', '10k': '10 km', half: 'Halvmara', marathon: 'Maraton' };
+  const short = iso => day(iso).toLocaleDateString(appLocale, { day: 'numeric', month: 'short' });
+  const SHORT_LABEL = { '5k': '5 km', '10k': '10 km', half: appText('Halvmara'), marathon: appText('Maraton') };
 
   let data = null;
   let dist = null;
@@ -42,7 +42,7 @@
     const t = data.target;
     if (!t || t.distance !== dist) {
       el.innerHTML = t ? `<button type="button" class="pg-goal-link" data-pg-dist="${t.distance}">Mål: ${esc(t.label)} ${esc(t.time)} <b>›</b></button>`
-        : '<p class="pg-muted">Inget mål satt.</p>';
+        : appMarkup('<p class="pg-muted">Inget mål satt.</p>');
       return;
     }
     const since = day(data.today).getTime() - 90 * 864e5;
@@ -57,18 +57,18 @@
     if (t.recentPerWeekSec != null && t.neededPerWeekSec != null && !t.reached) {
       const have = Math.max(0, t.recentPerWeekSec), need = t.neededPerWeekSec;
       const max = Math.max(have, need, 1);
-      pace = `<div class="pg-pace" data-tone="${have >= need ? 'good' : 'watch'}">
+      pace = appMarkup`<div class="pg-pace" data-tone="${have >= need ? 'good' : 'watch'}">
         <div class="pg-pace-row"><span>Din takt</span><i style="--w:${(have / max * 100).toFixed(1)}%"></i><b>${num(-t.recentPerWeekSec, 0)} s/v</b></div>
         <div class="pg-pace-row" data-need><span>Behövs</span><i style="--w:${(need / max * 100).toFixed(1)}%"></i><b>−${num(need, 0)} s/v</b></div>
       </div>`;
     }
 
-    el.innerHTML = `
+    el.innerHTML = appMarkup`
       <div class="pg-goal-top">
         <div><small>Mål</small><strong>${esc(t.time)}</strong></div>
-        <div><small>${t.reached ? 'Före' : 'Kvar'}</small><strong data-tone="${t.reached ? 'good' : 'watch'}">${fmt(t.gapSec)}</strong></div>
+        <div><small>${t.reached ? appText('Före') : appText('Kvar')}</small><strong data-tone="${t.reached ? 'good' : 'watch'}">${fmt(t.gapSec)}</strong></div>
         <div><small>Per km</small><strong>${num(Math.abs(t.paceGapSec), 1)} s</strong></div>
-        ${weeks != null ? `<div><small>Veckor</small><strong>${weeks}</strong></div>` : ''}
+        ${weeks != null ? appMarkup`<div><small>Veckor</small><strong>${weeks}</strong></div>` : ''}
       </div>
       <div class="pg-meter" role="img" aria-label="${Math.round(pct)} procent av glappet till målet stängt sedan ${first ? short(first.t) : 'start'}">
         <div class="pg-meter-track"><i style="width:${pct.toFixed(1)}%"></i></div>
@@ -89,7 +89,7 @@
     document.querySelectorAll('[data-pg-window]').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.pgWindow) === windowDays)));
     document.querySelectorAll('[data-pg-dist]').forEach(b => b.matches('.pg-seg button') && b.setAttribute('aria-pressed', String(b.dataset.pgDist === dist)));
     if (chartPoints.length < 2) {
-      wrap.innerHTML = '<p class="pg-muted">För kort historik för en graf.</p>';
+      wrap.innerHTML = appMarkup('<p class="pg-muted">För kort historik för en graf.</p>');
       $('pg-readout').innerHTML = '';
       return;
     }
@@ -108,7 +108,7 @@
       `<line class="pg-grid" x1="0" x2="${W}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/>`).join('');
     const goal = target ? `<line class="pg-goal-line" x1="0" x2="${W}" y1="${y(target).toFixed(1)}" y2="${y(target).toFixed(1)}"/>` : '';
     const last = chartPoints.at(-1);
-    wrap.innerHTML = `
+    wrap.innerHTML = appMarkup`
       <div class="pg-yaxis"><span>${fmt(lo + pad)}</span><span>${fmt(hi - pad)}</span></div>
       <svg class="pg-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="Prognosen över tid">
         <defs><linearGradient id="pg-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".28"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>
@@ -118,7 +118,7 @@
         <line class="pg-cursor" id="pg-cursor" x1="0" x2="0" y1="0" y2="${H}" hidden/>
         <circle class="pg-pt" id="pg-pt" cx="${x(last.t).toFixed(1)}" cy="${y(last.v).toFixed(1)}" r="4.5"/>
       </svg>
-      <div class="pg-xaxis"><span>${esc(short(chartPoints[0].iso))}</span>${target ? '<span class="pg-legend-goal">mål</span>' : ''}<span>i dag</span></div>`;
+      <div class="pg-xaxis"><span>${esc(short(chartPoints[0].iso))}</span>${target ? appMarkup('<span class="pg-legend-goal">mål</span>') : ''}<span>i dag</span></div>`;
     wrap.dataset.geom = JSON.stringify({ W, H, t0, t1, lo, hi, L, R, T, B });
     showPoint(chartPoints.length - 1);
   }
@@ -134,7 +134,7 @@
     if (cur) { cur.setAttribute('x1', cx.toFixed(1)); cur.setAttribute('x2', cx.toFixed(1)); cur.hidden = index === chartPoints.length - 1; }
     const diff = p.v - chartPoints.at(-1).v;
     const isLast = index === chartPoints.length - 1;
-    $('pg-readout').innerHTML = `<span>${isLast ? 'I dag' : esc(short(p.iso))}</span><strong>${fmt(p.v)}</strong>
+    $('pg-readout').innerHTML = `<span>${isLast ? appText('I dag') : esc(short(p.iso))}</span><strong>${fmt(p.v)}</strong>
       ${isLast ? '' : `<em data-tone="${diff > 0 ? 'good' : 'watch'}">${diff > 0 ? '−' : '+'}${fmt(diff)} till i dag</em>`}`;
   }
 
@@ -166,24 +166,24 @@
     const chips = [
       m.laps != null ? `<span><b>${m.laps}</b> varv</span>` : '',
       m.reps ? `<span><b>${m.reps}</b> drag</span>` : '',
-      m.targetHr ? `<span><b>${Math.round(m.targetHr)}</b> slag/min</span>` : '',
-      m.lthr ? `<span><b>${m.lthr}</b> tröskelpuls</span>` : '',
-      `<span><b>6</b> veckor</span>`,
+      m.targetHr ? appMarkup`<span><b>${Math.round(m.targetHr)}</b> slag/min</span>` : '',
+      m.lthr ? appMarkup`<span><b>${m.lthr}</b> tröskelpuls</span>` : '',
+      appMarkup`<span><b>6</b> veckor</span>`,
     ].join('');
     const races = (data.checks || []).slice(-4).reverse().map(c => {
       const name = c.name.split(' - ').pop().split('(')[0].trim();
       return `<li><span>${esc(short(c.date))}</span><b>${esc(name)}</b><strong>${esc(c.gapTime || c.time)}</strong>
         <small>${c.predicted ? 'prognos ' + esc(c.predicted) : ''}</small></li>`;
     }).join('');
-    $('pg-basis').innerHTML = `<h3 class="sd-title">Underlag</h3><div class="pg-chips">${chips}</div>
-      ${races ? `<h3 class="sd-title pg-races-title">Lopp</h3><ul class="pg-races">${races}</ul>` : ''}`;
+    $('pg-basis').innerHTML = appMarkup`<h3 class="sd-title">Underlag</h3><div class="pg-chips">${chips}</div>
+      ${races ? appMarkup`<h3 class="sd-title pg-races-title">Lopp</h3><ul class="pg-races">${races}</ul>` : ''}`;
   }
 
   function renderAll() {
     if (!data) return;
     if (!data.available) {
-      $('pg-title').textContent = 'Prognos';
-      $('pg-hero').innerHTML = `<p class="pg-muted">${esc(data.reason || 'Ingen prognos ännu.')}</p>`;
+      $('pg-title').textContent = appText('Prognos');
+      $('pg-hero').innerHTML = `<p class="pg-muted">${esc(data.reason || appText('Ingen prognos ännu.'))}</p>`;
       ['pg-goal', 'pg-dists', 'pg-basis'].forEach(id => { $(id).innerHTML = ''; });
       $('pg-chart').innerHTML = ''; $('pg-readout').innerHTML = '';
       return;
@@ -201,7 +201,7 @@
     try {
       const res = await fetch('/api/race-predictor');
       const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.message || 'Prognosen kunde inte hämtas.');
+      if (!res.ok) throw new Error(body.message || appText('Prognosen kunde inte hämtas.'));
       data = body;
       renderAll();
       clearTimeout(pollTimer);
@@ -232,15 +232,15 @@
     event.preventDefault();
     const msg = $('pg-f-msg');
     const seconds = rpParseTime($('pg-f-time').value);
-    if (!seconds) { msg.textContent = 'Skriv tiden som 1:22:00.'; return; }
-    msg.textContent = 'Sparar…';
+    if (!seconds) { msg.textContent = appText('Skriv tiden som 1:22:00.'); return; }
+    msg.textContent = appText('Sparar…');
     try {
       const res = await fetch('/api/race-target', {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ distance: $('pg-f-dist').value, seconds, deadline: $('pg-f-date').value || null }),
       });
       const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.message || 'Målet kunde inte sparas.');
+      if (!res.ok) throw new Error(body.message || appText('Målet kunde inte sparas.'));
       data = body; dist = body.target?.distance || dist;
       renderAll();
       msg.textContent = 'Sparat.';

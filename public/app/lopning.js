@@ -11,12 +11,12 @@
 (() => {
   const $ = id => document.getElementById(id);
   const esc = value => escapeHtml(String(value ?? ''));
-  const num = (value, digits = 1) => Number(value).toLocaleString('sv-SE', { maximumFractionDigits: digits });
+  const num = (value, digits = 1) => Number(value).toLocaleString(appLocale, { maximumFractionDigits: digits });
 
   async function getJson(url) {
     const res = await fetch(url);
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.message || data.error || 'Kunde inte hämtas.');
+    if (!res.ok) throw new Error(data.message || data.error || appText('Kunde inte hämtas.'));
     return data;
   }
 
@@ -63,13 +63,13 @@
   // Form (TSB) på en båge från −40 till +25, med samma zoner som texten.
   const FORM_MIN = -40, FORM_MAX = 25;
   const FORM_ZONES = [
-    { from: -40, to: -30, tone: 'bad', text: 'Mycket trött' },
-    { from: -30, to: -10, tone: 'good', text: 'Bygger form' },
+    { from: -40, to: -30, tone: 'bad', text: appText('Mycket trött') },
+    { from: -30, to: -10, tone: 'good', text: appText('Bygger form') },
     { from: -10, to: 5, tone: 'calm', text: 'I balans' },
-    { from: 5, to: 25, tone: 'watch', text: 'Utvilad' },
+    { from: 5, to: 25, tone: 'watch', text: appText('Utvilad') },
   ];
   function formZone(tsb) {
-    if (tsb == null) return { tone: 'none', text: 'Ingen data' };
+    if (tsb == null) return { tone: 'none', text: appText('Ingen data') };
     return FORM_ZONES.find(z => tsb < z.to) || FORM_ZONES.at(-1);
   }
   function formGauge(tsb) {
@@ -143,7 +143,7 @@
   }
 
   function loadingTile(key, label) {
-    return `<div class="st-tile" data-tile="${key}" data-tone="none"><span class="st-label">${label}</span>
+    return appMarkup`<div class="st-tile" data-tile="${key}" data-tone="none"><span class="st-label">${label}</span>
       <span class="st-visual">${ring(0)}</span><span class="st-cap">Laddar…</span></div>`;
   }
 
@@ -154,7 +154,7 @@
 
   function errorTile(key, label, page) {
     return tile({ key, label, tone: 'none', page, aria: `${label}: kunde inte hämtas`,
-      visual: ring(0) + '<span class="st-num">–</span>', cap: 'Kunde inte hämtas' });
+      visual: ring(0) + '<span class="st-num">–</span>', cap: appText('Kunde inte hämtas') });
   }
 
   function renderWeek({ done, planned }) {
@@ -163,13 +163,13 @@
     const complete = planned > 0 && done >= planned - 0.05;
     const plannedText = planned >= 10 ? Math.round(planned) : num(planned);
     setTile('week', tile({
-      key: 'week', label: 'Veckan', page: 'upcoming',
+      key: 'week', label: appText('Veckan'), page: 'upcoming',
       tone: planned > 0 ? 'good' : 'none',
       aria: planned > 0
-        ? `Veckan: ${num(done)} av ${num(planned)} km${complete ? ', klart' : ''}. Öppna planen`
-        : `Veckan: ${num(done)} km, ingen plan. Öppna planen`,
+        ? appText`Veckan: ${num(done)} av ${num(planned)} km${complete ? ', klart' : ''}. Öppna planen`
+        : appText`Veckan: ${num(done)} km, ingen plan. Öppna planen`,
       visual: ring(share) + `<span class="st-num">${shown}</span>`,
-      cap: planned > 0 ? (complete ? `Klart · ${plannedText} km` : `av ${plannedText} km`) : 'km · ingen plan',
+      cap: planned > 0 ? (complete ? appText`Klart · ${plannedText} km` : appText`av ${plannedText} km`) : appText('km · ingen plan'),
     }));
   }
 
@@ -179,16 +179,16 @@
       : lowShare >= target - 0.05 ? 'good' : lowShare >= target - 0.15 ? 'watch' : 'bad';
     setTile('split', tile({
       key: 'split', label: '80/20', page: 'intensity', tone,
-      aria: pct == null ? '80/20: ingen data' : `80/20: ${pct} procent lugnt de senaste två veckorna. Öppna intensiteten`,
+      aria: pct == null ? appText('80/20: ingen data') : appText`80/20: ${pct} procent lugnt de senaste två veckorna. Öppna intensiteten`,
       visual: splitRing(lowShare) + `<span class="st-num lp-pct">${pct ?? '–'}<small>${pct == null ? '' : '%'}</small></span>`,
-      cap: pct == null ? 'Ingen data' : 'lugnt · 2 v',
+      cap: pct == null ? appText('Ingen data') : 'lugnt · 2 v',
     }));
 
     const zone = formZone(tsb);
     const shownTsb = tsb == null ? '–' : (tsb > 0 ? '+' : '') + Math.round(tsb);
     setTile('form', tile({
-      key: 'form', label: 'Form', page: 'intensity', tone: zone.tone,
-      aria: `Form ${shownTsb}, ${zone.text}. Öppna belastningen`,
+      key: 'form', label: appText('Form'), page: 'intensity', tone: zone.tone,
+      aria: appText`Form ${shownTsb}, ${zone.text}. Öppna belastningen`,
       visual: formGauge(tsb) + `<span class="st-num">${shownTsb}</span>`,
       cap: zone.text,
     }));
@@ -197,9 +197,9 @@
   function renderPhysiology({ vdot, tPace }) {
     setTile('vdot', tile({
       key: 'vdot', label: 'VDOT', page: 'physiology', tone: vdot == null ? 'none' : 'calm',
-      aria: vdot == null ? 'VDOT saknas' : `VDOT ${num(vdot)}, tröskelfart ${tPace || 'saknas'}. Öppna fysiologin`,
+      aria: vdot == null ? 'VDOT saknas' : appText`VDOT ${num(vdot)}, tröskelfart ${tPace || 'saknas'}. Öppna fysiologin`,
       visual: `<span class="st-status-ring lp-vdot">${vdot == null ? '–' : num(vdot)}</span>`,
-      cap: tPace ? `T ${tPace.replace('/km', '')}` : 'Ingen data',
+      cap: tPace ? `T ${tPace.replace('/km', '')}` : appText('Ingen data'),
     }));
   }
 
@@ -210,14 +210,14 @@
     window.loadWeekCard?.();
     if (!root || loading) return loading;
     if (!root.children.length) {
-      root.innerHTML = loadingTile('week', 'Veckan') + loadingTile('split', '80/20')
-        + loadingTile('form', 'Form') + loadingTile('vdot', 'VDOT');
+      root.innerHTML = loadingTile('week', appText('Veckan')) + loadingTile('split', '80/20')
+        + loadingTile('form', appText('Form')) + loadingTile('vdot', 'VDOT');
     }
     loading = Promise.all([
-      weekKm().then(renderWeek, () => setTile('week', errorTile('week', 'Veckan', 'upcoming'))),
+      weekKm().then(renderWeek, () => setTile('week', errorTile('week', appText('Veckan'), 'upcoming'))),
       intensity().then(renderIntensity, () => {
         setTile('split', errorTile('split', '80/20', 'intensity'));
-        setTile('form', errorTile('form', 'Form', 'intensity'));
+        setTile('form', errorTile('form', appText('Form'), 'intensity'));
       }),
       physiology().then(renderPhysiology, () => setTile('vdot', errorTile('vdot', 'VDOT', 'physiology'))),
     ]).finally(() => { loading = null; });

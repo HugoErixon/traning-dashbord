@@ -37,6 +37,9 @@ class MobileAppTests(unittest.TestCase):
         res = self.client.get('/app/')
         self.assertEqual(res.status_code, 200)
         html = res.get_data(as_text=True)
+        self.assertEqual(res.headers['Content-Language'], 'en')
+        self.assertIn('<html lang="en">', html)
+        self.assertIn('>Running</span>', html)
         self.assertIn('href="/app/manifest.json"', html)
         self.assertNotIn('__ASSETV__', html)
         versions = re.findall(r'(?:app\.js|styles\.css|ambient-fibers\.js)\?v=([0-9a-f]{12})', html)
@@ -51,8 +54,45 @@ class MobileAppTests(unittest.TestCase):
     def test_training_status_requires_login(self):
         self.assertEqual(self.client.get('/api/training-status').status_code, 401)
 
+    def test_swedish_preference_renders_swedish_app_and_manifest(self):
+        self.client.set_cookie('trainyze_app_language', 'sv', path='/app')
+        page = self.client.get('/app/')
+        self.assertEqual(page.headers['Content-Language'], 'sv')
+        self.assertIn('Cookie', page.headers['Vary'])
+        self.assertIn('<html lang="sv">', page.get_data(as_text=True))
+        self.assertIn('>Löpning</span>', page.get_data(as_text=True))
+        self.assertIn('>Språk</h2>', page.get_data(as_text=True))
+        self.assertEqual(json.loads(self.client.get('/app/manifest.json').data)['lang'], 'sv')
+
+    def test_invalid_language_cookie_falls_back_to_english(self):
+        self.client.set_cookie('trainyze_app_language', 'de', path='/app')
+        self.assertEqual(self.client.get('/app/').headers['Content-Language'], 'en')
+
+    def test_mobile_api_errors_use_requested_language(self):
+        for language, message in (('en', 'Please log in again.'), ('sv', 'Du behöver logga in igen.')):
+            with self.subTest(language=language):
+                res = self.client.get('/api/training-status', headers={'X-Trainyze-Language': language})
+                self.assertEqual(res.status_code, 401)
+                self.assertEqual(res.headers['Content-Language'], language)
+                self.assertEqual(res.json['code'], 'authentication_required')
+                self.assertEqual(res.json['error'], message)
+
+    def test_localized_generated_plan_keeps_original_fields_and_athlete_text(self):
+        from app_language import translate_api
+
+        generated = {'title': 'Långpass', 'detail': 'Vila', 'ai_note': 'Trainyze planmotor'}
+        custom = {'title': 'Långpass', 'detail': 'Vila', 'ai_note': ''}
+        payload = {'sessions': [generated, custom]}
+        localized = translate_api(payload, '/api/plan', 200)
+        self.assertEqual(localized['sessions'][0], {
+            **generated, 'displayTitle': 'Long run', 'displayDetail': 'Rest',
+        })
+        self.assertEqual(localized['sessions'][1], custom)
+        self.assertNotIn('displayTitle', generated)
+
     def test_app_assets_are_served(self):
         for path in ('/app/app.js', '/app/styles.css', '/app/ambient-fibers.js', '/app/manifest.json',
+                     '/app/language.js', '/app/locale-catalog.js',
                      '/app/runner-profile.js', '/app/runner-profile.css',
                      '/app/halsa.js', '/app/halsa.css', '/app/lopning.js', '/app/lopning.css', '/app/plan-rum.js', '/app/plan-rum.css', '/app/skal.js', '/app/skal.css', '/app/kalender.js', '/app/kalender.css', '/app/planflytt.js', '/app/planflytt.css', '/app/halsa-rum.js', '/app/halsa-rum.css', '/app/chatt.js', '/app/chatt.css', '/app/styrka.js', '/app/styrka.css', '/app/installningar.js', '/app/installningar.css', '/app/min-sida.js', '/app/min-sida.css', '/app/profil.js', '/app/profil.css',
                      '/app/training-status.js', '/app/training-status.css',
@@ -145,7 +185,7 @@ class MobileAppTests(unittest.TestCase):
         home = html[html.index('id="page-home"'):]
         self.assertLess(home.index('id="st-tiles"'), home.index('id="st-pass"'))
         tiles = home[home.index('id="st-tiles"'):home.index('id="st-pass"')]
-        self.assertEqual(re.findall(r'class="st-label">(\w+)<', tiles), ['Sömn', 'CNS', 'Status', 'Stress'])
+        self.assertEqual(re.findall(r'class="st-label">(\w+)<', tiles), ['Sleep', 'CNS', 'Status', 'Stress'])
         # Rutan Status drivs av träningsstatusen (training-status.js → start.js).
         self.assertIn('data-tile="status"', tiles)
         self.assertIn('training-status.js?v=', html)

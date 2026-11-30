@@ -24,8 +24,8 @@
   menu.id = 'profile-menu';
   menu.setAttribute('role', 'menu');
   menu.hidden = true;
-  menu.innerHTML = item('me', 'Min sida', 'Du som löpare: mål, form och siffror', 'profile')
-    + item('settings', 'Inställningar', 'Utseende, anslutningar, mål och konto', 'settings');
+  menu.innerHTML = item('me', appText('Min sida'), appText('Du som löpare: mål, form och siffror'), 'profile')
+    + item('settings', appText('Inställningar'), appText('Utseende, anslutningar, mål och konto'), 'settings');
   btn.closest('.topbar-actions')?.appendChild(menu);
 
   function setOpen(open) {

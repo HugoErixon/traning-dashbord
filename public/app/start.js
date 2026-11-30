@@ -8,12 +8,12 @@
 (() => {
   const $ = id => document.getElementById(id);
   const esc = value => escapeHtml(String(value ?? ''));
-  const num = value => Number(value).toLocaleString('sv-SE', { maximumFractionDigits: 1 });
+  const num = value => Number(value).toLocaleString(appLocale, { maximumFractionDigits: 1 });
 
   async function getJson(url) {
     const res = await fetch(url);
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.message || data.error || 'Kunde inte hämtas.');
+    if (!res.ok) throw new Error(data.message || data.error || appText('Kunde inte hämtas.'));
     return data;
   }
 
@@ -77,25 +77,25 @@
 
   function sleepCaption(sleep) {
     const sec = sleep?.totalSec;
-    if (!sec) return 'Ingen data';
+    if (!sec) return appText('Ingen data');
     const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
     return `${h} h ${String(m).padStart(2, '0')} min`;
   }
 
   function cnsInfo(score) {
-    if (score == null) return { tone: 'none', text: 'Ingen data' };
-    if (score >= 70) return { tone: 'good', text: 'Redo för kvalitet' };
-    if (score >= 45) return { tone: 'watch', text: 'Normalt eller lugnt' };
-    return { tone: 'bad', text: 'Vila eller zon 2' };
+    if (score == null) return { tone: 'none', text: appText('Ingen data') };
+    if (score >= 70) return { tone: 'good', text: appText('Redo för kvalitet') };
+    if (score >= 45) return { tone: 'watch', text: appText('Normalt eller lugnt') };
+    return { tone: 'bad', text: appText('Vila eller zon 2') };
   }
 
   // Garmins egna stressnivåer (0–100, dagssnitt).
   function stressInfo(avg) {
-    if (avg == null || avg < 0) return { tone: 'none', text: 'Ingen data' };
-    if (avg <= 25) return { tone: 'calm', text: 'Vila' };
-    if (avg <= 50) return { tone: 'good', text: 'Låg' };
-    if (avg <= 75) return { tone: 'watch', text: 'Medel' };
-    return { tone: 'bad', text: 'Hög' };
+    if (avg == null || avg < 0) return { tone: 'none', text: appText('Ingen data') };
+    if (avg <= 25) return { tone: 'calm', text: appText('Vila') };
+    if (avg <= 50) return { tone: 'good', text: appText('Låg') };
+    if (avg <= 75) return { tone: 'watch', text: appText('Medel') };
+    return { tone: 'bad', text: appText('Hög') };
   }
 
   // Träningsstatus: räknas av training_status.py (/api/training-status) och
@@ -117,12 +117,12 @@
   function statusTile() {
     const data = window.trainingStatus;
     if (data === undefined) {
-      return `<div class="st-tile" data-tile="status" data-tone="none"><span class="st-label">Status</span>
+      return appMarkup`<div class="st-tile" data-tile="status" data-tone="none"><span class="st-label">Status</span>
         <span class="st-visual"><span class="st-status-ring"></span></span><span class="st-cap">Laddar…</span></div>`;
     }
     const look = STATUS_LOOK[data?.state] || STATUS_LOOK.insufficient;
-    const text = data ? data.label : 'Otillgänglig';
-    return `<button type="button" class="st-tile" data-tile="status" data-tone="${data ? look.tone : 'none'}"
+    const text = data ? data.label : appText('Otillgänglig');
+    return appMarkup`<button type="button" class="st-tile" data-tile="status" data-tone="${data ? look.tone : 'none'}"
         data-action="goto" data-page="trainingstatus" aria-label="Träningsstatus: ${esc(text)}. Öppna träningsstatus">
         <span class="st-label">Status</span>
         <span class="st-visual"><span class="st-status-ring"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor"
@@ -150,12 +150,12 @@
     const stressI = stressInfo(stressAvg);
     const oldNight = sleep.fallback && sleep.sourceDate;
 
-    root.innerHTML = `
+    root.innerHTML = appMarkup`
       <button type="button" class="st-tile" data-tone="${sleepTone(sleepScore)}" data-action="goto" data-page="night"
         aria-label="Sömn ${sleepScore ?? 'saknas'}. Öppna nattens sömn">
         <span class="st-label">Sömn</span>
         <span class="st-visual">${sleepRing(sleepScore)}<span class="st-num">${sleepScore ?? '–'}</span></span>
-        <span class="st-cap">${esc(oldNight ? 'Äldre natt' : sleepCaption(sleep))}</span>
+        <span class="st-cap">${esc(oldNight ? appText('Äldre natt') : sleepCaption(sleep))}</span>
       </button>
       <button type="button" class="st-tile" data-tone="${cnsI.tone}" data-action="goto" data-page="cns"
         aria-label="CNS ${cns ?? 'saknas'}, ${esc(cnsI.text)}. Öppna CNS">
@@ -175,16 +175,16 @@
   // ─── Dagens pass ────────────────────────────────────────────
 
   const DECISION = {
-    keep: { text: 'Kör', tone: 'good' },
-    reduce: { text: 'Lätta', tone: 'watch' },
-    reschedule: { text: 'Flytta', tone: 'watch' },
-    rest: { text: 'Vila', tone: 'bad' },
+    keep: { text: appText('Kör'), tone: 'good' },
+    reduce: { text: appText('Lätta'), tone: 'watch' },
+    reschedule: { text: appText('Flytta'), tone: 'watch' },
+    rest: { text: appText('Vila'), tone: 'bad' },
   };
   const KIND = {
-    easy: 'Lugnt', long: 'Långpass', threshold: 'Tröskel', interval: 'Intervaller',
-    race: 'Lopp', recovery: 'Återhämtning', strength: 'Styrka',
+    easy: appText('Lugnt'), long: appText('Långpass'), threshold: appText('Tröskel'), interval: appText('Intervaller'),
+    race: appText('Lopp'), recovery: appText('Återhämtning'), strength: appText('Styrka'),
   };
-  const TYPE = { run: 'Löpning', easy: 'Lugn löpning', bike: 'Cykel', lift: 'Styrka', race: 'Lopp' };
+  const TYPE = { run: appText('Löpning'), easy: appText('Lugn löpning'), bike: appText('Cykel'), lift: appText('Styrka'), race: appText('Lopp') };
 
   const ICONS = {
     run: '<path d="M13 4.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0"/><path d="M7 21l3-5 3 2 1-6 3 3h3"/><path d="M9 11l2-3 3 1 2 2"/>',
@@ -224,7 +224,7 @@
     // Kortet är en knapp, utom när flera pass listas: då är varje rad en egen knapp.
     const listMode = acts.length > 1;
     if (listMode) { root.removeAttribute('role'); root.removeAttribute('tabindex'); root.removeAttribute('aria-label'); }
-    else { root.setAttribute('role', 'button'); root.setAttribute('tabindex', '0'); root.setAttribute('aria-label', 'Öppna dagens träning'); }
+    else { root.setAttribute('role', 'button'); root.setAttribute('tabindex', '0'); root.setAttribute('aria-label', appText('Öppna dagens träning')); }
 
     if (acts.length) {
       // Genomfört i dag: ett pass per rad, i tidsordning; tryck öppnar passet.
@@ -241,7 +241,7 @@
         <span class="st-pass-row"${attrs}>
           <span class="st-pass-icon" data-tone="good">${icon(listMode ? iconOf(a) : 'done')}</span>
           <span class="st-pass-text">
-            <strong>${esc(a.activityName || a.name || 'Dagens aktivitet')}</strong>
+            <strong>${esc(a.activityName || a.name || appText('Dagens aktivitet'))}</strong>
             <small>${esc(!listMode && execution?.headline ? execution.headline : metaOf(a))}</small>
           </span>
           <span class="st-chev" aria-hidden="true">›</span>
@@ -251,11 +251,11 @@
       html = `<span class="st-pass-kicker">Klart i dag${listMode ? ` · ${ordered.length} pass` : ''}</span>`
         + (listMode
           ? `<span class="st-pass-list">${ordered.map(a => row(a,
-              ` data-activity-id="${Number(a.activityId || a.id)}" data-activity-source="${a.source === 'strava' ? 'strava' : 'garmin'}" role="button" tabindex="0" aria-label="Öppna ${esc(a.activityName || 'passet')}"`)).join('')}</span>`
+              appText` data-activity-id="${Number(a.activityId || a.id)}" data-activity-source="${a.source === 'strava' ? 'strava' : 'garmin'}" role="button" tabindex="0" aria-label="Öppna ${esc(a.activityName || 'passet')}"`)).join('')}</span>`
           : row(ordered[0]));
     } else if (session) {
       const decision = DECISION[todayData.action] || null;
-      const kind = KIND[session.kind] || TYPE[session.type] || 'Pass';
+      const kind = KIND[session.kind] || TYPE[session.type] || appText('Pass');
       const meta = [
         session.km ? num(session.km) + ' km' : '',
         session.estimated_minutes ? 'ca ' + session.estimated_minutes + ' min' : '',
@@ -264,12 +264,12 @@
       const iconKey = session.type === 'lift' ? 'lift' : session.type === 'bike' ? 'bike' : 'run';
       root.dataset.mode = 'planned';
       root.dataset.open = 'session';
-      html = `
+      html = appMarkup`
         <span class="st-pass-kicker">Planerat pass</span>
         <span class="st-pass-row">
           <span class="st-pass-icon" data-tone="${session.is_quality ? 'quality' : 'easy'}">${icon(iconKey)}</span>
           <span class="st-pass-text">
-            <strong>${esc(session.title || 'Dagens pass')}</strong>
+            <strong>${esc(session.displayTitle || session.title || appText('Dagens pass'))}</strong>
             <small>${esc(meta)}</small>
           </span>
           ${decision ? `<span class="st-badge" data-tone="${decision.tone}">${decision.text}</span>` : ''}
@@ -281,12 +281,12 @@
       root.dataset.mode = 'rest';
       root.dataset.open = 'plan';
       html = `
-        <span class="st-pass-kicker">${todayData ? 'Vilodag' : 'Laddar…'}</span>
+        <span class="st-pass-kicker">${todayData ? appText('Vilodag') : appText('Laddar…')}</span>
         <span class="st-pass-row">
           <span class="st-pass-icon" data-tone="rest">${icon('rest')}</span>
           <span class="st-pass-text">
-            <strong>${todayData ? 'Inget pass i dag' : 'Hämtar dagens träning'}</strong>
-            <small>${todayData ? 'Återhämtning är också träning. Tryck för veckans plan.' : ''}</small>
+            <strong>${todayData ? appText('Inget pass i dag') : appText('Hämtar dagens träning')}</strong>
+            <small>${todayData ? appText('Återhämtning är också träning. Tryck för veckans plan.') : ''}</small>
           </span>
           <span class="st-chev" aria-hidden="true">›</span>
         </span>`;
@@ -341,11 +341,11 @@
     const root = $('st-goal');
     if (!root) return;
     if (!data) {
-      root.innerHTML = `<span class="st-pass-kicker">Prognos</span><p class="st-goal-empty">Prognosen kunde inte hämtas just nu.</p>`;
+      root.innerHTML = appMarkup`<span class="st-pass-kicker">Prognos</span><p class="st-goal-empty">Prognosen kunde inte hämtas just nu.</p>`;
       return;
     }
     if (!data.available) {
-      root.innerHTML = `<span class="st-pass-kicker">Prognos</span><p class="st-goal-empty">${esc(data.reason || 'Ingen prognos ännu.')}</p>`;
+      root.innerHTML = appMarkup`<span class="st-pass-kicker">Prognos</span><p class="st-goal-empty">${esc(data.reason || appText('Ingen prognos ännu.'))}</p>`;
     } else {
       const t = data.target;
       const key = t?.distance || 'half';
@@ -361,11 +361,11 @@
       const target = t && t.distance === main.key ? t.seconds : null;
       let goal = '';
       if (t) {
-        const gap = t.reached ? `Före målet med ${fmtTime(t.gapSec)}` : `${fmtTime(t.gapSec)} kvar · ${num(Math.abs(t.paceGapSec))} s/km`;
+        const gap = t.reached ? appText`Före målet med ${fmtTime(t.gapSec)}` : appText`${fmtTime(t.gapSec)} kvar · ${num(Math.abs(t.paceGapSec))} s/km`;
         const weeks = t.weeksLeft != null ? Math.round(t.weeksLeft) : null;
-        goal = `<span class="st-goal-target-box" data-tone="${t.reached ? 'good' : 'watch'}">
+        goal = appMarkup`<span class="st-goal-target-box" data-tone="${t.reached ? 'good' : 'watch'}">
           <small>Mål</small><strong>${esc(t.time)}</strong><small>${esc(gap)}</small>
-          ${weeks != null ? `<small>${weeks} ${weeks === 1 ? 'vecka' : 'veckor'} kvar</small>` : ''}</span>`;
+          ${weeks != null ? `<small>${weeks} ${weeks === 1 ? appText('vecka') : appText('veckor')} kvar</small>` : ''}</span>`;
       }
       root.innerHTML = `
         <span class="st-pass-kicker">${esc(main.label)} just nu</span>
@@ -393,11 +393,11 @@
   // Appen byter sida med goto() utan webbläsarhistorik, så stegen bakåt
   // sparas här: varje sidbyte lägger den förra sidan på stacken.
   const PAGE_NAMES = {
-    home: 'Idag', morning: 'Morgon', overview: 'Översikt', upcoming: 'Plan', physiology: 'Fysiologi',
-    intensity: 'Intensitet', strength: 'Styrka', analysis: 'Utveckling', health: 'Läget', sleep: 'Sömn',
-    niggles: 'Känningar', habits: 'Vanor', settings: 'Profil', climate: 'Klimat',
-    trainingstatus: 'Träningsstatus', stress: 'Stress', night: 'Sömn', prognosis: 'Mot målet', cns: 'CNS',
-    running: 'Löpning', planroom: 'Planen', calendar: 'Kalendern', heart: 'Hjärta', food: 'Kost', recovery: 'Återhämtning', breath: 'Andning', stprogram: 'Programmet', stlog: 'Passen', stprogress: 'Utveckling', strecords: 'Rekord', me: 'Min sida', profile: 'Mål och profil', pfgoal: 'Mål', pfprefs: 'Önskemål', pfhr: 'Pulszoner', pfpace: 'Fartzoner', prefs: 'Inställningar', prefslook: 'Utseende', prefsconnect: 'Anslutningar', prefsnotify: 'Notiser', prefstools: 'Verktyg', prefsaccount: 'Konto', 'strength-tab': 'Styrka', 'health-tab': 'Hälsa',
+    home: appText('Idag'), morning: appText('Morgon'), overview: appText('Översikt'), upcoming: 'Plan', physiology: appText('Fysiologi'),
+    intensity: appText('Intensitet'), strength: appText('Styrka'), analysis: appText('Utveckling'), health: appText('Läget'), sleep: appText('Sömn'),
+    niggles: appText('Känningar'), habits: appText('Vanor'), settings: appText('Profil'), climate: appText('Klimat'),
+    trainingstatus: appText('Träningsstatus'), stress: 'Stress', night: appText('Sömn'), prognosis: appText('Mot målet'), cns: 'CNS',
+    running: appText('Löpning'), planroom: appText('Planen'), calendar: appText('Kalendern'), heart: appText('Hjärta'), food: appText('Kost'), recovery: appText('Återhämtning'), breath: appText('Andning'), stprogram: appText('Programmet'), stlog: appText('Passen'), stprogress: appText('Utveckling'), strecords: appText('Rekord'), me: appText('Min sida'), profile: appText('Mål och profil'), pfgoal: appText('Mål'), pfprefs: appText('Önskemål'), pfhr: appText('Pulszoner'), pfpace: appText('Fartzoner'), prefs: appText('Inställningar'), prefslook: appText('Utseende'), prefslanguage: appText('Språk'), prefsconnect: appText('Anslutningar'), prefsnotify: appText('Notiser'), prefstools: appText('Verktyg'), prefsaccount: appText('Konto'), 'strength-tab': appText('Styrka'), 'health-tab': appText('Hälsa'),
   };
   const trail = [];
   let current = document.querySelector('.page.active')?.id.replace('page-', '') || 'home';
@@ -410,7 +410,7 @@
     if (back) {
       back.hidden = onHome;
       const label = $('topbar-back-label');
-      if (label) label.textContent = PAGE_NAMES[trail.at(-1) || 'home'] || 'Tillbaka';
+      if (label) label.textContent = PAGE_NAMES[trail.at(-1) || 'home'] || appText('Tillbaka');
     }
   }
 
@@ -447,7 +447,7 @@
 
   function renderHeader() {
     const el = $('st-date');
-    if (el) el.textContent = new Date().toLocaleDateString('sv-SE', { weekday: 'long', day: 'numeric', month: 'long' });
+    if (el) el.textContent = new Date().toLocaleDateString(appLocale, { weekday: 'long', day: 'numeric', month: 'long' });
   }
 
   let loading = null;

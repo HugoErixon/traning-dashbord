@@ -12,25 +12,26 @@
   const $ = id => document.getElementById(id);
   const esc = value => escapeHtml(String(value ?? ''));
   const MONTHS = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
-  const DAYS = ['Mån', 'Tis', 'Ons', 'Tor', 'Fre', 'Lör', 'Sön'];
-  const DAY_LONG = ['måndag', 'tisdag', 'onsdag', 'torsdag', 'fredag', 'lördag', 'söndag'];
-  const DIST = { '5k': '5 km', '10k': '10 km', half: 'Halvmaraton', marathon: 'Maraton' };
-  const EXPERIENCE = { '': 'Inte angivet', new: 'Ny löpare', recreational: 'Motionär', experienced: 'Erfaren', competitive: 'Tävlingslöpare' };
+  const DAYS = [appText('Mån'), appText('Tis'), appText('Ons'), appText('Tor'), appText('Fre'), appText('Lör'), appText('Sön')];
+  const DAY_LONG = Array.from({ length: 7 }, (_, i) =>
+    new Date(2020, 5, i + 1).toLocaleDateString(appLocale, { weekday: 'long' }));
+  const DIST = { '5k': '5 km', '10k': '10 km', half: appText('Halvmaraton'), marathon: appText('Maraton') };
+  const EXPERIENCE = { '': appText('Inte angivet'), new: appText('Ny löpare'), recreational: appText('Motionär'), experienced: appText('Erfaren'), competitive: appText('Tävlingslöpare') };
   // Profilens tempozoner i den ordning de visas, med planmotorns zon (physiology.zones).
   const PACES = [
-    { key: 'easy', zone: 'E', label: 'Lugnt', sub: 'Lugna pass och långpass' },
-    { key: 'marathon', zone: 'M', label: 'Maratonfart', sub: 'Långpass med fart' },
-    { key: 'half', zone: 'HM', label: 'Halvmaratonfart', sub: 'Loppfart på halvmaran' },
-    { key: 'threshold', zone: 'T', label: 'Tröskel', sub: 'Tröskeldrag, styr även sub-tröskel' },
-    { key: 'interval', zone: 'I', label: 'Intervall', sub: 'VO₂max-intervaller' },
-    { key: 'repetition', zone: 'R', label: 'Repetition', sub: 'Korta snabba drag' },
+    { key: 'easy', zone: 'E', label: appText('Lugnt'), sub: appText('Lugna pass och långpass') },
+    { key: 'marathon', zone: 'M', label: appText('Maratonfart'), sub: appText('Långpass med fart') },
+    { key: 'half', zone: 'HM', label: appText('Halvmaratonfart'), sub: appText('Loppfart på halvmaran') },
+    { key: 'threshold', zone: 'T', label: appText('Tröskel'), sub: appText('Tröskeldrag, styr även sub-tröskel') },
+    { key: 'interval', zone: 'I', label: appText('Intervall'), sub: 'VO₂max-intervaller' },
+    { key: 'repetition', zone: 'R', label: 'Repetition', sub: appText('Korta snabba drag') },
   ];
-  const HR_USE = ['Återhämtning, lugnt', 'Lugnt och långpass', 'Maratonfart', 'Tröskel', 'Intervaller'];
+  const HR_USE = [appText('Återhämtning, lugnt'), appText('Lugnt och långpass'), appText('Maratonfart'), appText('Tröskel'), appText('Intervaller')];
 
   async function request(url, options) {
     const res = await fetch(url, options);
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.message || data.error || 'Det gick inte att spara.');
+    if (!res.ok) throw new Error(data.message || data.error || appText('Det gick inte att spara.'));
     return data;
   }
   const put = (url, body) => request(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -88,21 +89,21 @@
   function renderHub() {
     const { profile: p, target: t, phys } = state;
     const custom = Object.keys(p.paceZones || {}).filter(k => k !== 'steady');
-    const goal = t.distance ? `${DIST[t.distance] || t.label} ${t.time || ''}${t.deadline ? ' · ' + longDate(t.deadline) : ''}` : 'Inget mål satt';
-    const prefs = [p.sessionsPerWeek ? `${p.sessionsPerWeek} pass/vecka` : '', p.longRunDay != null ? `långpass ${DAY_LONG[p.longRunDay]}` : '',
-      p.weeklyKm ? `${p.weeklyKm} km/v` : ''].filter(Boolean).join(' · ') || 'Inte angivet';
-    const hr = p.hrZones?.length ? 'Egna zoner' : phys?.lthr?.value ? `Från tröskelpulsen ${phys.lthr.value}` : 'Inte angivet';
+    const goal = t.distance ? `${DIST[t.distance] || t.label} ${t.time || ''}${t.deadline ? ' · ' + longDate(t.deadline) : ''}` : appText('Inget mål satt');
+    const prefs = [p.sessionsPerWeek ? appText`${p.sessionsPerWeek} pass/vecka` : '', p.longRunDay != null ? appText`långpass ${DAY_LONG[p.longRunDay]}` : '',
+      p.weeklyKm ? appText`${p.weeklyKm} km/v` : ''].filter(Boolean).join(' · ') || appText('Inte angivet');
+    const hr = p.hrZones?.length ? appText('Egna zoner') : phys?.lthr?.value ? appText`Från tröskelpulsen ${phys.lthr.value}` : appText('Inte angivet');
     const pace = custom.length ? `Egna: ${custom.map(k => PACES.find(x => x.key === k)?.label.toLowerCase()).filter(Boolean).join(', ')}`
-      : phys?.vdot?.value ? `Från VDOT ${String(phys.vdot.value).replace('.', ',')}` : 'Inte angivet';
-    $('pf-hub').innerHTML = `
+      : phys?.vdot?.value ? appText`Från VDOT ${phys.vdot.value.toLocaleString(appLocale)}` : appText('Inte angivet');
+    $('pf-hub').innerHTML = appMarkup`
       <div class="ps-group">
-        ${row('goal', 'pfgoal', 'Mål', goal, 'amber')}
-        ${row('prefs', 'pfprefs', 'Träningsönskemål', prefs, 'green')}
+        ${row('goal', 'pfgoal', appText('Mål'), goal, 'amber')}
+        ${row('prefs', 'pfprefs', appText('Träningsönskemål'), prefs, 'green')}
       </div>
       <div class="ps-group">
-        ${row('hr', 'pfhr', 'Pulszoner', hr, 'red')}
-        ${row('pace', 'pfpace', 'Fartzoner', pace, 'blue')}
-        ${row('phys', 'settings', 'Fysiologi och tester', 'Labbtest, VDOT och tempokalkylator', 'muted', 'data-pf-physiology')}
+        ${row('hr', 'pfhr', appText('Pulszoner'), hr, 'red')}
+        ${row('pace', 'pfpace', appText('Fartzoner'), pace, 'blue')}
+        ${row('phys', 'settings', appText('Fysiologi och tester'), appText('Labbtest, VDOT och tempokalkylator'), 'muted', 'data-pf-physiology')}
       </div>
       <p class="ps-note pf-hub-note">Planen och passen bygger på dina egna zoner när du har angett dem, annars på VDOT och tröskelpulsen.</p>`;
   }
@@ -111,7 +112,7 @@
 
   function renderGoal() {
     const { goal: g, target: t } = state;
-    $('pf-goal').innerHTML = `<form class="sd-card pf-form" id="pf-goal-form">
+    $('pf-goal').innerHTML = appMarkup`<form class="sd-card pf-form" id="pf-goal-form">
         <h3 class="sd-title">Huvudmålet</h3>
         <label class="pf-field"><span>Loppet</span><input name="title" maxlength="120" value="${esc(g.goal_title || '')}" placeholder="Málaga halvmaraton"></label>
         <div class="pf-row2">
@@ -130,8 +131,8 @@
       event.preventDefault();
       const f = event.target.elements;
       const seconds = parseClock(f.time.value);
-      if (!seconds) return status('pf-goal-msg', 'Skriv måltiden som 1:22:00.', 'bad');
-      status('pf-goal-msg', 'Sparar…');
+      if (!seconds) return status('pf-goal-msg', appText('Skriv måltiden som 1:22:00.'), 'bad');
+      status('pf-goal-msg', appText('Sparar…'));
       try {
         await put('/api/race-target', { distance: f.distance.value, seconds, deadline: f.date.value || null });
         await put('/api/goals', { goalTitle: f.title.value || `${DIST[f.distance.value]} ${clock(seconds)}`, goalDeadline: f.date.value,
@@ -147,7 +148,7 @@
   function renderPrefs() {
     const p = state.profile;
     const days = new Set(p.preferredDays || []);
-    $('pf-prefs').innerHTML = `<form class="sd-card pf-form" id="pf-prefs-form">
+    $('pf-prefs').innerHTML = appMarkup`<form class="sd-card pf-form" id="pf-prefs-form">
         <h3 class="sd-title">Du som löpare</h3>
         <label class="pf-field"><span>Namn</span><input name="displayName" maxlength="80" value="${esc(p.displayName)}"></label>
         <label class="pf-field"><span>Bakgrund</span><select name="experience">${Object.entries(EXPERIENCE).map(([k, v]) =>
@@ -171,8 +172,8 @@
       const f = event.target.elements;
       const preferredDays = [...event.target.querySelectorAll('input[name="day"]:checked')].map(el => Number(el.value));
       const longRunDay = f.longRunDay.value === '' ? null : Number(f.longRunDay.value);
-      if (longRunDay != null && !preferredDays.includes(longRunDay)) return status('pf-prefs-msg', 'Långpassdagen behöver vara en av dina dagar.', 'bad');
-      status('pf-prefs-msg', 'Sparar…');
+      if (longRunDay != null && !preferredDays.includes(longRunDay)) return status('pf-prefs-msg', appText('Långpassdagen behöver vara en av dina dagar.'), 'bad');
+      status('pf-prefs-msg', appText('Sparar…'));
       try {
         await saveProfile({ displayName: f.displayName.value, experience: f.experience.value, preferredDays, longRunDay,
           sessionsPerWeek: f.sessionsPerWeek.value === '' ? null : Number(f.sessionsPerWeek.value),
@@ -194,7 +195,7 @@
   }
 
   function hrInputs(zones) {
-    return zones.map((z, i) => `<div class="pf-zone" data-z="${i + 1}">
+    return zones.map((z, i) => appMarkup`<div class="pf-zone" data-z="${i + 1}">
         <span class="pf-zone-name"><b>Z${i + 1}</b><small>${HR_USE[i]}</small></span>
         <input name="min${i}" type="number" min="25" max="250" inputmode="numeric" value="${z?.min ?? ''}" aria-label="Z${i + 1} från">
         <span class="pf-dash">–</span>
@@ -206,11 +207,11 @@
     const p = state.profile, lthr = state.phys?.lthr;
     const own = p.hrZones?.length === 5;
     const zones = own ? p.hrZones : lthr?.value ? friel(lthr.value, p.maxHr) : Array(5).fill(null);
-    $('pf-hr').innerHTML = `
+    $('pf-hr').innerHTML = appMarkup`
       <section class="sd-card pf-state" data-own="${own}">
-        <b>${own ? 'Planen använder dina egna pulszoner' : 'Planen använder tröskelpulsen'}</b>
-        <small>${own ? 'Passens pulsintervall räknas från zonerna nedan.' : lthr?.value
-          ? `${lthr.value} slag/min ${lthr.source === 'garmin' ? 'från klockan' : lthr.source === 'estimated' ? '(uppskattad)' : '(din egen)'}. Fälten nedan visar vad det motsvarar.` : 'Ingen tröskelpuls än.'}</small>
+        <b>${own ? appText('Planen använder dina egna pulszoner') : appText('Planen använder tröskelpulsen')}</b>
+        <small>${own ? appText('Passens pulsintervall räknas från zonerna nedan.') : lthr?.value
+          ? appText`${lthr.value} slag/min ${lthr.source === 'garmin' ? appText('från klockan') : lthr.source === 'estimated' ? appText('(uppskattad)') : appText('(din egen)')}. Fälten nedan visar vad det motsvarar.` : appText('Ingen tröskelpuls än.')}</small>
       </section>
       <form class="sd-card pf-form" id="pf-hr-form">
         <div class="pf-row2">
@@ -221,8 +222,8 @@
         <div class="pf-zones">${hrInputs(zones)}</div>
         <p class="ps-note">Varje zon börjar direkt efter den förra. Z1–Z2 blir lugna pass, Z3 maratonfart, Z4 tröskel och Z5 intervaller.</p>
         <div class="pf-actions">
-          ${lthr?.value ? `<button type="button" class="pf-btn quiet" id="pf-hr-fill">Fyll i från tröskelpulsen</button>` : ''}
-          ${own ? '<button type="button" class="pf-btn quiet" id="pf-hr-reset">Använd tröskelpulsen igen</button>' : ''}
+          ${lthr?.value ? appMarkup`<button type="button" class="pf-btn quiet" id="pf-hr-fill">Fyll i från tröskelpulsen</button>` : ''}
+          ${own ? appMarkup('<button type="button" class="pf-btn quiet" id="pf-hr-reset">Använd tröskelpulsen igen</button>') : ''}
         </div>
         <div class="pf-save"><span id="pf-hr-msg" role="status"></span><button type="submit" class="pf-btn">Spara pulszonerna</button></div>
       </form>`;
@@ -236,11 +237,11 @@
       friel(lthr.value, Number(form.elements.maxHr.value) || null).forEach((z, i) => {
         form.elements[`min${i}`].value = z.min; form.elements[`max${i}`].value = z.max;
       });
-      status('pf-hr-msg', 'Ifyllt från tröskelpulsen. Spara för att använda zonerna.');
+      status('pf-hr-msg', appText('Ifyllt från tröskelpulsen. Spara för att använda zonerna.'));
     });
     $('pf-hr-reset')?.addEventListener('click', async () => {
-      status('pf-hr-msg', 'Sparar…');
-      try { await saveProfile({ hrZones: [] }); renderHr(); status('pf-hr-msg', 'Planen använder tröskelpulsen igen.', 'good'); }
+      status('pf-hr-msg', appText('Sparar…'));
+      try { await saveProfile({ hrZones: [] }); renderHr(); status('pf-hr-msg', appText('Planen använder tröskelpulsen igen.'), 'good'); }
       catch (error) { status('pf-hr-msg', error.message, 'bad'); }
     });
     form.addEventListener('submit', async event => {
@@ -248,12 +249,12 @@
       const f = form.elements;
       const hrZones = [0, 1, 2, 3, 4].map(i => ({ min: f[`min${i}`].value, max: f[`max${i}`].value }));
       const empty = hrZones.every(z => !z.min && !z.max);
-      status('pf-hr-msg', 'Sparar…');
+      status('pf-hr-msg', appText('Sparar…'));
       try {
         await saveProfile({ maxHr: f.maxHr.value || null, restingHr: f.restingHr.value || null,
           hrZones: empty ? [] : hrZones.map(z => ({ min: Number(z.min), max: Number(z.max) })) });
         renderHr();
-        status('pf-hr-msg', 'Sparat. Nya pass får pulsen från dina zoner.', 'good');
+        status('pf-hr-msg', appText('Sparat. Nya pass får pulsen från dina zoner.'), 'good');
       } catch (error) { status('pf-hr-msg', error.message, 'bad'); }
     });
   }
@@ -269,31 +270,31 @@
       const mine = own[z.key];
       // Platshållaren visar VDOT-tempot när zonen inte är egen.
       const ph = (sec, fallback) => mine ? '' : auto && auto.source !== 'manual' ? fmtSec(sec) : fallback;
-      return `<div class="pf-zone pf-pace" data-own="${Boolean(mine)}">
+      return appMarkup`<div class="pf-zone pf-pace" data-own="${Boolean(mine)}">
           <span class="pf-zone-name"><b>${esc(z.label)}</b><small>${esc(z.sub)}</small></span>
           <input name="${z.key}-fast" inputmode="numeric" placeholder="${esc(ph(auto?.lowSec, 'snabb'))}" value="${esc(mine?.fast || '')}" aria-label="${esc(z.label)} snabbast">
           <span class="pf-dash">–</span>
           <input name="${z.key}-slow" inputmode="numeric" placeholder="${esc(ph(auto?.highSec, 'lugn'))}" value="${esc(mine?.slow || '')}" aria-label="${esc(z.label)} långsammast">
         </div>`;
     }).join('');
-    $('pf-pace').innerHTML = `
+    $('pf-pace').innerHTML = appMarkup`
       <section class="sd-card pf-state" data-own="${ownCount > 0}">
-        <b>${ownCount ? `Planen använder ${ownCount === PACES.length ? 'dina egna fartzoner' : 'dina egna zoner där du har fyllt i'}` : 'Planen använder VDOT-tempona'}</b>
-        <small>${ownCount ? 'Tomma rader följer VDOT.' : `VDOT ${String(state.phys?.vdot?.value ?? '–').replace('.', ',')}. Fyll i en rad för att ersätta just den zonen.`}</small>
+        <b>${ownCount ? appText`Planen använder ${ownCount === PACES.length ? appText('dina egna fartzoner') : appText('dina egna zoner där du har fyllt i')}` : appText('Planen använder VDOT-tempona')}</b>
+        <small>${ownCount ? appText('Tomma rader följer VDOT.') : appText`VDOT ${String(state.phys?.vdot?.value ?? '–').replace('.', ',')}. Fyll i en rad för att ersätta just den zonen.`}</small>
       </section>
       <form class="sd-card pf-form" id="pf-pace-form">
         <div class="pf-pace-head"><span></span><small>snabbast</small><span></span><small>långsammast</small></div>
         <div class="pf-zones">${rows}</div>
         <p class="ps-note">Skriv tempo som min:sek per km, till exempel 3:55. Grå siffror är VDOT-tempot som gäller om raden är tom.</p>
-        <div class="pf-actions">${ownCount ? '<button type="button" class="pf-btn quiet" id="pf-pace-reset">Använd VDOT för alla</button>' : ''}</div>
+        <div class="pf-actions">${ownCount ? appMarkup('<button type="button" class="pf-btn quiet" id="pf-pace-reset">Använd VDOT för alla</button>') : ''}</div>
         <div class="pf-save"><span id="pf-pace-msg" role="status"></span><button type="submit" class="pf-btn">Spara fartzonerna</button></div>
       </form>`;
     const form = $('pf-pace-form');
     $('pf-pace-reset')?.addEventListener('click', async () => {
-      status('pf-pace-msg', 'Sparar…');
+      status('pf-pace-msg', appText('Sparar…'));
       try {
         const keep = own.steady ? { steady: own.steady } : {};
-        await saveProfile({ paceZones: keep }); renderPace(); status('pf-pace-msg', 'Planen använder VDOT igen.', 'good');
+        await saveProfile({ paceZones: keep }); renderPace(); status('pf-pace-msg', appText('Planen använder VDOT igen.'), 'good');
       } catch (error) { status('pf-pace-msg', error.message, 'bad'); }
     });
     form.addEventListener('submit', async event => {
@@ -303,8 +304,8 @@
         const fast = form.elements[`${z.key}-fast`].value.trim(), slow = form.elements[`${z.key}-slow`].value.trim();
         if (fast || slow) paceZones[z.key] = { fast, slow };
       }
-      status('pf-pace-msg', 'Sparar…');
-      try { await saveProfile({ paceZones }); renderPace(); status('pf-pace-msg', 'Sparat. Nya pass får tempot från dina zoner.', 'good'); }
+      status('pf-pace-msg', appText('Sparar…'));
+      try { await saveProfile({ paceZones }); renderPace(); status('pf-pace-msg', appText('Sparat. Nya pass får tempot från dina zoner.'), 'good'); }
       catch (error) { status('pf-pace-msg', error.message, 'bad'); }
     });
   }
@@ -318,9 +319,9 @@
     const [rootId, render] = ROOMS[id] || [];
     const root = $(rootId);
     if (!root) return;
-    if (!root.innerHTML.trim()) root.innerHTML = '<p class="pf-muted">Hämtar…</p>';
+    if (!root.innerHTML.trim()) root.innerHTML = appMarkup('<p class="pf-muted">Hämtar…</p>');
     try { await load(id === 'profile'); render(); }
-    catch (error) { root.innerHTML = `<p class="pf-muted">${esc(error.message || 'Kunde inte hämtas.')}</p>`; }
+    catch (error) { root.innerHTML = `<p class="pf-muted">${esc(error.message || appText('Kunde inte hämtas.'))}</p>`; }
   };
 
   // Fysiologi och tester ligger kvar på profilsidan, under fliken Fysiologi.
