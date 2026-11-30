@@ -96,6 +96,13 @@ Trainyze has two frontends against the **same API** (`garmin_server.py`):
 - A lot of config (goal-related constants, load-per-km tables, phase boundaries) is still
   hardcoded in multiple places — see "Known hardcoded values" below before assuming a
   single source of truth exists.
+- **Watch-independent mobile app rule (`docs/DATAKONTRAKT.md`):** Everything new built for
+  the mobile app (`/app/`) must rely **only** on universal raw watch data (Apple Watch
+  minimum baseline: workout time/distance/GPS/laps/HR, sleep duration/stages/times, resting HR,
+  HRV, steps) — never vendor-computed metrics like Garmin Body Battery, Training Readiness,
+  Garmin Stress/Sleep Score, `activityTrainingLoad`, `hrTimeInZone_1..5`, Garmin VO₂max,
+  Endurance Score, or Garmin Race Predictions. Always compare HRV relatively (`ln(HRV)` vs
+  rolling 28-day baseline) since Apple Watch reports SDNN while Garmin/Polar/WHOOP report RMSSD.
 
 ## Stack / key pieces
 

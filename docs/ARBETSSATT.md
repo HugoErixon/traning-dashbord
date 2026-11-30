@@ -15,9 +15,13 @@ Skrivet 2026-11-28 på stationären, för att fortsätta likadant på laptopen
    och committar och pushar direkt.
 4. **Allt nytt är regelbaserat.** Daniels VDOT, Seilers 80/20 och den norska tröskelmodellen.
    Inga AI-anrop, inga AI-knappar.
-5. **Nytt läggs i egna filer** per område. `app.js` växer inte; där ändras bara
+5. **Allt nytt är klockoberoende (`docs/DATAKONTRAKT.md`).** Bygg bara på universell rådata
+   (miniminivå Apple Watch: passens tid/distans/GPS/varv/puls, sömntid/stadier, vilopuls,
+   HRV och steg) — aldrig på Garmins egna poäng (Body Battery, Training Readiness, Garmins
+   stress/sömnpoäng, `activityTrainingLoad` m.m.). Använd Trainyzes egna motorer.
+6. **Nytt läggs i egna filer** per område. `app.js` växer inte; där ändras bara
    `NAV_SECTION` och en rad i `goto()`.
-6. **Ingenting går live förrän Hugo säger "gör det live".** Betan uppdateras också bara på
+7. **Ingenting går live förrän Hugo säger "gör det live".** Betan uppdateras också bara på
    begäran.
 
 ## Vem gjorde vad den 2026-11-28
