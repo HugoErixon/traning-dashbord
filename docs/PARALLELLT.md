@@ -21,7 +21,10 @@ fungerar parallellt i alla tre mapparna. Första gången måste man logga in i v
 | Codex | **Profil** som löparprofil: om mig, föredragna träningsdagar, mål, egna puls- och tempozoner | Profil-sidan, profil-API |
 | Claude | **Kropp**: Läget, Sömn, Känningar, Vanor | `public/app/kropp.js`, `public/app/kropp.css`, Kropp-sidorna i `index.html` |
 
-Gemensam princip: allt nytt ska bygga på inbyggda funktioner och regler, inte på AI-anrop.
+Gemensam princip: allt nytt ska bygga på inbyggda funktioner och regler, inte på AI-anrop,
+och bara använda universell klock-rådata enligt [DATAKONTRAKT.md](DATAKONTRAKT.md)
+(miniminivå Apple Watch — aldrig Garmins Body Battery, Training Readiness, Garmin-stress,
+Garmin-sömnpoäng eller `activityTrainingLoad`).
 
 ### Startsidan och topbaren (gäller alla agenter, sedan 2026-11-28)
 
