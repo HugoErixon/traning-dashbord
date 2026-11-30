@@ -1,0 +1,139 @@
+"""Tester för den klockoberoende stressmodellen (stress_model.py) och API-integrationen."""
+
+from datetime import date, timedelta
+import os
+import unittest
+from unittest import mock
+
+from werkzeug.security import generate_password_hash
+
+
+os.environ['APP_TESTING'] = '1'
+os.environ['SESSION_SECRET'] = 'test-session-secret-with-at-least-32-characters'
+os.environ['SESSION_COOKIE_SECURE'] = 'false'
+os.environ['USERS'] = f'hugo:{generate_password_hash("test-password")}'
+os.environ['DATABASE_URL'] = 'postgresql://unused-in-tests@127.0.0.1:1/unused-in-tests'
+
+import garmin_server  # noqa: E402
+import stress_model  # noqa: E402
+from security import parse_users  # noqa: E402
+from user_store import MemoryUserStore  # noqa: E402
+
+
+MIN_MS = 60_000
+BASE_MS = 1_795_993_200_000  # 2026-11-30 00:00 Stockholm (UTC+1)
+
+
+class IntradayStressModelTests(unittest.TestCase):
+    def test_masks_steps_and_activities_and_scores_sedentary_buckets(self):
+        # Kvart 0 (vila: 48 bpm), kvart 1 (hög vilopuls: 78 bpm),
+        # kvart 2 (många steg -> aktivitet), kvart 3 (inom träningspass -> aktivitet)
+        hr_samples = []
+        for q, bpm in [(0, 48), (1, 78), (2, 115), (3, 145)]:
+            for m in range(0, 14, 2):
+                hr_samples.append([BASE_MS + (q * 15 + m) * MIN_MS, bpm])
+
+        step_buckets = [
+            {'startGMT': '2026-11-29T23:00:00.0', 'steps': 0},
+            {'startGMT': '2026-11-29T23:15:00.0', 'steps': 10},
+            {'startGMT': '2026-11-29T23:30:00.0', 'steps': 950},
+        ]
+        activity_windows = [
+            (BASE_MS + 45 * MIN_MS, BASE_MS + 60 * MIN_MS),
+        ]
+
+        res = stress_model.compute_intraday_stress(
+            hr_samples,
+            step_buckets=step_buckets,
+            activity_windows=activity_windows,
+            rhr_base=50.0,
+        )
+        self.assertEqual(res['source'], 'trainyze')
+        curve = res['day']['curve']
+        self.assertEqual(len(curve), 4)
+        self.assertLessEqual(curve[0][1], 25)       # vila
+        self.assertGreater(curve[1][1], 65)         # förhöjd stillasittande puls
+        self.assertIsNone(curve[2][1])              # steg > 35 -> aktivitet
+        self.assertIsNone(curve[3][1])              # träningsfönster -> aktivitet
+        self.assertEqual(res['day']['activityMin'], 28)
+        self.assertGreater(res['day']['minutes']['rest'], 0)
+
+    def test_blends_overnight_hrv_readings(self):
+        hr_samples = [[BASE_MS + m * MIN_MS, 50] for m in range(0, 14, 2)]
+        low_hrv = [{'readingTimeGMT': '2026-11-29T23:05:00.0', 'hrvValue': 38}]
+        high_hrv = [{'readingTimeGMT': '2026-11-29T23:05:00.0', 'hrvValue': 90}]
+
+        res_low = stress_model.compute_intraday_stress(
+            hr_samples, rhr_base=50.0, hrv_readings=low_hrv, hrv_base_ln=4.1, hrv_sd_ln=0.15,
+        )
+        res_high = stress_model.compute_intraday_stress(
+            hr_samples, rhr_base=50.0, hrv_readings=high_hrv, hrv_base_ln=4.1, hrv_sd_ln=0.15,
+        )
+        self.assertGreater(res_low['avg'], res_high['avg'])
+
+
+class DailyStressSeriesTests(unittest.TestCase):
+    def test_causal_baseline_warmup_and_stress_response(self):
+        start = date(2026, 11, 1)
+        health = []
+        acts = []
+        for i in range(12):
+            d = (start + timedelta(days=i)).isoformat()
+            if i == 10:
+                # Sliten dag: låg HRV, hög RHR, kort sömn + hårt pass
+                health.append({'date': d, 'hrv_avg': 38, 'resting_hr': 56, 'sleep_hours': 5.5})
+                acts.append({'date': d, 'raw': {'duration': 3600, 'averageHR': 170, 'maxHR': 190}})
+            elif i == 11:
+                # Återhämtad dag: hög HRV, låg RHR, god sömn, vila
+                health.append({'date': d, 'hrv_avg': 82, 'resting_hr': 46, 'sleep_hours': 8.8})
+            else:
+                health.append({'date': d, 'hrv_avg': 65, 'resting_hr': 49, 'sleep_hours': 7.5})
+                if i % 2 == 0:
+                    acts.append({'date': d, 'raw': {'duration': 2400, 'averageHR': 142, 'maxHR': 175}})
+
+        out = stress_model.compute_daily_stress_series(health, acts)
+        # Första 7 dagarna är uppvärmning
+        self.assertIsNone(out['by_date'][start.isoformat()]['score'])
+        self.assertIsNone(out['by_date'][(start + timedelta(days=6)).isoformat()]['score'])
+        # Dag 10 ska ha tydligt högre stress än dag 11
+        s_hard = out['by_date'][(start + timedelta(days=10)).isoformat()]['score']
+        s_easy = out['by_date'][(start + timedelta(days=11)).isoformat()]['score']
+        self.assertIsNotNone(s_hard)
+        self.assertIsNotNone(s_easy)
+        self.assertGreater(s_hard, s_easy + 15)
+
+
+class StressHistoryEndpointTests(unittest.TestCase):
+    def setUp(self):
+        garmin_server.app.config.update(TESTING=True, PROPAGATE_EXCEPTIONS=False)
+        garmin_server.LOGIN_LIMITER.clear()
+        garmin_server.USER_STORE = MemoryUserStore(parse_users(os.environ['USERS']))
+        garmin_server.refresh_users()
+        self.client = garmin_server.app.test_client()
+        self.client.post('/api/login', json={'username': 'hugo', 'password': 'test-password'})
+
+    def test_stress_history_uses_trainyze_source_and_live_cache(self):
+        today = date.today().isoformat()
+        yesterday = (date.today() - timedelta(days=1)).isoformat()
+        fake_ctx = {
+            'by_date': {yesterday: {'score': 27}, today: {'score': 31}},
+            'values': [{'date': yesterday, 'value': 27}, {'date': today, 'value': 31}],
+        }
+        live_health = {
+            'date': today,
+            'stress': {'avg': 39, 'max': 78, 'source': 'trainyze'},
+        }
+        with mock.patch.object(garmin_server, '_trainyze_stress_context', return_value=(fake_ctx, [])), \
+             mock.patch.object(garmin_server, 'get_cache', return_value=(live_health, 1000.0)):
+            resp = self.client.get('/api/health/stress-history?days=30')
+        self.assertEqual(resp.status_code, 200)
+        body = resp.get_json()
+        self.assertEqual(body['source'], 'trainyze')
+        self.assertEqual(body['values'], [
+            {'date': yesterday, 'value': 27},
+            {'date': today, 'value': 39},
+        ])
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -36,6 +36,7 @@ import runner_profile
 import niggles
 import strength_program
 import weekly_report
+import stress_model
 from plan_changes import PLAN_CHANGE_SCHEMA, InvalidPlanChange, validate_proposal
 from apscheduler.schedulers.background import BackgroundScheduler
 try:
@@ -4825,7 +4826,7 @@ def _fetch_live_health(user_id, username):
     sleep     = safe_health_fetch('sleep', {}, lambda: client.get_sleep_data(today))
     hrv       = safe_health_fetch('hrv', {}, lambda: client.get_hrv_data(today))
     bb        = safe_health_fetch('body battery', [], lambda: client.get_body_battery(today, today))
-    stress    = safe_health_fetch('stress', {}, lambda: client.get_stress_data(today))
+    steps     = safe_health_fetch('steps', [], lambda: client.get_steps_data(today))
     readiness = safe_health_fetch('training readiness', [], lambda: client.get_training_readiness(today))
     hr        = safe_health_fetch('heart rates', {}, lambda: client.get_heart_rates(today))
     resp      = safe_health_fetch('respiration', {}, lambda: client.get_respiration_data(today))
@@ -4835,7 +4836,7 @@ def _fetch_live_health(user_id, username):
     sleep = sleep if isinstance(sleep, dict) else {}
     hrv = hrv if isinstance(hrv, dict) else {}
     bb = bb if isinstance(bb, list) else []
-    stress = stress if isinstance(stress, dict) else {}
+    steps = steps if isinstance(steps, list) else []
     readiness = readiness if isinstance(readiness, list) else []
     hr = hr if isinstance(hr, dict) else {}
     resp = resp if isinstance(resp, dict) else {}
@@ -4877,6 +4878,32 @@ def _fetch_live_health(user_id, username):
     avg_spo2 = spo2.get('averageSpO2')
     if avg_spo2: avg_spo2 = round(avg_spo2)
 
+    stress_ctx, stress_acts = _trainyze_stress_context(user_id, days=35, extra_today={
+        'date': today,
+        'hrv_avg': hrv_ln,
+        'resting_hr': hr.get('restingHeartRate'),
+        'sleep_hours': round(total_sleep_sec / 3600, 2) if total_sleep_sec else None,
+    })
+    day_ctx = stress_ctx['by_date'].get(today) or {}
+    rhr_base = day_ctx.get('rhr_base') or hr.get('lastSevenDaysAvgRestingHeartRate') or hr.get('restingHeartRate')
+    computed_stress = stress_model.compute_intraday_stress(
+        hr.get('heartRateValues') or [],
+        step_buckets=steps,
+        activity_windows=_activity_windows_for_day(stress_acts, today),
+        rhr_base=rhr_base,
+        hrv_readings=hrv.get('hrvReadings') or [],
+        hrv_base_ln=day_ctx.get('hrv_base_ln'),
+        hrv_sd_ln=day_ctx.get('hrv_sd_ln'),
+        morning_z=day_ctx.get('z_total') or 0.0,
+    )
+    if computed_stress is None:
+        computed_stress = {
+            'avg': day_ctx.get('score'),
+            'max': None,
+            'day': None,
+            'source': 'trainyze_daily',
+        }
+
     result = {
         'date': today,
         'readiness':   {'score': ready.get('score'), 'level': ready.get('level'), 'feedback': ready.get('feedbackShort')},
@@ -4896,8 +4923,7 @@ def _fetch_live_health(user_id, username):
                         'startGMT': s.get('sleepStartTimestampGMT'),
                         'endGMT':   s.get('sleepEndTimestampGMT')},
         'bodyBattery': {'current': bb_now, 'max': bb_max, 'charged': bb_today.get('charged'), 'drained': bb_today.get('drained')},
-        'stress':      {'avg': stress.get('avgStressLevel'), 'max': stress.get('maxStressLevel'),
-                        'day': _stress_breakdown(stress)},
+        'stress':      computed_stress,
         'respiration': {'avg': round(avg_resp) if avg_resp else None, 'sleepAvg': round(sleep_resp) if sleep_resp else None},
         'spo2':        {'avg': avg_spo2, 'min': spo2.get('lowestSpO2')},
         'daily':       _daily_activity(summary),
@@ -4953,12 +4979,78 @@ def _fetch_live_health(user_id, username):
     return result
 
 
+def _trainyze_stress_context(user_id, days=60, extra_today=None):
+    """Beräkna Trainyzes Garmin-oberoende stressserie från rå hälsodata + pass."""
+    health_rows = []
+    acts = []
+    if not APP_TESTING:
+        since = (date.today() - timedelta(days=days + 32)).isoformat()
+        try:
+            with db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute('''SELECT date, hrv_avg, resting_hr, sleep_hours
+                                   FROM health_history
+                                   WHERE user_id=%s AND date >= %s
+                                   ORDER BY date''', (user_id, since))
+                    health_rows = [
+                        {'date': r[0], 'hrv_avg': r[1], 'resting_hr': r[2], 'sleep_hours': r[3]}
+                        for r in cur.fetchall()
+                    ]
+                    cur.execute('''SELECT date, raw FROM activities
+                                   WHERE user_id=%s AND date >= %s
+                                   ORDER BY date''', (user_id, since))
+                    acts = [{'date': r[0], 'raw': r[1]} for r in cur.fetchall()]
+        except Exception:
+            health_rows, acts = [], []
+
+    if extra_today and extra_today.get('date'):
+        t_date = extra_today['date']
+        by_d = {r['date']: dict(r) for r in health_rows if r.get('date')}
+        merged = by_d.get(t_date, {'date': t_date})
+        for k in ('hrv_avg', 'resting_hr', 'sleep_hours'):
+            if extra_today.get(k) is not None:
+                merged[k] = extra_today[k]
+        by_d[t_date] = merged
+        health_rows = [by_d[k] for k in sorted(by_d)]
+
+    return stress_model.compute_daily_stress_series(health_rows, acts), acts
+
+
+def _activity_windows_for_day(activities, day_str):
+    """Returnerar (start_ms, end_ms) i UTC epok-ms för pass som startat på day_str."""
+    windows = []
+    for act in activities or []:
+        raw = act.get('raw') if isinstance(act.get('raw'), dict) else act
+        start_raw = str(raw.get('startTimeLocal') or act.get('date') or '')[:19]
+        if not start_raw.startswith(day_str):
+            continue
+        dur_sec = None
+        try:
+            dur_sec = float(raw.get('duration'))
+        except (TypeError, ValueError):
+            dur_sec = None
+        if not dur_sec or dur_sec <= 0:
+            continue
+        dt = None
+        for fmt in ('%Y-%m-%dT%H:%M:%S', '%Y-%m-%d %H:%M:%S'):
+            try:
+                dt = datetime.strptime(start_raw, fmt).replace(tzinfo=LOCAL_TZ)
+                break
+            except ValueError:
+                continue
+        if dt is not None:
+            s_ms = int(dt.timestamp() * 1000)
+            windows.append((s_ms, s_ms + int(dur_sec * 1000)))
+    return windows
+
+
 @app.get('/api/health')
 def health_data():
     today = date.today().isoformat()
     row = get_cache('health', uid())
     if row and (time.time() - row[1]) < 10 * 60 and has_health_payload(row[0]) and (
-            not health_sleep_is_fallback(row[0]) or has_sleep_levels(row[0])):
+            not health_sleep_is_fallback(row[0]) or has_sleep_levels(row[0])) and (
+            (row[0].get('stress') or {}).get('source') in ('trainyze', 'trainyze_daily')):
         return jsonify(row[0])
 
     if not _garmin_connected(uname()):
@@ -4970,6 +5062,11 @@ def health_data():
                 snapshot['source'] = 'intervals' if _intervals_connected(uname()) else 'samsung'
             else:
                 snapshot['notConnected'] = True
+            stress_ctx, _ = _trainyze_stress_context(uid(), days=35)
+            snap_date = snapshot.get('sourceDate') or today
+            day_score = (stress_ctx['by_date'].get(snap_date) or {}).get('score')
+            if day_score is not None:
+                snapshot['stress'] = {'avg': day_score, 'max': None, 'source': 'trainyze_daily'}
             return jsonify(snapshot)
         return jsonify({
             'date': today, 'fallback': True, 'notConnected': True,
@@ -5020,20 +5117,23 @@ def health_spark():
 @app.get('/api/health/stress-history')
 def health_stress_history():
     days = max(7, min(90, int(request.args.get('days', 30))))
+    today_str = date.today().isoformat()
     start = (date.today() - timedelta(days=days)).isoformat()
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute('''
-                SELECT date, stress_avg
-                FROM health_history
-                WHERE user_id=%s AND date >= %s AND stress_avg IS NOT NULL
-                ORDER BY date
-            ''', (uid(), start))
-            rows = cur.fetchall()
-    values = [{'date': r[0], 'value': r[1]} for r in rows]
+    stress_ctx, _ = _trainyze_stress_context(uid(), days=days)
+    by_date = {v['date']: v['value'] for v in stress_ctx['values'] if v['date'] >= start}
+
+    cached = get_cache('health', uid())
+    if cached and isinstance(cached[0], dict):
+        c_stress = cached[0].get('stress') or {}
+        if c_stress.get('source') in ('trainyze', 'trainyze_daily') and c_stress.get('avg') is not None:
+            c_date = cached[0].get('date') or today_str
+            if c_date >= start:
+                by_date[c_date] = c_stress['avg']
+
+    values = [{'date': d, 'value': by_date[d]} for d in sorted(by_date)]
     nums = [v['value'] for v in values if v['value'] is not None]
     avg = round(sum(nums) / len(nums), 1) if nums else None
-    return jsonify({'days': days, 'avg': avg, 'values': values})
+    return jsonify({'days': days, 'avg': avg, 'values': values, 'source': 'trainyze'})
 
 
 # Garmins personbästa (get_personal_record). typeId → distans för löpning;
