@@ -234,7 +234,7 @@
         const km = (a.distance || 0) / 1000;
         const min = Math.round((a.duration || a.elapsedDuration || 0) / 60);
         const time = String(a.startTimeLocal || '').slice(11, 16);
-        return [listMode && time ? 'kl. ' + time : '', km > 0 ? num(km.toFixed(1)) + ' km' : '', min ? min + ' min' : ''].filter(Boolean).join(' · ');
+        return [listMode && time ? appText`kl. ${time}` : '', km > 0 ? num(km.toFixed(1)) + ' km' : '', min ? min + ' min' : ''].filter(Boolean).join(' · ');
       };
       const iconOf = a => ({bike:'bike', lift:'lift'})[calendarActivityType(a)] || 'run';
       const row = (a, attrs = '') => `
@@ -365,10 +365,10 @@
         const weeks = t.weeksLeft != null ? Math.round(t.weeksLeft) : null;
         goal = appMarkup`<span class="st-goal-target-box" data-tone="${t.reached ? 'good' : 'watch'}">
           <small>Mål</small><strong>${esc(t.time)}</strong><small>${esc(gap)}</small>
-          ${weeks != null ? `<small>${weeks} ${weeks === 1 ? appText('vecka') : appText('veckor')} kvar</small>` : ''}</span>`;
+          ${weeks != null ? `<small>${appText`${weeks} ${weeks === 1 ? appText('vecka') : appText('veckor')} kvar`}</small>` : ''}</span>`;
       }
       root.innerHTML = `
-        <span class="st-pass-kicker">${esc(main.label)} just nu</span>
+        <span class="st-pass-kicker">${esc(main.label)}</span>
         <span class="st-goal-row">
           <span class="st-goal-now">
             <strong>${esc(main.time)}</strong>
@@ -396,7 +396,7 @@
     home: appText('Idag'), morning: appText('Morgon'), overview: appText('Översikt'), upcoming: 'Plan', physiology: appText('Fysiologi'),
     intensity: appText('Intensitet'), strength: appText('Styrka'), analysis: appText('Utveckling'), health: appText('Läget'), sleep: appText('Sömn'),
     niggles: appText('Känningar'), habits: appText('Vanor'), settings: appText('Profil'), climate: appText('Klimat'),
-    trainingstatus: appText('Träningsstatus'), stress: 'Stress', night: appText('Sömn'), prognosis: appText('Mot målet'), cns: 'CNS',
+    trainingstatus: appText('Träningsstatus'), stress: 'Stress', night: appText('Sömn'), prognosis: appText('Loppprognos'), cns: 'CNS',
     running: appText('Löpning'), planroom: appText('Planen'), calendar: appText('Kalendern'), heart: appText('Hjärta'), food: appText('Kost'), recovery: appText('Återhämtning'), breath: appText('Andning'), stprogram: appText('Programmet'), stlog: appText('Passen'), stprogress: appText('Utveckling'), strecords: appText('Rekord'), me: appText('Min sida'), profile: appText('Mål och profil'), pfgoal: appText('Mål'), pfprefs: appText('Önskemål'), pfhr: appText('Pulszoner'), pfpace: appText('Fartzoner'), prefs: appText('Inställningar'), prefslook: appText('Utseende'), prefslanguage: appText('Språk'), prefsconnect: appText('Anslutningar'), prefsnotify: appText('Notiser'), prefstools: appText('Verktyg'), prefsaccount: appText('Konto'), 'strength-tab': appText('Styrka'), 'health-tab': appText('Hälsa'),
   };
   const trail = [];
