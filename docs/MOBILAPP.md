@@ -179,6 +179,13 @@ Tryck på ett planerat pass (kalendern, veckokortet eller startsidan). Under dat
 I mockläget (`node tools/iphone-sim.mjs` utan flagga) fungerar flytten mot påhittad data.
 Betan behöver `PREMIUM_FOR_ALL=true` i `~/trainyze-beta/.env` för att alla testare ska ha funktionen.
 
+## Snabb data (2026-11-30)
+
+`public/app/snabbdata.js` visar senast hämtade data direkt när en sida öppnas eller appen laddas om, och
+hämtar ny data i bakgrunden. Ikonen för att ladda om i topbaren snurrar medan det pågår. Om datan har ändrats
+ritas sidan om. Cachen finns per användare i webbläsarens Cache Storage och töms vid utloggning.
+Undantag och regler står i `AGENTS.md`.
+
 ## Ta bort pass (2026-11-30, ingår för alla)
 
 `public/app/tabort.js` lägger **Ta bort passet** längst ner i två rutor. Inget tas bort förrän man

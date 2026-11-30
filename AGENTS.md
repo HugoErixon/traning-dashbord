@@ -269,6 +269,14 @@ Trainyze has two frontends against the **same API** (`garmin_server.py`):
   **Premium:** `_premium_status()` — there is no payment yet. `PREMIUM_FOR_ALL=true` (set on the beta) opens it
   for everyone, otherwise user ids in `PREMIUM_USERS` (default `1`). `/api/session` and `/api/login` return
   `premium`; the server answers **402 `premium_required`**, the app only shows a locked card.
+- **Stale-while-revalidate in the app (`public/app/snabbdata.js`, since 2026-11-30):** wraps `window.fetch`;
+  every GET `/api/*` is stored in Cache Storage (`trainyze-data:<username>`) and served instantly next time while a
+  background request refreshes it. If the new body differs, the active page is re-rendered via `goto(id)` (scroll
+  kept; skipped while typing or with a dialog open) and the topbar reload icon spins while requests are pending.
+  Always network: auth/connect/sync/push/assistant/`climate` (live), `?refresh=1`, payloads with `refreshing: true`
+  (polled), and every GET for 15 s after a POST/PUT/PATCH/DELETE so a save shows up at once. Responses < 10 s old
+  are reused without asking again (that is what stops the re-render from looping). `performLogout()` clears it.
+  `sw.js` still caches nothing.
 - **Deleting sessions (`public/app/tabort.js`, since 2026-11-30, not premium):** `DELETE /api/plan/<id>` removes a
   plan row (any status). `DELETE /api/activities/<id>` removes a done session from Trainyze only (Garmin/Strava keep
   it): the id goes into `deleted_activities (user_id, activity_id)`, and `_without_deleted()` filters it out in
