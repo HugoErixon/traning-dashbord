@@ -1746,8 +1746,8 @@ def secure_response(response):
     response.headers['Content-Security-Policy'] = (
         "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; "
         "script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-        "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://tile.openstreetmap.org; "
-        "connect-src 'self'; "
+        "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://tile.openstreetmap.org; "
+        "connect-src 'self' https://tiles.openfreemap.org; "
         "form-action 'self'"
     )
     if request.path.startswith('/api/'):

@@ -1406,8 +1406,6 @@ function executeAction(trigger, event) {
   else if (action === 'open-ai-control') location.href = '/ai';
   else if (action === 'refresh-data') refreshData();
   else if (action === 'save-adaptive-checkin') saveAdaptiveCheckin();
-  else if (action === 'set-activity-feeling') setActivityFeeling(Number(trigger.dataset.value));
-  else if (action === 'save-activity-feedback') saveActivityFeedback();
   else if (action === 'fill-belt-speeds') fillBeltSpeeds();
   else if (action === 'save-belt-speeds') saveBeltSpeeds();
   else if (action === 'sync-calendar') syncGcal();
@@ -1417,7 +1415,6 @@ function executeAction(trigger, event) {
     Number(trigger.dataset.activityId), trigger.dataset.activitySource);
   else if (action === 'open-today-activity') openTodayActivity();
   else if (action === 'close-activity') closeActivityDetails();
-  else if (action === 'retry-activity-ai') retryActivityAiOverview();
   else if (action === 'activity-map-expand') toggleActivityMapExpanded();
   else if (action === 'activity-map-zoom-in') zoomActivityMap(1);
   else if (action === 'activity-map-zoom-out') zoomActivityMap(-1);
@@ -5845,11 +5842,7 @@ document.addEventListener('keydown', event => {
   let activityDetailRequest = 0;
   let activityModalPreviousFocus = null;
   let activityMapState = null;
-  let activeActivityAi = null;
-  const ACTIVITY_MAP_TILE_SIZE = 256;
-  const ACTIVITY_MAP_MIN_ZOOM = 3;
-  const ACTIVITY_MAP_MAX_ZOOM = 18;
-
+  let activeActivity = null;
   function formatActivityDuration(seconds) {
     if (seconds == null) return '–';
     const total = Math.max(0, Math.round(Number(seconds)));
@@ -5899,221 +5892,126 @@ document.addEventListener('keydown', event => {
         && point.lon >= -180 && point.lon <= 180);
   }
 
-  function activityMapWorldPoint(point, zoom) {
-    const sinLatitude = Math.sin(point.lat * Math.PI / 180);
-    const worldSize = ACTIVITY_MAP_TILE_SIZE * (2 ** zoom);
-    return {
-      x: ((point.lon + 180) / 360) * worldSize,
-      y: (.5 - Math.log((1 + sinLatitude) / (1 - sinLatitude)) / (4 * Math.PI)) * worldSize,
-    };
+  // ─── KARTAN ───
+  // MapLibre (vektorkarta, public/app/vendor/) med OpenFreeMaps stilar: fri att
+  // använda, ingen nyckel. Biblioteket laddas först när ett pass öppnas.
+  const MAPLIBRE_DIR = '/app/vendor/maplibre-5.24.1';
+  let maplibreLoading = null;
+
+  function loadMaplibre() {
+    if (window.maplibregl) return Promise.resolve(window.maplibregl);
+    if (!maplibreLoading) {
+      maplibreLoading = new Promise((resolve, reject) => {
+        const css = document.createElement('link');
+        css.rel = 'stylesheet';
+        css.href = `${MAPLIBRE_DIR}/maplibre-gl.css`;
+        document.head.appendChild(css);
+        const script = document.createElement('script');
+        script.src = `${MAPLIBRE_DIR}/maplibre-gl-csp.js`;
+        script.onload = () => {
+          window.maplibregl.setWorkerUrl(`${MAPLIBRE_DIR}/maplibre-gl-csp-worker.js`);
+          resolve(window.maplibregl);
+        };
+        script.onerror = () => { maplibreLoading = null; reject(new Error('Kartan kunde inte laddas.')); };
+        document.head.appendChild(script);
+      });
+    }
+    return maplibreLoading;
+  }
+
+  function activityMapStyleUrl() {
+    const light = document.documentElement.getAttribute('data-theme') === 'light';
+    return `https://tiles.openfreemap.org/styles/${light ? 'positron' : 'dark'}`;
   }
 
   function activityRouteMap(route) {
     if (normalizedActivityRoute(route).length < 2) {
       return '<div class="ad-map-empty">Ingen GPS-rutt registrerades för passet.</div>';
     }
-    return `<svg class="ad-map-canvas" role="img" aria-label="Interaktiv GPS-rutt för passet">
-        <g class="ad-map-tiles"></g>
-        <rect class="ad-map-shade"/>
-        <path class="ad-route-line-under" vector-effect="non-scaling-stroke"/>
-        <path class="ad-route-line" vector-effect="non-scaling-stroke"/>
-        <circle class="ad-route-pin ad-route-start" r="6" fill="var(--green)" vector-effect="non-scaling-stroke"/>
-        <circle class="ad-route-pin ad-route-end" r="6" fill="var(--red)" vector-effect="non-scaling-stroke"/>
-      </svg>
+    return `<div class="ad-map-canvas" role="img" aria-label="Interaktiv GPS-rutt för passet"></div>
       <div class="ad-map-controls" aria-label="Kartkontroller">
         <button type="button" data-action="activity-map-zoom-in" aria-label="Zooma in" title="Zooma in">+</button>
         <button type="button" data-action="activity-map-zoom-out" aria-label="Zooma ut" title="Zooma ut">−</button>
         <button type="button" data-action="activity-map-reset" aria-label="Visa hela rutten" title="Visa hela rutten">⌖</button>
       </div>
       <button class="ad-map-expand" type="button" data-action="activity-map-expand" aria-label="Öppna stor karta"><span>Öppna karta</span><b>↗</b></button>
-      <span class="ad-map-hint">Dra kartan · scrolla eller nyp för zoom</span>
-      <span class="ad-map-attribution"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a> · GARMIN GPS</span>`;
+      <span class="ad-map-attribution"><a href="https://openfreemap.org" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a></span>`;
   }
 
-  function renderActivityMap() {
+  function activityRouteBounds(route) {
+    const lons = route.map(point => point.lon), lats = route.map(point => point.lat);
+    return [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]];
+  }
+
+  function fitActivityMapToRoute(animate = true) {
     const state = activityMapState;
-    if (!state?.element?.isConnected) return;
-    const svg = state.element.querySelector('.ad-map-canvas');
-    if (!svg) return;
-    const width = Math.max(1, state.element.clientWidth);
-    const height = Math.max(1, state.element.clientHeight);
-    const worldSize = ACTIVITY_MAP_TILE_SIZE * (2 ** state.zoom);
-    state.centerX = ((state.centerX % worldSize) + worldSize) % worldSize;
-    state.centerY = Math.max(Math.min(height / 2, worldSize / 2),
-      Math.min(worldSize - height / 2, state.centerY));
-    const originX = state.centerX - width / 2;
-    const originY = state.centerY - height / 2;
-    const tileCount = 2 ** state.zoom;
-    const tileLayer = svg.querySelector('.ad-map-tiles');
-    const visibleTiles = new Set();
-    const existingTiles = new Map([...tileLayer.querySelectorAll('.ad-map-tile')]
-      .map(tile => [tile.dataset.tileKey, tile]));
-    const firstTileX = Math.floor(originX / ACTIVITY_MAP_TILE_SIZE);
-    const lastTileX = Math.floor((originX + width) / ACTIVITY_MAP_TILE_SIZE);
-    const firstTileY = Math.max(0, Math.floor(originY / ACTIVITY_MAP_TILE_SIZE));
-    const lastTileY = Math.min(tileCount - 1, Math.floor((originY + height) / ACTIVITY_MAP_TILE_SIZE));
-    for (let tileY = firstTileY; tileY <= lastTileY; tileY += 1) {
-      for (let tileX = firstTileX; tileX <= lastTileX; tileX += 1) {
-        const wrappedTileX = ((tileX % tileCount) + tileCount) % tileCount;
-        const tileKey = `${state.zoom}/${tileX}/${tileY}`;
-        visibleTiles.add(tileKey);
-        let tile = existingTiles.get(tileKey);
-        if (!tile) {
-          tile = document.createElementNS('http://www.w3.org/2000/svg', 'image');
-          tile.classList.add('ad-map-tile');
-          tile.dataset.tileKey = tileKey;
-          tile.setAttribute('href', `https://tile.openstreetmap.org/${state.zoom}/${wrappedTileX}/${tileY}.png`);
-          tile.setAttribute('width', String(ACTIVITY_MAP_TILE_SIZE));
-          tile.setAttribute('height', String(ACTIVITY_MAP_TILE_SIZE));
-          tileLayer.appendChild(tile);
-        }
-        tile.setAttribute('x', (tileX * ACTIVITY_MAP_TILE_SIZE - originX).toFixed(1));
-        tile.setAttribute('y', (tileY * ACTIVITY_MAP_TILE_SIZE - originY).toFixed(1));
-      }
-    }
-    existingTiles.forEach((tile, key) => { if (!visibleTiles.has(key)) tile.remove(); });
-    const routePoints = state.route.map(point => activityMapWorldPoint(point, state.zoom)).map(point => {
-      let x = point.x;
-      if (x - state.centerX > worldSize / 2) x -= worldSize;
-      if (state.centerX - x > worldSize / 2) x += worldSize;
-      return [x - originX, point.y - originY];
-    });
-    const path = routePoints.map((point, index) => `${index ? 'L' : 'M'}${point[0].toFixed(1)} ${point[1].toFixed(1)}`).join(' ');
-    const start = routePoints[0], end = routePoints.at(-1);
-    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
-    const shade = svg.querySelector('.ad-map-shade');
-    shade.setAttribute('width', String(width));
-    shade.setAttribute('height', String(height));
-    svg.querySelector('.ad-route-line-under').setAttribute('d', path);
-    svg.querySelector('.ad-route-line').setAttribute('d', path);
-    const startPin = svg.querySelector('.ad-route-start');
-    const endPin = svg.querySelector('.ad-route-end');
-    startPin.setAttribute('cx', start[0].toFixed(1));
-    startPin.setAttribute('cy', start[1].toFixed(1));
-    endPin.setAttribute('cx', end[0].toFixed(1));
-    endPin.setAttribute('cy', end[1].toFixed(1));
+    if (!state?.map) return;
+    const padding = state.element.classList.contains('is-expanded') ? 70 : 36;
+    state.map.fitBounds(activityRouteBounds(state.route), {padding, maxZoom:16, duration:animate ? 500 : 0});
   }
 
-  function scheduleActivityMapRender() {
-    const state = activityMapState;
-    if (!state || state.renderFrame) return;
-    state.renderFrame = requestAnimationFrame(() => {
-      if (activityMapState === state) {
-        state.renderFrame = 0;
-        renderActivityMap();
-      }
-    });
+  function zoomActivityMap(change) {
+    const map = activityMapState?.map;
+    if (!map) return;
+    if (change > 0) map.zoomIn(); else map.zoomOut();
   }
 
-  function fitActivityMapToRoute() {
-    const state = activityMapState;
-    if (!state) return;
-    const width = Math.max(280, state.element.clientWidth);
-    const height = Math.max(240, state.element.clientHeight);
-    const padding = state.element.classList.contains('is-expanded') ? 70 : 34;
-    let projected = [];
-    for (let zoom = ACTIVITY_MAP_MAX_ZOOM; zoom >= ACTIVITY_MAP_MIN_ZOOM; zoom -= 1) {
-      const candidate = state.route.map(point => activityMapWorldPoint(point, zoom));
-      const xs = candidate.map(point => point.x), ys = candidate.map(point => point.y);
-      if (Math.max(...xs) - Math.min(...xs) <= width - padding * 2
-          && Math.max(...ys) - Math.min(...ys) <= height - padding * 2) {
-        state.zoom = zoom;
-        projected = candidate;
-        break;
-      }
-    }
-    if (!projected.length) {
-      state.zoom = ACTIVITY_MAP_MIN_ZOOM;
-      projected = state.route.map(point => activityMapWorldPoint(point, state.zoom));
-    }
-    const xs = projected.map(point => point.x), ys = projected.map(point => point.y);
-    state.centerX = (Math.min(...xs) + Math.max(...xs)) / 2;
-    state.centerY = (Math.min(...ys) + Math.max(...ys)) / 2;
-    scheduleActivityMapRender();
+  function addActivityRouteLayers(map, route) {
+    const css = getComputedStyle(document.documentElement);
+    const color = name => css.getPropertyValue(name).trim();
+    const coordinates = route.map(point => [point.lon, point.lat]);
+    map.addSource('route', {type:'geojson', data:{type:'Feature', geometry:{type:'LineString', coordinates}}});
+    map.addSource('route-ends', {type:'geojson', data:{type:'FeatureCollection', features:[
+      {type:'Feature', properties:{end:'start'}, geometry:{type:'Point', coordinates:coordinates[0]}},
+      {type:'Feature', properties:{end:'finish'}, geometry:{type:'Point', coordinates:coordinates.at(-1)}},
+    ]}});
+    const lineLayout = {'line-join':'round', 'line-cap':'round'};
+    map.addLayer({id:'route-glow', type:'line', source:'route', layout:lineLayout,
+      paint:{'line-color':color('--accent'), 'line-width':12, 'line-opacity':.22, 'line-blur':6}});
+    map.addLayer({id:'route-casing', type:'line', source:'route', layout:lineLayout,
+      paint:{'line-color':color('--bg') || '#0b1220', 'line-width':6, 'line-opacity':.85}});
+    map.addLayer({id:'route-line', type:'line', source:'route', layout:lineLayout,
+      paint:{'line-color':color('--accent'), 'line-width':3.5}});
+    map.addLayer({id:'route-ends', type:'circle', source:'route-ends', paint:{
+      'circle-radius':6.5, 'circle-stroke-width':2.5, 'circle-stroke-color':color('--bg') || '#0b1220',
+      'circle-color':['match', ['get', 'end'], 'start', color('--green'), color('--red')],
+    }});
   }
 
-  function zoomActivityMap(change, clientX, clientY) {
-    const state = activityMapState;
-    if (!state) return;
-    const nextZoom = Math.max(ACTIVITY_MAP_MIN_ZOOM,
-      Math.min(ACTIVITY_MAP_MAX_ZOOM, state.zoom + change));
-    if (nextZoom === state.zoom) return;
-    const rect = state.element.getBoundingClientRect();
-    const anchorX = Number.isFinite(clientX) ? clientX - rect.left : rect.width / 2;
-    const anchorY = Number.isFinite(clientY) ? clientY - rect.top : rect.height / 2;
-    const scale = 2 ** (nextZoom - state.zoom);
-    state.centerX = (state.centerX + anchorX - rect.width / 2) * scale - anchorX + rect.width / 2;
-    state.centerY = (state.centerY + anchorY - rect.height / 2) * scale - anchorY + rect.height / 2;
-    state.zoom = nextZoom;
-    scheduleActivityMapRender();
-  }
-
-  function initializeActivityMap(route) {
+  async function initializeActivityMap(route) {
     const element = document.querySelector('#activity-detail-content .ad-route');
     const cleanRoute = normalizedActivityRoute(route);
     if (!element || cleanRoute.length < 2) return;
-    const state = {element, route:cleanRoute, zoom:ACTIVITY_MAP_MIN_ZOOM, centerX:0, centerY:0,
-      pointers:new Map(), dragStart:null, pinchDistance:0, renderFrame:0, resizeObserver:null};
+    const state = {element, route:cleanRoute, map:null};
     activityMapState = state;
-    element.addEventListener('wheel', event => {
-      event.preventDefault();
-      zoomActivityMap(event.deltaY < 0 ? 1 : -1, event.clientX, event.clientY);
-    }, {passive:false});
-    element.addEventListener('dblclick', event => {
-      if (event.target.closest('button,a')) return;
-      event.preventDefault();
-      zoomActivityMap(1, event.clientX, event.clientY);
+    let maplibregl;
+    try {
+      maplibregl = await loadMaplibre();
+    } catch (error) {
+      if (activityMapState === state) element.innerHTML = `<div class="ad-map-empty">${escapeHtml(error.message)}</div>`;
+      return;
+    }
+    if (activityMapState !== state || !element.isConnected) return;
+    const map = new maplibregl.Map({
+      container:element.querySelector('.ad-map-canvas'),
+      style:activityMapStyleUrl(),
+      bounds:activityRouteBounds(cleanRoute),
+      fitBoundsOptions:{padding:36, maxZoom:16},
+      attributionControl:false,
+      dragRotate:false,
+      pitchWithRotate:false,
+      cooperativeGestures:false,
     });
-    element.addEventListener('pointerdown', event => {
-      if (event.target.closest('button,a')) return;
-      element.setPointerCapture(event.pointerId);
-      state.pointers.set(event.pointerId, {x:event.clientX, y:event.clientY});
-      if (state.pointers.size === 1) {
-        state.dragStart = {id:event.pointerId, x:event.clientX, y:event.clientY,
-          centerX:state.centerX, centerY:state.centerY};
-        element.classList.add('is-dragging');
-      } else if (state.pointers.size === 2) {
-        const [first, second] = [...state.pointers.values()];
-        state.pinchDistance = Math.hypot(second.x - first.x, second.y - first.y);
-        state.dragStart = null;
-      }
+    map.touchZoomRotate.disableRotation();
+    state.map = map;
+    map.on('load', () => {
+      // Svenska ortnamn där OpenStreetMap har dem.
+      map.getStyle().layers.filter(layer => layer.type === 'symbol' && layer.layout?.['text-field'])
+        .forEach(layer => map.setLayoutProperty(layer.id, 'text-field',
+          ['coalesce', ['get', 'name:sv'], ['get', 'name'], ['get', 'name:latin']]));
+      addActivityRouteLayers(map, cleanRoute);
     });
-    element.addEventListener('pointermove', event => {
-      if (!state.pointers.has(event.pointerId)) return;
-      state.pointers.set(event.pointerId, {x:event.clientX, y:event.clientY});
-      if (state.pointers.size === 1 && state.dragStart?.id === event.pointerId) {
-        state.centerX = state.dragStart.centerX - (event.clientX - state.dragStart.x);
-        state.centerY = state.dragStart.centerY - (event.clientY - state.dragStart.y);
-        scheduleActivityMapRender();
-      } else if (state.pointers.size === 2) {
-        const [first, second] = [...state.pointers.values()];
-        const distance = Math.hypot(second.x - first.x, second.y - first.y);
-        const midpointX = (first.x + second.x) / 2;
-        const midpointY = (first.y + second.y) / 2;
-        if (distance > state.pinchDistance * 1.2) {
-          zoomActivityMap(1, midpointX, midpointY);
-          state.pinchDistance = distance;
-        } else if (distance < state.pinchDistance * .8) {
-          zoomActivityMap(-1, midpointX, midpointY);
-          state.pinchDistance = distance;
-        }
-      }
-    });
-    const endPointer = event => {
-      state.pointers.delete(event.pointerId);
-      if (state.pointers.size === 1) {
-        const [id, point] = [...state.pointers.entries()][0];
-        state.dragStart = {id, x:point.x, y:point.y, centerX:state.centerX, centerY:state.centerY};
-      } else if (!state.pointers.size) {
-        state.dragStart = null;
-        element.classList.remove('is-dragging');
-      }
-    };
-    element.addEventListener('pointerup', endPointer);
-    element.addEventListener('pointercancel', endPointer);
-    state.resizeObserver = new ResizeObserver(scheduleActivityMapRender);
-    state.resizeObserver.observe(element);
-    fitActivityMapToRoute();
+    map.on('error', event => console.warn('Kartan:', event?.error?.message || event));
   }
 
   function toggleActivityMapExpanded(forceClose = false) {
@@ -6128,15 +6026,64 @@ document.addEventListener('keydown', event => {
       button.querySelector('span').textContent = expanded ? 'Stäng karta' : 'Öppna karta';
       button.querySelector('b').textContent = expanded ? '×' : '↗';
     }
-    requestAnimationFrame(scheduleActivityMapRender);
+    requestAnimationFrame(() => { state.map?.resize(); fitActivityMapToRoute(false); });
     return expanded;
   }
 
   function destroyActivityMap() {
-    if (activityMapState?.resizeObserver) activityMapState.resizeObserver.disconnect();
-    if (activityMapState?.renderFrame) cancelAnimationFrame(activityMapState.renderFrame);
+    activityMapState?.map?.remove();
     activityMapState = null;
     document.body.classList.remove('activity-map-open');
+  }
+
+  // Graferna ska visa förloppet, inte varje sekunds brus. Pauser (glapp i
+  // mätserien) kläms ihop så att de inte blir raka streck, sedan glidande
+  // medel över tid två gånger (tempo via fart, så att stopp inte drar iväg
+  // kurvan), högst ~120 punkter och en mjuk kurva mellan dem.
+  const ACTIVITY_SMOOTH_SECONDS = {pace:60, heartRate:30, power:60, elevation:30};
+  const ACTIVITY_PAUSE_GAP = 20;
+
+  function activityBoxSmooth(times, values, windowSec) {
+    const out = [];
+    let from = 0, to = 0, sum = 0;
+    for (let i = 0; i < values.length; i += 1) {
+      while (to < values.length && times[to] <= times[i] + windowSec / 2) { sum += values[to]; to += 1; }
+      while (times[from] < times[i] - windowSec / 2) { sum -= values[from]; from += 1; }
+      out.push(sum / Math.max(1, to - from));
+    }
+    return out;
+  }
+
+  function smoothActivitySeries(data, key) {
+    const times = [];
+    let moving = 0;
+    data.forEach((point, index) => {
+      if (index) moving += Math.min(Number(point.elapsed) - Number(data[index - 1].elapsed), ACTIVITY_PAUSE_GAP);
+      times.push(moving);
+    });
+    const windowSec = Math.max(ACTIVITY_SMOOTH_SECONDS[key] || 30, moving * .02);
+    const raw = data.map(point => key === 'pace' ? 1000 / Number(point.pace) : Number(point[key]));
+    const mean = activityBoxSmooth(times, activityBoxSmooth(times, raw, windowSec), windowSec);
+    const smoothed = mean.map((value, index) => ({elapsed:times[index], [key]: key === 'pace' ? 1000 / value : value}));
+    const target = 120;
+    if (smoothed.length <= target) return smoothed;
+    const step = (smoothed.length - 1) / (target - 1);
+    return Array.from({length:target}, (_, index) => smoothed[Math.round(index * step)]);
+  }
+
+  // Catmull–Rom som kubiska Bézier; kontrollpunkterna kläms i y så att kurvan
+  // inte skjuter över eller under det som faktiskt mättes.
+  function smoothActivityPath(points) {
+    if (points.length < 3) return points.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
+    let path = `M${points[0][0].toFixed(1)} ${points[0][1].toFixed(1)}`;
+    for (let i = 0; i < points.length - 1; i += 1) {
+      const p0 = points[i - 1] || points[i], p1 = points[i], p2 = points[i + 1], p3 = points[i + 2] || p2;
+      const lo = Math.min(p1[1], p2[1]), hi = Math.max(p1[1], p2[1]);
+      const c1 = [p1[0] + (p2[0] - p0[0]) / 6, Math.min(hi, Math.max(lo, p1[1] + (p2[1] - p0[1]) / 6))];
+      const c2 = [p2[0] - (p3[0] - p1[0]) / 6, Math.min(hi, Math.max(lo, p2[1] - (p3[1] - p1[1]) / 6))];
+      path += ` C${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
+    }
+    return path;
   }
 
   function activityChartSvg(series, key, color, formatter, invert = false) {
@@ -6144,19 +6091,17 @@ document.addEventListener('keydown', event => {
       && Number.isFinite(Number(point[key])));
     if (key === 'pace') data = data.filter(point => point.pace >= 120 && point.pace <= 1200);
     if (data.length < 2) return '<div class="ad-chart-empty">Ingen mätserie registrerad.</div>';
-    if (data.length > 500) {
-      const step = Math.ceil(data.length / 500);
-      const last = data.at(-1);
-      data = data.filter((_, index) => index % step === 0);
-      if (data.at(-1) !== last) data.push(last);
-    }
+    data = smoothActivitySeries(data, key);
     const W = 560, H = 190, left = 42, right = 12, top = 15, bottom = 25;
     const sorted = data.map(point => Number(point[key])).sort((a, b) => a - b);
-    let lo = sorted[Math.floor((sorted.length - 1) * .03)];
-    let hi = sorted[Math.ceil((sorted.length - 1) * .97)];
-    if (lo === hi) { lo -= 1; hi += 1; }
-    const margin = Math.max((hi - lo) * .08, .5);
+    let lo = sorted[Math.floor((sorted.length - 1) * .02)];
+    let hi = sorted[Math.ceil((sorted.length - 1) * .98)];
+    // Minsta spann per mått, så att små svängningar inte fyller hela höjden.
+    const minSpan = {pace:90, heartRate:40, power:150, elevation:30}[key] || 1;
+    if (hi - lo < minSpan) { const mid = (hi + lo) / 2; lo = mid - minSpan / 2; hi = mid + minSpan / 2; }
+    const margin = (hi - lo) * .08;
     lo -= margin; hi += margin;
+    if (key !== 'elevation') lo = Math.max(0, lo);
     const t0 = data[0].elapsed, t1 = data.at(-1).elapsed;
     const x = elapsed => left + ((elapsed - t0) / Math.max(1, t1 - t0)) * (W - left - right);
     const y = value => {
@@ -6164,7 +6109,7 @@ document.addEventListener('keydown', event => {
       return top + (invert ? ratio : 1 - ratio) * (H - top - bottom);
     };
     const points = data.map(point => [x(point.elapsed), y(Number(point[key]))]);
-    const line = points.map((point, index) => `${index ? 'L' : 'M'}${point[0].toFixed(1)} ${point[1].toFixed(1)}`).join(' ');
+    const line = smoothActivityPath(points);
     const area = `${line} L${points.at(-1)[0].toFixed(1)} ${H-bottom} L${points[0][0].toFixed(1)} ${H-bottom} Z`;
     const gradient = `ad-grad-${key}`;
     const topValue = invert ? lo : hi, bottomValue = invert ? hi : lo;
@@ -6213,6 +6158,8 @@ document.addEventListener('keydown', event => {
   function activitySecondaryMetrics(activity) {
     const o = activity.overview || {};
     const items = [
+      ['Förfluten tid', o.elapsedDuration != null ? formatActivityDuration(o.elapsedDuration) : null, ''],
+      ['Höjd ner', o.elevationLoss != null ? Math.round(o.elevationLoss) : null, ' m'],
       ['Maxpuls', o.maxHR, ' bpm'], ['Maxeffekt', o.maxPower, ' W'],
       ['Kadens', o.averageCadence, ' spm'], ['Maxkadens', o.maxCadence, ' spm'],
       ['Kalorier', o.calories, ' kcal'], ['Träningsbelastning', o.trainingLoad, ''],
@@ -6239,16 +6186,6 @@ document.addEventListener('keydown', event => {
 
   function isStrengthActivity(activity) {
     return /strength|fitness|weight|gym/i.test(String(activity?.type || ''));
-  }
-
-  function activityAiOverviewPlaceholder() {
-    return `<section class="ad-ai-overview is-loading" id="activity-ai-overview" aria-live="polite">
-      <div class="ad-ai-mark" aria-hidden="true">✦</div>
-      <div class="ad-ai-body">
-        <div class="ad-ai-label">AI-översikt</div>
-        <div class="ad-ai-loading"><span></span><div><strong>Analyserar passet</strong><small>Tempo, puls, zoner, varv och planerat mål vägs samman…</small></div></div>
-      </div>
-    </section>`;
   }
 
   // ─── LÖPBANDETS FART ───
@@ -6304,7 +6241,7 @@ document.addEventListener('keydown', event => {
   }
 
   async function saveBeltSpeeds() {
-    if (!activeActivityAi || activeActivityAi.source !== 'garmin') return;
+    if (!activeActivity || activeActivity.source !== 'garmin') return;
     const card = document.getElementById('activity-belt');
     const button = card?.querySelector('[data-action="save-belt-speeds"]');
     const status = document.getElementById('activity-belt-status');
@@ -6319,7 +6256,7 @@ document.addEventListener('keydown', event => {
       }
       laps[input.dataset.lap] = value;
     }
-    const activityId = activeActivityAi.id;
+    const activityId = activeActivity.id;
     if (button) { button.disabled = true; button.textContent = 'Sparar…'; }
     try {
       const response = await fetch(`/api/activities/${activityId}/treadmill`, {
@@ -6338,144 +6275,6 @@ document.addEventListener('keydown', event => {
       if (status) status.textContent = error.message;
       if (button) { button.disabled = false; button.textContent = 'Spara fart'; }
     }
-  }
-
-  function activityFeedbackCard() {
-    const feelings = [['1','😣','Tungt'],['2','😕','Segt'],['3','😐','Okej'],['4','🙂','Bra'],['5','🔥','Toppen']];
-    return `<section class="ad-feedback" id="activity-feedback">
-      <div class="ad-feedback-head"><div><span>DIN PASSKÄNSLA</span><h3>Hur kändes passet?</h3></div><small>Hjälper framtida träningsbeslut</small></div>
-      <div class="ad-feeling-buttons" role="group" aria-label="Känsla efter passet">
-        ${feelings.map(([value,emoji,label]) => `<button type="button" data-action="set-activity-feeling" data-value="${value}" title="${label}"><b>${emoji}</b><span>${label}</span></button>`).join('')}
-      </div>
-      <div class="ad-feedback-fields">
-        <label><span>Ansträngning</span><select id="activity-feedback-effort"><option value="">Valfritt</option>${Array.from({length:10},(_,i)=>`<option value="${i+1}">${i+1}/10</option>`).join('')}</select></label>
-        <label><span>Mat före</span><select id="activity-feedback-meal"><option value="">Inte angivet</option><option value="none">Ingen</option><option value="light">Något litet</option><option value="normal">Normal måltid</option><option value="heavy">Stor måltid</option></select></label>
-        <label><span>Vätska</span><select id="activity-feedback-hydration"><option value="">Inte angivet</option><option value="low">För lite</option><option value="okay">Okej</option><option value="good">Bra</option></select></label>
-      </div>
-      <label class="ad-feedback-notes"><span>Övriga anteckningar</span><textarea id="activity-feedback-notes" rows="2" maxlength="1500" placeholder="Ont någonstans, magen, energi eller annat…"></textarea></label>
-      <div class="ad-feedback-save"><small id="activity-feedback-status">Tar bara några sekunder.</small><button type="button" data-action="save-activity-feedback">Spara</button></div>
-    </section>`;
-  }
-
-  function setActivityFeeling(value) {
-    const card = document.getElementById('activity-feedback');
-    if (!card) return;
-    card.dataset.feeling = String(value);
-    card.querySelectorAll('[data-action="set-activity-feeling"]').forEach(button => {
-      button.classList.toggle('is-selected', Number(button.dataset.value) === Number(value));
-    });
-  }
-
-  function renderActivityFeedback(feedback) {
-    setActivityFeeling(feedback?.feeling || '');
-    const values = {
-      'activity-feedback-effort': feedback?.effort,
-      'activity-feedback-meal': feedback?.meal_before,
-      'activity-feedback-hydration': feedback?.hydration,
-      'activity-feedback-notes': feedback?.notes,
-    };
-    Object.entries(values).forEach(([id, value]) => {
-      const field = document.getElementById(id); if (field) field.value = value ?? '';
-    });
-    if (feedback && Object.values(feedback).some(value => value !== null && value !== '')) {
-      const status = document.getElementById('activity-feedback-status');
-      if (status) status.textContent = 'Sparat för det här passet.';
-    }
-  }
-
-  async function loadActivityFeedback(activityId, source, requestNumber) {
-    try {
-      const response = await fetch(`/api/activities/${activityId}/feedback?source=${encodeURIComponent(source)}`);
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.error || 'Kunde inte ladda passkänslan.');
-      if (requestNumber === activityDetailRequest) renderActivityFeedback(payload.feedback || {});
-    } catch (error) {
-      const status = document.getElementById('activity-feedback-status');
-      if (status && requestNumber === activityDetailRequest) status.textContent = error.message;
-    }
-  }
-
-  async function saveActivityFeedback() {
-    if (!activeActivityAi) return;
-    const card = document.getElementById('activity-feedback');
-    const button = card?.querySelector('[data-action="save-activity-feedback"]');
-    const status = document.getElementById('activity-feedback-status');
-    const numeric = id => document.getElementById(id)?.value ? Number(document.getElementById(id).value) : null;
-    const payload = {
-      feeling: card?.dataset.feeling ? Number(card.dataset.feeling) : null,
-      effort: numeric('activity-feedback-effort'),
-      meal_before: document.getElementById('activity-feedback-meal')?.value || null,
-      hydration: document.getElementById('activity-feedback-hydration')?.value || null,
-      notes: document.getElementById('activity-feedback-notes')?.value.trim() || '',
-    };
-    if (button) { button.disabled = true; button.textContent = 'Sparar…'; }
-    try {
-      const response = await fetch(`/api/activities/${activeActivityAi.id}/feedback?source=${encodeURIComponent(activeActivityAi.source)}`, {
-        method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload),
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || 'Kunde inte spara.');
-      renderActivityFeedback(result.feedback);
-      if (status) status.textContent = 'Sparat – används i framtida beslut.';
-      loadAdaptivePlan();
-    } catch (error) {
-      if (status) status.textContent = error.message;
-    } finally {
-      if (button) { button.disabled = false; button.textContent = 'Spara'; }
-    }
-  }
-
-  function renderActivityAiOverview(overview) {
-    const highlights = Array.isArray(overview?.highlights)
-      ? overview.highlights.filter(Boolean).slice(0, 4) : [];
-    return `<div class="ad-ai-label">AI-översikt <span>✦ Coachens analys</span></div>
-      <h3>${escapeHtml(overview?.headline || 'Passet är analyserat')}</h3>
-      <p class="ad-ai-summary">${escapeHtml(overview?.summary || '')}</p>
-      ${highlights.length ? `<ul class="ad-ai-highlights">${highlights.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>` : ''}
-      ${overview?.nextStep ? `<div class="ad-ai-next"><span>Nästa liknande pass</span><strong>${escapeHtml(overview.nextStep)}</strong></div>` : ''}`;
-  }
-
-  function renderActivityAiError(message) {
-    return `<div class="ad-ai-label">AI-översikt</div><h3>Analysen kunde inte skapas</h3>
-      <p class="ad-ai-summary">${escapeHtml(message || 'Försök igen om en liten stund.')}</p>
-      <button type="button" class="ad-ai-retry" data-action="retry-activity-ai">Försök igen</button>`;
-  }
-
-  // Vakten nedan på requestNumber stoppar bara renderingen, inte anropet, så
-  // två snabba öppningar av samma pass sköt iväg två LLM-anrop som båda drog
-  // kvot. Håll reda på vad som redan är i luften.
-  const activityAiInFlight = new Set();
-
-  async function loadActivityAiOverview(activityId, source, requestNumber) {
-    const target = document.getElementById('activity-ai-overview');
-    if (!target) return;
-    const inFlightKey = `${source}:${activityId}`;
-    if (activityAiInFlight.has(inFlightKey)) return;
-    activityAiInFlight.add(inFlightKey);
-    target.className = 'ad-ai-overview is-loading';
-    target.innerHTML = `<div class="ad-ai-mark" aria-hidden="true">✦</div><div class="ad-ai-body">
-      <div class="ad-ai-label">AI-översikt</div><div class="ad-ai-loading"><span></span><div><strong>Analyserar passet</strong><small>Första analysen av ett äldre pass kan ta några sekunder…</small></div></div></div>`;
-    try {
-      const response = await fetch(`/api/activities/${activityId}/ai-overview?source=${encodeURIComponent(source)}`, {method:'POST'});
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.error || 'AI-tjänsten kunde inte nås.');
-      if (requestNumber !== activityDetailRequest || !target.isConnected) return;
-      const tone = ['good', 'mixed', 'warning', 'neutral'].includes(payload.overview?.tone)
-        ? payload.overview.tone : 'neutral';
-      target.className = `ad-ai-overview tone-${tone}`;
-      target.innerHTML = `<div class="ad-ai-mark" aria-hidden="true">✦</div><div class="ad-ai-body">${renderActivityAiOverview(payload.overview)}</div>`;
-    } catch (error) {
-      if (requestNumber !== activityDetailRequest || !target.isConnected) return;
-      target.className = 'ad-ai-overview has-error';
-      target.innerHTML = `<div class="ad-ai-mark" aria-hidden="true">!</div><div class="ad-ai-body">${renderActivityAiError(error.message)}</div>`;
-    } finally {
-      activityAiInFlight.delete(inFlightKey);
-    }
-  }
-
-  function retryActivityAiOverview() {
-    if (!activeActivityAi) return;
-    loadActivityAiOverview(activeActivityAi.id, activeActivityAi.source, activityDetailRequest);
   }
 
   function activityStrengthWorkout(activity) {
@@ -6542,7 +6341,7 @@ document.addEventListener('keydown', event => {
       ['Enhet', activity.device || '–'],
     ].map(([label, value]) => `<div class="ad-summary-row"><span>${escapeHtml(label)}</span><strong>${escapeHtml(String(value))}</strong></div>`).join('');
     const zoneColors = ['var(--zone-1)','var(--zone-2)','var(--zone-3)','var(--zone-4)','var(--zone-5)'];
-    return `${heading}${activityAiOverviewPlaceholder()}${activityFeedbackCard()}<div class="ad-metrics">${primary}</div>
+    return `${heading}<div class="ad-metrics">${primary}</div>
       <div class="ad-grid ad-strength-grid">${activityStrengthWorkout(activity)}
         <section class="ad-card"><div class="ad-card-head"><div><span class="ad-card-title">Passöversikt</span><span class="ad-card-sub">Sammanfattning</span></div></div><div class="ad-summary-list">${summaryRows}</div></section></div>
       <div class="ad-chart-grid ad-strength-charts">
@@ -6571,36 +6370,27 @@ document.addEventListener('keydown', event => {
       o.aerobicEffect != null ? `<div class="ad-effect"><span>Aerob effekt</span><strong>${o.aerobicEffect}</strong></div>` : '',
       o.anaerobicEffect != null ? `<div class="ad-effect"><span>Anaerob effekt</span><strong>${o.anaerobicEffect}</strong></div>` : '',
     ].join('');
-    const summaryRows = [
-      ['Förfluten tid', formatActivityDuration(o.elapsedDuration)],
-      ['Rörelsetid', formatActivityDuration(o.movingDuration)],
-      ['Maxpuls', o.maxHR != null ? `${o.maxHR} bpm` : '–'],
-      ['Kalorier', o.calories != null ? `${o.calories} kcal` : '–'],
-      ['Höjd ner', o.elevationLoss != null ? `${Math.round(o.elevationLoss)} m` : '–'],
-      ['Belastning', o.trainingLoad ?? '–'],
-      ['Kadens', o.averageCadence != null ? `${o.averageCadence} spm` : '–'],
-      ['VO₂ max', o.vo2max ?? '–'],
-    ].map(([label, value]) => `<div class="ad-summary-row"><span>${escapeHtml(label)}</span><strong>${escapeHtml(String(value))}</strong></div>`).join('');
     const zoneColors = ['var(--zone-1)','var(--zone-2)','var(--zone-3)','var(--zone-4)','var(--zone-5)'];
     const secondary = activitySecondaryMetrics(activity);
     const heading = `<div class="ad-head"><div><div class="ad-kicker">${escapeHtml(type)}</div>
         <h2 id="activity-detail-title">${escapeHtml(activity.name || 'Aktivitet')}</h2><div class="ad-meta">${escapeHtml(meta)}${sourceUrl ? ` · <a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">Visa på Strava</a>` : ''}</div></div>
         ${effect ? `<div class="ad-effort">${effect}</div>` : ''}</div>`;
     if (isStrengthActivity(activity)) return renderStrengthActivityDetail(activity, heading);
-    return `${heading}${activityTreadmillCard(activity)}${activityAiOverviewPlaceholder()}${activityFeedbackCard()}
+    // Ordning: effekt (i rubriken) → nyckeltal → karta → zoner → grafer → övrigt.
+    return `${heading}
       <div class="ad-metrics">${primary}</div>
-      <div class="ad-grid"><section class="ad-card"><div class="ad-card-head"><div><span class="ad-card-title">Rutt</span><span class="ad-card-sub">GPS-spår från ${sourceName}</span></div></div>
-          <div class="ad-route">${activityRouteMap(activity.route)}</div></section>
-        <section class="ad-card"><div class="ad-card-head"><div><span class="ad-card-title">Passöversikt</span><span class="ad-card-sub">Sammanfattning</span></div></div><div class="ad-summary-list">${summaryRows}</div></section></div>
+      ${activityTreadmillCard(activity)}
+      <section class="ad-card ad-map-card"><div class="ad-card-head"><div><span class="ad-card-title">Rutt</span><span class="ad-card-sub">GPS-spår från ${sourceName}</span></div></div>
+        <div class="ad-route">${activityRouteMap(activity.route)}</div></section>
+      <div class="ad-zones">
+        ${activityZones('Pulszoner', 'bpm', activity.heartRateZones, zoneColors)}
+        ${activityZones('Effektzoner', 'W', activity.powerZones, zoneColors)}
+      </div>
       <div class="ad-chart-grid">
         ${activityChartCard('Tempo', 'Minuter per kilometer', activity.series, 'pace', 'var(--accent)', value => formatActivityPace(value), true)}
         ${activityChartCard('Puls', 'Slag per minut', activity.series, 'heartRate', 'var(--red)', value => String(Math.round(value)))}
         ${activityChartCard('Höjdprofil', 'Meter över havet', activity.series, 'elevation', 'var(--stage-rem)', value => String(Math.round(value)))}
         ${activityChartCard('Löpeffekt', 'Watt', activity.series, 'power', 'var(--amber)', value => String(Math.round(value)))}
-      </div>
-      <div class="ad-zones">
-        ${activityZones('Pulszoner', 'bpm', activity.heartRateZones, zoneColors)}
-        ${activityZones('Effektzoner', 'W', activity.powerZones, zoneColors)}
       </div>
       ${secondary ? `<div class="ad-secondary">${secondary}</div>` : ''}
       <section class="ad-card"><div class="ad-card-head"><div><span class="ad-card-title">Varv</span><span class="ad-card-sub">Tempo, puls, effekt och höjd per varv</span></div></div>${activityLaps(activity.laps)}</section>`;
@@ -6633,9 +6423,7 @@ document.addEventListener('keydown', event => {
       content.querySelectorAll('.ad-belt-input').forEach(input =>
         input.addEventListener('input', () => updateBeltPace(input)));
       initializeActivityMap(activity.route);
-      activeActivityAi = {id:activityId, source:normalizedSource};
-      loadActivityFeedback(activityId, normalizedSource, requestNumber);
-      loadActivityAiOverview(activityId, normalizedSource, requestNumber);
+      activeActivity = {id:activityId, source:normalizedSource};
       overlay.querySelector('.activity-dialog').scrollTop = 0;
     } catch (error) {
       if (requestNumber !== activityDetailRequest) return;
@@ -6647,7 +6435,7 @@ document.addEventListener('keydown', event => {
     const overlay = document.getElementById('activity-overlay');
     if (!overlay?.classList.contains('is-open')) return;
     activityDetailRequest += 1;
-    activeActivityAi = null;
+    activeActivity = null;
     destroyActivityMap();
     overlay.classList.remove('is-open');
     overlay.setAttribute('aria-hidden', 'true');
