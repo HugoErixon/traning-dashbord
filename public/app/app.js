@@ -6151,6 +6151,51 @@ document.addEventListener('keydown', event => {
       <div class="ad-chart-tabs" role="tablist" aria-label="Välj graf">${tabs}</div>${panels}</section>`;
   }
 
+  // ─── VÄDER ───
+  // Servern lämnar °C och m/s (units: 'metric'). Äldre svar har Garmins råa
+  // °F och mph och räknas om här.
+  const WEATHER_WORDS = [
+    [/thunder/i, 'Åska', '⛈️'], [/sleet|freezing/i, 'Snöblandat regn', '🌨️'], [/snow/i, 'Snö', '❄️'],
+    [/drizzle/i, 'Duggregn', '🌦️'], [/light rain|showers?/i, 'Lätt regn', '🌦️'], [/rain/i, 'Regn', '🌧️'],
+    [/fog|mist/i, 'Dimma', '🌫️'], [/haze|smoke/i, 'Dis', '🌫️'], [/mostly cloudy/i, 'Mestadels molnigt', '☁️'],
+    [/partly|mostly clear|mostly sunny/i, 'Växlande molnighet', '⛅'], [/cloud|overcast/i, 'Molnigt', '☁️'],
+    [/clear|sunny|fair/i, 'Klart', '☀️'], [/wind/i, 'Blåsigt', '💨'],
+  ];
+  const WIND_POINTS = ['N','NNO','NO','ONO','O','OSO','SO','SSO','S','SSV','SV','VSV','V','VNV','NV','NNV'];
+
+  function activityWeatherCard(weather) {
+    if (!weather) return '';
+    const metric = weather.units === 'metric';
+    const celsius = value => value == null ? null : Math.round(metric ? value : (value - 32) * 5 / 9);
+    const ms = value => value == null ? null : Math.round((metric ? value : value * 0.44704) * 10) / 10;
+    const temp = celsius(weather.temperature), feels = celsius(weather.feelsLike);
+    const wind = ms(weather.windSpeed), gust = ms(weather.windGust);
+    const word = WEATHER_WORDS.find(([pattern]) => pattern.test(weather.description || ''));
+    const label = word ? word[1] : (weather.description || 'Väder');
+    // Garmin anger varifrån det blåser (engelska väderstreck, "s", "nw" …).
+    const fromIndex = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW']
+      .indexOf(String(weather.windDirection || '').toUpperCase());
+    const direction = fromIndex >= 0 ? WIND_POINTS[fromIndex] : '';
+    const arrow = fromIndex >= 0
+      ? `<span class="ad-wind-arrow" style="transform:rotate(${fromIndex * 22.5 + 180}deg)" aria-hidden="true">↑</span>` : '';
+    const stats = [
+      feels != null ? ['Känns som', `${feels}°`] : null,
+      wind != null ? ['Vind', `${arrow}${wind} m/s${direction ? ` <small>${direction}</small>` : ''}`] : null,
+      gust != null ? ['Byar', `${gust} m/s`] : null,
+      weather.humidity != null ? ['Luftfuktighet', `${Math.round(weather.humidity)} %`] : null,
+    ].filter(Boolean);
+    if (temp == null && !stats.length) return '';
+    return `<section class="ad-card ad-weather-card"><div class="ad-card-head"><div><span class="ad-card-title">Väder</span>
+        <span class="ad-card-sub">Under passet</span></div></div>
+      <div class="ad-weather-main">
+        <span class="ad-weather-icon" aria-hidden="true">${word ? word[2] : '🌡️'}</span>
+        <div><strong>${temp != null ? `${temp}°` : '–'}</strong><span>${escapeHtml(label)}</span></div>
+      </div>
+      ${stats.length ? `<div class="ad-weather-stats">${stats.map(([name, value]) =>
+        `<div><span>${escapeHtml(name)}</span><strong>${value}</strong></div>`).join('')}</div>` : ''}
+    </section>`;
+  }
+
   function selectActivityChart(key) {
     const card = document.querySelector('#activity-detail-content .ad-chart-tabs-card');
     if (!card) return;
@@ -6201,14 +6246,6 @@ document.addEventListener('keydown', event => {
       ['Body Battery', o.bodyBatteryImpact, ''], ['Steg', o.steps, ''],
       ['Vätskeförlust', o.waterEstimated, ' ml'],
     ];
-    if (activity.weather) {
-      const weather = [
-        activity.weather.description,
-        activity.weather.temperature != null ? `${activity.weather.temperature} °C` : '',
-        activity.weather.windSpeed != null ? `${activity.weather.windSpeed} m/s ${activity.weather.windDirection || ''}` : '',
-      ].filter(Boolean).join(' · ');
-      if (weather) items.push(['Väder', weather, '']);
-    }
     if (activity.gear?.length) {
       items.push(['Utrustning', activity.gear.map(item => item.name || item.model).filter(Boolean).join(', '), '']);
     }
@@ -6419,6 +6456,7 @@ document.addEventListener('keydown', event => {
         ${activityZones('Effektzoner', 'W', activity.powerZones, zoneColors)}
       </div>
       ${activityChartTabs(activity.series)}
+      ${activityWeatherCard(activity.weather)}
       ${secondary ? `<div class="ad-secondary">${secondary}</div>` : ''}
       <section class="ad-card"><div class="ad-card-head"><div><span class="ad-card-title">Varv</span><span class="ad-card-sub">Tempo, puls, effekt och höjd per varv</span></div></div>${activityLaps(activity.laps)}</section>`;
   }

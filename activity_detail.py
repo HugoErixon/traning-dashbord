@@ -26,6 +26,17 @@ def _rounded(value, digits=1):
     return round(value, digits) if value is not None else None
 
 
+# Garmins väder per aktivitet kommer i °F och mph oavsett kontots enheter.
+def _fahrenheit_to_celsius(value):
+    value = _number(value)
+    return (value - 32) * 5 / 9 if value is not None else None
+
+
+def _mph_to_ms(value):
+    value = _number(value)
+    return value * 0.44704 if value is not None else None
+
+
 def _pick(*values):
     return next((value for value in values if value is not None), None)
 
@@ -299,10 +310,12 @@ def normalize_activity_detail(raw, activity=None, details=None, splits=None,
         'heartRateZones': _zones(hr_zones),
         'powerZones': _zones(power_zones),
         'weather': {
-            'temperature': _rounded(weather.get('temp'), 1),
-            'feelsLike': _rounded(weather.get('apparentTemp'), 1),
+            'units': 'metric',
+            'temperature': _rounded(_fahrenheit_to_celsius(weather.get('temp')), 1),
+            'feelsLike': _rounded(_fahrenheit_to_celsius(weather.get('apparentTemp')), 1),
             'humidity': _rounded(weather.get('relativeHumidity'), 0),
-            'windSpeed': _rounded(weather.get('windSpeed'), 1),
+            'windSpeed': _rounded(_mph_to_ms(weather.get('windSpeed')), 1),
+            'windGust': _rounded(_mph_to_ms(weather.get('windGust')), 1),
             'windDirection': weather.get('windDirectionCompassPoint'),
             'description': (weather.get('weatherTypeDTO') or {}).get('desc'),
         } if weather else None,

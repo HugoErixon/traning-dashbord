@@ -80,7 +80,7 @@ class FakeGarmin:
         return [{'zoneNumber': 3, 'secsInZone': 1200, 'zoneLowBoundary': 280}]
 
     def get_activity_weather(self, activity_id):
-        return {'temp': 18, 'relativeHumidity': 65,
+        return {'temp': 41, 'apparentTemp': 34, 'windSpeed': 12, 'relativeHumidity': 65,
                 'weatherTypeDTO': {'desc': 'klart'}}
 
     def get_activity_gear(self, activity_id):
@@ -107,7 +107,11 @@ class ActivityNormalizerTests(unittest.TestCase):
         self.assertEqual(activity['route'][-1]['lat'], 59.001)
         self.assertEqual(activity['laps'][0]['pace'], 240.0)
         self.assertEqual(activity['heartRateZones'][0]['seconds'], 900)
-        self.assertEqual(activity['weather']['temperature'], 18)
+        # Garmin skickar °F och mph; API:t lämnar °C och m/s.
+        self.assertEqual(activity['weather']['temperature'], 5)
+        self.assertEqual(activity['weather']['feelsLike'], 1.1)
+        self.assertEqual(activity['weather']['windSpeed'], 5.4)
+        self.assertEqual(activity['weather']['units'], 'metric')
         self.assertEqual(activity['gear'][0]['name'], 'Tävlingsskor')
 
     def test_missing_optional_data_produces_empty_panels(self):
