@@ -1,0 +1,15 @@
+/* Ta bort pass i passets detaljruta och passdetaljen (tabort.js). Prefix tb-. */
+
+.tb-delete { margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--border); }
+.activity-detail-content .tb-delete { margin: 22px 0 8px; }
+.tb-start { width: 100%; padding: 11px 14px; border-radius: var(--radius-pill); border: 1px solid var(--border2);
+  background: none; color: var(--red); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+  -webkit-tap-highlight-color: transparent; }
+.tb-confirm p { margin: 0; font-size: 14px; line-height: 1.55; color: var(--muted); }
+.tb-actions { display: flex; gap: 8px; margin-top: 12px; }
+.tb-btn { flex: 1; padding: 11px 14px; border-radius: var(--radius-pill); border: 1px solid var(--border2);
+  background: var(--bg3); color: var(--text); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.tb-danger { background: var(--red); border-color: var(--red); color: #fff; }
+.tb-btn:disabled { opacity: 0.6; cursor: default; }
+.tb-confirm p.tb-error { margin-top: 8px; font-size: 13.5px; color: var(--red); }
+.tb-confirm p.tb-done { color: var(--green); font-weight: 600; }

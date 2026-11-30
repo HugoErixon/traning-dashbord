@@ -265,6 +265,12 @@ Trainyze has two frontends against the **same API** (`garmin_server.py`):
   **Premium:** `_premium_status()` — there is no payment yet. `PREMIUM_FOR_ALL=true` (set on the beta) opens it
   for everyone, otherwise user ids in `PREMIUM_USERS` (default `1`). `/api/session` and `/api/login` return
   `premium`; the server answers **402 `premium_required`**, the app only shows a locked card.
+- **Deleting sessions (`public/app/tabort.js`, since 2026-11-30, not premium):** `DELETE /api/plan/<id>` removes a
+  plan row (any status). `DELETE /api/activities/<id>` removes a done session from Trainyze only (Garmin/Strava keep
+  it): the id goes into `deleted_activities (user_id, activity_id)`, and `_without_deleted()` filters it out in
+  `ingest_activities()` (so the sync never re-adds it) and in every `/api/activities` source. Plan sessions whose
+  `execution.activityId` pointed at it go back to `planned` (or `missed` if the day has passed), and its
+  `session_verdicts` row is deleted. app.js only sets `content.dataset.activityId/source` on the activity view.
 - **Treadmill belt speeds (`treadmill.py`, since 2026-11-26):** on a treadmill the watch guesses pace from the
   wrist (Hugo's 4 × 2 km at exactly 15 km/h came back as 3:46–3:50/km, "faster than planned", +0.9 % fade). The
   athlete enters the belt speed per lap in the activity view (km/h or "4:00"; standing-rest laps < 50 m get none),

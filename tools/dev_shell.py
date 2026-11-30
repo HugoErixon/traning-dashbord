@@ -94,6 +94,8 @@ def plan_week_dow(d):
 
 # Flyttade pass i mockläget: id → (vecka, dag, km), så att en flytt syns efter omladdning.
 MOCK_MOVES = {}
+# Borttagna pass i mockläget, så att de håller sig borta efter omladdning.
+MOCK_DELETED = set()
 
 
 def mock_plan():
@@ -116,6 +118,8 @@ def mock_plan():
         status = 'planned'
         if d < today:
             status = 'missed' if offset == 3 else 'completed'
+        if 1000 + offset in MOCK_DELETED:
+            continue
         moved = MOCK_MOVES.get(1000 + offset)
         if moved:
             week, dow, km = moved
@@ -370,6 +374,16 @@ class Handler(BaseHTTPRequestHandler):
                          'secondary_goal': body.get('secondaryGoal') or None,
                          'start_date': date.today().isoformat()}
             return self._json({'ok': True, 'goal': MOCK_GOAL})
+        plan_id = path.removeprefix('/api/plan/')
+        if self.command == 'DELETE' and plan_id.isdigit():
+            session = next((s for s in mock_plan()['sessions'] if s['id'] == int(plan_id)), None)
+            if not session:
+                return self._json({'error': 'Passet finns inte i planen.', 'code': 'session_not_found'}, status=404)
+            if session['status'] == 'completed':
+                return self._json({'error': 'Ett genomfört pass kan inte tas bort.', 'code': 'session_completed'},
+                                  status=409)
+            MOCK_DELETED.add(int(plan_id))
+            return self._json({'ok': True, 'deleted': int(plan_id)})
         move = path.removeprefix('/api/plan/').removesuffix('/move')
         if path.endswith('/move') and move.isdigit():
             try:

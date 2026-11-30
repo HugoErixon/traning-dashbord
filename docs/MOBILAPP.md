@@ -179,6 +179,18 @@ Tryck på ett planerat pass (kalendern, veckokortet eller startsidan). Under dat
 I mockläget (`node tools/iphone-sim.mjs` utan flagga) fungerar flytten mot påhittad data.
 Betan behöver `PREMIUM_FOR_ALL=true` i `~/trainyze-beta/.env` för att alla testare ska ha funktionen.
 
+## Ta bort pass (2026-11-30, ingår för alla)
+
+`public/app/tabort.js` lägger **Ta bort passet** längst ner i två rutor. Inget tas bort förrän man
+har bekräftat.
+- **Planpass** (passets detaljruta): `DELETE /api/plan/<id>` tar bort raden ur planen, oavsett status.
+  Ett genomfört planpass försvinner ur planen, men aktiviteten finns kvar.
+- **Genomfört pass** (passdetaljen): `DELETE /api/activities/<id>` tar bort passet ur Trainyze, inte ur
+  Garmin eller Strava. Id:t sparas i `deleted_activities`, och `ingest_activities()` och
+  `/api/activities` hoppar över det, så att nästa synk inte lägger in passet igen. Planpass som
+  bedömts mot passet blir planerade igen, eller missade om dagen har passerat. Omdömet i
+  `session_verdicts` och passets cache tas bort.
+
 ## Språk och översättningar
 
 - `/app/` serveras på engelska som standard. Svenska går att välja under

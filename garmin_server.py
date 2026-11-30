@@ -1278,6 +1278,16 @@ def migrate_db():
             except Exception as e:
                 print('migrate_db health_history stress_avg:', e)
             try:
+                # Pass som atleten har tagit bort ur Trainyze. Garmin har dem kvar,
+                # så synken hoppar över dem här i stället för att lägga in dem igen.
+                cur.execute('''CREATE TABLE IF NOT EXISTS deleted_activities (
+                    user_id INTEGER NOT NULL,
+                    activity_id BIGINT NOT NULL,
+                    deleted_at REAL,
+                    PRIMARY KEY (user_id, activity_id))''')
+            except Exception as e:
+                print('migrate_db deleted_activities:', e)
+            try:
                 # Ett omdöme per genomfört pass, skrivet av synken när passet
                 # först dyker upp — vad det kostade och när nästa kvalitetspass
                 # tidigast bör ligga. Se strain_analysis.session_verdict.
@@ -4032,8 +4042,8 @@ def activities():
 
     if not garmin_connected and _intervals_connected(uname()):
         try:
-            activities_out = _intervals_activities(
-                uname(), days, request.args.get('refresh') == '1')
+            activities_out = _without_deleted(_intervals_activities(
+                uname(), days, request.args.get('refresh') == '1'), uid())
             return jsonify({'activities': activities_out, 'source': 'intervals'})
         except Exception as exc:
             logger.warning('Intervals.icu activities unavailable', extra={
@@ -4051,8 +4061,8 @@ def activities():
 
     if strava_connected:
         try:
-            activities_out = _strava_activities(
-                uname(), days, request.args.get('refresh') == '1')
+            activities_out = _without_deleted(_strava_activities(
+                uname(), days, request.args.get('refresh') == '1'), uid())
             return jsonify({'activities': activities_out, 'source': 'strava'})
         except Exception as exc:
             logger.warning('Strava activities unavailable', extra={
@@ -4079,7 +4089,7 @@ def activities():
         client = get_garmin(uname())
         acts = client.get_activities(0, 50)
         ingest_activities(acts, uid())
-        return jsonify({'activities': acts, 'source': 'garmin'})
+        return jsonify({'activities': _without_deleted(acts, uid()), 'source': 'garmin'})
     except Exception as e:
         return _server_error(e, 'activities.load_failed', message='Aktiviteterna kunde inte hämtas.')
 
@@ -4162,6 +4172,35 @@ def _with_belt_speeds(detail, raw, activity_id, user_id=None):
     detail = treadmill.apply_to_detail(detail, _treadmill_speeds(activity_id, user_id or uid()))
     detail['treadmill'] = True
     return detail
+
+
+@app.delete('/api/activities/<int:activity_id>')
+def delete_activity(activity_id):
+    """Ta bort ett genomfört pass ur Trainyze. Garmin (eller Strava) rörs inte;
+    passet hamnar i deleted_activities så att nästa synk inte lägger in det igen.
+    Planpass som bedömts mot det blir planerade (eller missade) igen."""
+    if activity_id <= 0:
+        return _api_error('invalid_activity_id', 'Aktivitets-id är ogiltigt.', 400)
+    user_id = uid()
+    today = datetime.now(LOCAL_TZ).date()
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute('''INSERT INTO deleted_activities (user_id, activity_id, deleted_at)
+                VALUES (%s, %s, %s) ON CONFLICT DO NOTHING''', (user_id, activity_id, time.time()))
+            cur.execute('DELETE FROM activities WHERE id=%s AND user_id=%s', (activity_id, user_id))
+            cur.execute('DELETE FROM session_verdicts WHERE activity_id=%s AND user_id=%s', (activity_id, user_id))
+            cur.execute('''SELECT id, week, dow FROM plan_sessions
+                WHERE user_id=%s AND execution->>'activityId' = %s''', (user_id, str(activity_id)))
+            for session_id, week, dow in cur.fetchall():
+                status = 'missed' if plan_calendar.session_date(week, dow) < today else 'planned'
+                cur.execute('''UPDATE plan_sessions SET status=%s, execution=NULL, modified_at=%s
+                    WHERE id=%s AND user_id=%s''', (status, time.time(), session_id, user_id))
+        conn.commit()
+    clear_cache(f'activity-detail:v2:{activity_id}', RACE_LAPS_KEY.format(activity_id),
+                'training_review', 'analysis', user_id=user_id)
+    logger.info('Activity deleted', extra={
+        'event': 'activity.deleted', 'user_id': user_id, 'activity_id': activity_id})
+    return jsonify({'ok': True, 'deleted': activity_id})
 
 
 @app.get('/api/activities/<int:activity_id>')
@@ -9841,6 +9880,23 @@ def update_session(session_id):
     return jsonify({'ok': True})
 
 
+# Atleten tar bort ett pass ur planen. Ett genomfört planpass försvinner ur
+# planen, men aktiviteten från klockan ligger kvar (den tas bort för sig, se
+# DELETE /api/activities/<id>).
+@app.delete('/api/plan/<int:session_id>')
+def delete_plan_session(session_id):
+    user_id = uid()
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute('DELETE FROM plan_sessions WHERE id=%s AND user_id=%s', (session_id, user_id))
+            if cur.rowcount != 1:
+                return _api_error('session_not_found', 'Passet finns inte i planen.', 404)
+        conn.commit()
+    logger.info('Plan session deleted', extra={
+        'event': 'plan.session_deleted', 'user_id': user_id, 'session_id': session_id})
+    return jsonify({'ok': True, 'deleted': session_id})
+
+
 # ─────────────────────────────────────────────
 # FLYTTA PASS (plan_adjust.py, premium)
 # ─────────────────────────────────────────────
@@ -11170,6 +11226,30 @@ def lifestyle_save():
                              message='Livsstilsloggen kunde inte sparas.')
 
 
+def _deleted_activity_ids(user_id):
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute('SELECT activity_id FROM deleted_activities WHERE user_id=%s', (user_id,))
+            return {row[0] for row in cur.fetchall()}
+
+
+def _without_deleted(activities, user_id):
+    """Passen utan dem atleten har tagit bort. Går databasen inte att läsa
+    visas allt hellre än inget."""
+    if not activities:
+        return activities
+    try:
+        deleted = _deleted_activity_ids(user_id)
+    except Exception:
+        logger.exception('Deleted activities unavailable', extra={
+            'event': 'activity.deleted_lookup_failed', 'user_id': user_id})
+        return activities
+    if not deleted:
+        return activities
+    deleted = {str(i) for i in deleted}
+    return [a for a in activities if str(a.get('activityId') or a.get('id')) not in deleted]
+
+
 def _unseen_activity_ids(activities, user_id):
     """Vilka av de hämtade passen vi inte har sett förut."""
     ids = [a.get('activityId') for a in activities or [] if a.get('activityId')]
@@ -11190,7 +11270,7 @@ def ingest_activities(activities, user_id=1, announce=True):
     som gamla och notifieringen försvann. All Garmin-import går nu genom denna
     enda ingång, oavsett om den startades av schemat eller av användaren.
     """
-    activities = activities or []
+    activities = _without_deleted(activities or [], user_id)
     try:
         fresh_ids = _unseen_activity_ids(activities, user_id)
     except Exception as exc:
@@ -12307,7 +12387,7 @@ def _asset_version():
                  'app/kropp.js', 'app/kropp.css', 'app/traning.js', 'app/traning.css', 'app/morgon.js', 'app/morgon.css',
                  'app/start.js', 'app/start.css', 'app/start-detalj.js', 'app/start-detalj.css', 'app/prognos.js', 'app/prognos.css', 'app/training-status.js', 'app/training-status.css',
                  'app/integrations.js', 'app/integrations.css',
-                 'app/intro.css', 'app/manifest.json', 'app/halsa.js', 'app/halsa.css', 'app/lopning.js', 'app/lopning.css', 'app/plan-rum.js', 'app/plan-rum.css', 'app/skal.js', 'app/skal.css', 'app/kalender.js', 'app/kalender.css', 'app/halsa-rum.js', 'app/halsa-rum.css', 'app/chatt.js', 'app/chatt.css', 'app/styrka.js', 'app/styrka.css', 'app/installningar.js', 'app/installningar.css', 'app/min-sida.js', 'app/min-sida.css', 'app/profil.js', 'app/profil.css'):
+                 'app/intro.css', 'app/manifest.json', 'app/halsa.js', 'app/halsa.css', 'app/lopning.js', 'app/lopning.css', 'app/plan-rum.js', 'app/plan-rum.css', 'app/skal.js', 'app/skal.css', 'app/kalender.js', 'app/kalender.css', 'app/planflytt.js', 'app/planflytt.css', 'app/tabort.js', 'app/tabort.css', 'app/halsa-rum.js', 'app/halsa-rum.css', 'app/chatt.js', 'app/chatt.css', 'app/styrka.js', 'app/styrka.css', 'app/installningar.js', 'app/installningar.css', 'app/min-sida.js', 'app/min-sida.css', 'app/profil.js', 'app/profil.css'):
         try:
             digest.update((PUBLIC_DIR / name).read_bytes())
         except OSError:

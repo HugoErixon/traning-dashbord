@@ -6570,6 +6570,7 @@ document.addEventListener('keydown', event => {
       if (requestNumber !== activityDetailRequest) return;
       const activity = payload.activity || {};
       activity.source = normalizedSource;
+      Object.assign(content.dataset, {activityId: activityId, source: normalizedSource});
       content.innerHTML = renderActivityDetail(activity);
       content.querySelectorAll('.ad-belt-input').forEach(input =>
         input.addEventListener('input', () => updateBeltPace(input)));
