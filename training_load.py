@@ -86,7 +86,7 @@ def compute_activity_load(raw, rhr_base=50.0, max_hr=195.0):
     garmin_tl = _number(raw.get('activityTrainingLoad'))
     if garmin_tl > 0:
         return garmin_tl
-    if dur_sec > 0:
+    if dur_sec >= 300:
         return float(round((dur_sec / 60.0) * FALLBACK_RATES.get(sport, 0.8)))
     return 0.0
 
