@@ -53,10 +53,21 @@ class IntradayStressModelTests(unittest.TestCase):
         self.assertEqual(len(curve), 4)
         self.assertLessEqual(curve[0][1], 25)       # vila
         self.assertGreater(curve[1][1], 65)         # förhöjd stillasittande puls
-        self.assertIsNone(curve[2][1])              # steg > 35 -> aktivitet
+        self.assertIsNone(curve[2][1])              # steg > 600 -> aktivitet
         self.assertIsNone(curve[3][1])              # träningsfönster -> aktivitet
         self.assertEqual(res['day']['activityMin'], 28)
         self.assertGreater(res['day']['minutes']['rest'], 0)
+
+    def test_light_steps_use_30th_percentile_instead_of_activity_mask(self):
+        # 250 steg med kort promenadtopp (95, 92) men mest stillasittande (50-53 bpm)
+        # ska inte bli Aktivitet och ska inte ge hög stress från promenadtoppen.
+        vals = [50, 52, 51, 53, 95, 92, 50]
+        hr_samples = [[BASE_MS + i * 2 * MIN_MS, bpm] for i, bpm in enumerate(vals)]
+        step_buckets = [{'startGMT': '2026-11-29T23:00:00.0', 'steps': 250}]
+        res = stress_model.compute_intraday_stress(hr_samples, step_buckets=step_buckets, rhr_base=50.0)
+        self.assertEqual(res['day']['activityMin'], 0)
+        self.assertIsNotNone(res['day']['curve'][0][1])
+        self.assertLessEqual(res['day']['curve'][0][1], 25)
 
     def test_blends_overnight_hrv_readings(self):
         hr_samples = [[BASE_MS + m * MIN_MS, 50] for m in range(0, 14, 2)]
