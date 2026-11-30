@@ -5107,7 +5107,7 @@ def _compute_trainyze_sleep_and_cns(
 
     rhr_vals = [float(p['resting_hr']) for p in prior_health if p.get('resting_hr')]
     rhr_base = (sum(rhr_vals) / len(rhr_vals)) if rhr_vals else (float(resting_hr) if resting_hr else 50.0)
-    max_hr = training_load.estimate_max_hr(acts)
+    max_hr = load_model.estimate_max_hr(acts)
 
     cutoff_28 = (date.fromisoformat(today_str) - timedelta(days=28)).isoformat()
     today_tl = 0.0
@@ -5116,7 +5116,7 @@ def _compute_trainyze_sleep_and_cns(
         d_str = str(act.get('date') or '')[:10]
         if not d_str:
             continue
-        load = training_load.compute_activity_load(act.get('raw') or {}, rhr_base=rhr_base, max_hr=max_hr)
+        load = load_model.compute_activity_load(act.get('raw') or {}, rhr_base=rhr_base, max_hr=max_hr)
         if d_str == today_str:
             today_tl += load
         elif cutoff_28 <= d_str < today_str:
