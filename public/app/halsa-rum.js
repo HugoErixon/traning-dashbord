@@ -130,7 +130,207 @@
 
   // ─── Kost ─────────────────────────────────────────────────────
 
+  let foodRange = 7, foodOffset = 0, foodHealth = null, foodData = null, foodActsCache = null, foodActsAt = 0;
+
+  function addDaysIso(iso, delta) {
+    const d = new Date(iso + 'T12:00:00');
+    d.setDate(d.getDate() + delta);
+    return localDateKey(d);
+  }
+
+  function shortCalDate(iso) {
+    return new Date(iso + 'T12:00:00').toLocaleDateString(appLocale, { day: 'numeric', month: 'short' });
+  }
+
+  function weekdayShort(iso) {
+    return new Date(iso + 'T12:00:00').toLocaleDateString(appLocale, { weekday: 'short' }).replace(/\.$/, '');
+  }
+
+  async function loadFoodActivities() {
+    if (foodActsCache && Date.now() - foodActsAt < 60_000) return foodActsCache;
+    const res = await getJson('/api/activities?days=365&refresh=0&calendar=1');
+    foodActsCache = res.activities || [];
+    foodActsAt = Date.now();
+    return foodActsCache;
+  }
+
+  async function loadFoodHistory(health, range, offset) {
+    const todayIso = localDateKey(new Date());
+    const endIso = addDaysIso(todayIso, offset * range);
+    try {
+      return await getJson(`/api/calories/history?days=${range}&end=${encodeURIComponent(endIso)}`);
+    } catch {
+      const startIso = addDaysIso(endIso, -(range - 1));
+      const acts = await loadFoodActivities().catch(() => []);
+      const trainByDate = {};
+      for (const a of acts) {
+        const dStr = String(a.startTimeLocal || '').slice(0, 10);
+        if (dStr >= startIso && dStr <= endIso && ok(a.calories)) {
+          trainByDate[dStr] = (trainByDate[dStr] || 0) + Math.round(a.calories);
+        }
+      }
+      const daily = health?.daily || {};
+      const knownBmr = ok(daily.caloriesBmr) ? Math.round(daily.caloriesBmr) : null;
+      const series = [], totals = [], actives = [], trainings = [];
+      for (let i = 0; i < range; i++) {
+        const dStr = addDaysIso(startIso, i);
+        const training = trainByDate[dStr] || 0;
+        let tot = null, bmr = null, act = null, estimated = false;
+        if (dStr === todayIso && ok(daily.caloriesTotal)) {
+          tot = Math.round(daily.caloriesTotal);
+          bmr = ok(daily.caloriesBmr) ? Math.round(daily.caloriesBmr) : knownBmr;
+          act = ok(daily.caloriesActive) ? Math.round(daily.caloriesActive) : (bmr != null ? Math.max(0, tot - bmr) : null);
+        } else if (training > 0 && knownBmr != null) {
+          bmr = knownBmr;
+          act = training;
+          tot = bmr + act;
+          estimated = true;
+        }
+        if (tot != null) totals.push(tot);
+        if (act != null) actives.push(act);
+        if (tot != null || training > 0) trainings.push(training);
+        series.push({ date: dStr, total: tot, bmr, active: act, training, estimated });
+      }
+      const avg = arr => arr.length ? Math.round(arr.reduce((s, v) => s + v, 0) / arr.length) : null;
+      return {
+        start: startIso, end: endIso, days: range, series,
+        summary: {
+          avgTotal: avg(totals),
+          totalKcal: totals.length ? totals.reduce((s, v) => s + v, 0) : null,
+          avgActive: avg(actives),
+          avgTraining: avg(trainings),
+        },
+      };
+    }
+  }
+
+  function formatDayReadout(d) {
+    if (!d || d.total == null) {
+      return appText`${shortCalDate(d.date)} · ingen data registrerad`;
+    }
+    const parts = [appText`BMR ${num(d.bmr)}`, appText`aktivt ${num(d.active)}`];
+    if (d.training > 0) parts.push(appText`träning ${num(d.training)}`);
+    const est = d.estimated ? appText(' · uppskattat') : '';
+    return `${shortCalDate(d.date)} · ${num(d.total)} kcal (${parts.join(' · ')})${est}`;
+  }
+
+  function foodChartCardHtml(hist) {
+    const series = hist?.series || [];
+    const summary = hist?.summary || {};
+    const todayIso = localDateKey(new Date());
+    const w = 320, h = 114, top = 8, bottom = 6, plotH = h - top - bottom;
+    const maxVal = Math.max(2200, ...series.map(d => d.total || 0));
+    const bw = series.length ? w / series.length : w;
+    const gap = series.length > 10 ? 1.8 : 6;
+    const y = v => top + (1 - Math.max(0, v || 0) / maxVal) * plotH;
+    const grid = [0.33, 0.66].map(frac => {
+      const yy = y(maxVal * frac).toFixed(1);
+      return `<line class="hr-avg" x1="0" x2="${w}" y1="${yy}" y2="${yy}"/>`;
+    }).join('');
+    const avgLine = ok(summary.avgTotal)
+      ? `<line class="hr-cal-avg" x1="0" x2="${w}" y1="${y(summary.avgTotal).toFixed(1)}" y2="${y(summary.avgTotal).toFixed(1)}"/>`
+      : '';
+    const bars = series.map((d, i) => {
+      const bx = (i * bw + gap / 2).toFixed(1);
+      const rectW = Math.max(2, bw - gap).toFixed(1);
+      const baseBottom = h - bottom;
+      if (d.total == null) {
+        return `<g class="hr-cal-col" data-i="${i}" data-empty="true" tabindex="0" role="button" aria-label="${esc(shortCalDate(d.date))}">
+          <rect class="hr-cal-hit" x="${(i * bw).toFixed(1)}" y="0" width="${bw.toFixed(1)}" height="${h}"/>
+          <rect class="hr-cal-miss" x="${bx}" y="${(baseBottom - 3).toFixed(1)}" width="${rectW}" height="3" rx="1"/>
+        </g>`;
+      }
+      const bmr = Math.max(0, d.bmr || 0);
+      const act = Math.max(0, d.active != null ? d.active : Math.max(0, d.total - bmr));
+      const yTot = y(bmr + act);
+      const yBmr = y(bmr);
+      const hBmr = Math.max(0, baseBottom - yBmr);
+      const hAct = Math.max(0, yBmr - yTot);
+      return `<g class="hr-cal-col" data-i="${i}" data-today="${d.date === todayIso}" data-est="${Boolean(d.estimated)}" tabindex="0" role="button" aria-label="${esc(formatDayReadout(d))}">
+        <rect class="hr-cal-hit" x="${(i * bw).toFixed(1)}" y="0" width="${bw.toFixed(1)}" height="${h}"/>
+        ${hBmr > 0 ? `<rect class="hr-cal-bmr" x="${bx}" y="${yBmr.toFixed(1)}" width="${rectW}" height="${hBmr.toFixed(1)}" rx="1.5"/>` : ''}
+        ${hAct > 0 ? `<rect class="hr-cal-act" x="${bx}" y="${yTot.toFixed(1)}" width="${rectW}" height="${hAct.toFixed(1)}" rx="1.5"/>` : ''}
+      </g>`;
+    }).join('');
+    const labels = series.length <= 10
+      ? `<div class="hr-cal-days">${series.map(d => `<span>${esc(weekdayShort(d.date))}</span>`).join('')}</div>`
+      : `<div class="hr-trend-foot"><span>${esc(shortCalDate(series[0].date))}</span><span>${esc(shortCalDate(series[Math.floor(series.length / 2)].date))}</span><span>${esc(shortCalDate(series.at(-1).date))}</span></div>`;
+    const periodLabel = series.length ? `${shortCalDate(series[0].date)} – ${shortCalDate(series.at(-1).date)}` : '';
+
+    return appMarkup`<div class="hr-cal-head">
+        <h3 class="sd-title">Förbrukning per dag</h3>
+        <div class="hr-cal-seg" role="group" aria-label="Tidsperiod">
+          <button type="button" data-food-range="7" aria-pressed="${foodRange === 7}">7 d</button>
+          <button type="button" data-food-range="30" aria-pressed="${foodRange === 30}">1 mån</button>
+        </div>
+      </div>
+      <div class="hr-cal-nav">
+        <button type="button" class="hr-cal-step" data-food-nav="-1" aria-label="Föregående period">‹</button>
+        <span>${esc(periodLabel)}</span>
+        <button type="button" class="hr-cal-step" data-food-nav="1" aria-label="Nästa period" ${foodOffset >= 0 ? 'disabled' : ''}>›</button>
+      </div>
+      ${stats([
+        stat(ok(summary.avgTotal) ? `${num(summary.avgTotal)} <small>kcal</small>` : '–', appText('snitt / dag')),
+        stat(ok(summary.totalKcal) ? `${num(summary.totalKcal)} <small>kcal</small>` : '–', appText('totalt')),
+        stat(ok(summary.avgActive) ? `${num(summary.avgActive)} <small>kcal</small>` : '–', appText('aktivt / dag')),
+      ])}
+      <svg class="hr-cal-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Kalorier per dag">${grid}${avgLine}${bars}</svg>
+      ${labels}
+      <div class="hr-cal-legend">
+        <span><i class="hr-cal-swatch" data-kind="bmr"></i>Vila (BMR)</span>
+        <span><i class="hr-cal-swatch" data-kind="act"></i>Aktivt</span>
+        <span><i class="hr-cal-swatch" data-kind="avg"></i>Streckat = snitt</span>
+      </div>
+      <p class="hr-cal-info" id="hr-cal-info">Tryck på en stapel för att se dagens detaljer.</p>`;
+  }
+
+  async function refreshFoodChart() {
+    const cardEl = $('hr-food-chart');
+    if (!cardEl) return;
+    cardEl.classList.add('is-loading');
+    try {
+      foodData = await loadFoodHistory(foodHealth, foodRange, foodOffset);
+      cardEl.innerHTML = foodChartCardHtml(foodData);
+    } catch {
+      cardEl.innerHTML = appMarkup`<h3 class="sd-title">Förbrukning per dag</h3><p class="hr-muted">Kunde inte hämtas.</p>`;
+    } finally {
+      cardEl.classList.remove('is-loading');
+    }
+  }
+
+  function wireFoodEvents(root) {
+    if (root.dataset.foodWired) return;
+    root.dataset.foodWired = '1';
+    root.addEventListener('click', event => {
+      const rangeBtn = event.target.closest('[data-food-range]');
+      if (rangeBtn) {
+        const next = Number(rangeBtn.dataset.foodRange);
+        if (next && next !== foodRange) {
+          foodRange = next;
+          foodOffset = 0;
+          refreshFoodChart();
+        }
+        return;
+      }
+      const navBtn = event.target.closest('[data-food-nav]');
+      if (navBtn && !navBtn.disabled) {
+        foodOffset = Math.min(0, foodOffset + Number(navBtn.dataset.foodNav));
+        refreshFoodChart();
+        return;
+      }
+      const col = event.target.closest('.hr-cal-col');
+      if (col && foodData?.series) {
+        const d = foodData.series[Number(col.dataset.i)];
+        root.querySelectorAll('.hr-cal-col[data-picked]').forEach(el => el.removeAttribute('data-picked'));
+        col.setAttribute('data-picked', 'true');
+        const info = $('hr-cal-info');
+        if (info && d) info.textContent = formatDayReadout(d);
+      }
+    });
+  }
+
   async function renderFood({ health: h }) {
+    foodHealth = h;
     const d = h.daily || {};
     const total = d.caloriesTotal, active = d.caloriesActive, bmr = d.caloriesBmr;
     // Träningens kalorier i dag ur klockans pass.
@@ -143,13 +343,18 @@
     } catch { /* visas som saknad */ }
     const activeShare = ok(total) && total > 0 && ok(active) ? active / total : 0;
     const now = new Date();
-    $('hr-food').innerHTML = [
+    const hist = await loadFoodHistory(h, foodRange, foodOffset);
+    foodData = hist;
+    const root = $('hr-food');
+    wireFoodEvents(root);
+    root.innerHTML = [
       card('', appMarkup`<div class="hr-hero">
           <span class="hr-hero-num">${num(total)}<small>kcal</small></span>
           <span class="hr-hero-text"><b>Förbrukat hittills i dag</b><small>Enligt klockan, kl. ${now.toLocaleTimeString(appLocale, { hour: '2-digit', minute: '2-digit' })}</small></span>
         </div>
         <div class="hr-split" aria-hidden="true"><i class="hr-split-bmr" style="flex:${1 - activeShare}"></i><i class="hr-split-act" style="flex:${activeShare}"></i></div>
         ${stats([stat(num(bmr), appText('vila (BMR)')), stat(num(active), appText('aktivt')), stat(num(training), appText('varav träning'))])}`, 'hr-hero-card'),
+      `<section class="sd-card hr-card" id="hr-food-chart">${foodChartCardHtml(hist)}</section>`,
       card(appText('Rörelse i dag'), stats([
         stat(num(d.steps), appText`steg av ${num(d.stepGoal)}`, ok(d.stepPct) && d.stepPct >= 100 ? 'good' : ''),
         stat(ok(d.distanceM) ? num(d.distanceM / 1000, 1) + ' <small>km</small>' : '–', appText('totalt')),

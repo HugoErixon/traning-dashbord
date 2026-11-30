@@ -75,6 +75,34 @@
 .hr-soon b { font-size: 14px; }
 .hr-soon small { font-size: 12px; line-height: 1.4; color: var(--muted2); }
 
+/* Kalorier över tid */
+#hr-food-chart.is-loading { opacity: 0.6; pointer-events: none; }
+.hr-cal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.hr-cal-head .sd-title { margin: 0; }
+.hr-cal-seg { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--bg3); border: 1px solid var(--border); gap: 2px; }
+.hr-cal-seg button { border: 0; background: transparent; color: var(--muted2); font: 600 12px inherit; padding: 5px 10px; border-radius: 7px; cursor: pointer; }
+.hr-cal-seg button[aria-pressed="true"] { background: var(--bg2); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,0.2); }
+.hr-cal-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.hr-cal-nav span { font-size: 13px; font-weight: 600; color: var(--muted2); }
+.hr-cal-step { width: 32px; height: 32px; border-radius: 9px; border: 1px solid var(--border); background: var(--bg3); color: var(--text); font-size: 18px; line-height: 1; display: grid; place-items: center; cursor: pointer; }
+.hr-cal-step:disabled { opacity: 0.3; cursor: default; }
+.hr-cal-svg { display: block; width: 100%; height: auto; aspect-ratio: 320 / 114; margin-top: 12px; overflow: visible; }
+.hr-cal-hit { fill: transparent; cursor: pointer; }
+.hr-cal-bmr { fill: color-mix(in srgb, var(--room) 35%, var(--bg4)); transition: opacity .15s; }
+.hr-cal-act { fill: var(--room); transition: opacity .15s; }
+.hr-cal-miss { fill: var(--border2); opacity: 0.6; }
+.hr-cal-col[data-est="true"] .hr-cal-bmr, .hr-cal-col[data-est="true"] .hr-cal-act { opacity: 0.65; }
+.hr-cal-col[data-picked="true"] .hr-cal-act, .hr-cal-col[data-picked="true"] .hr-cal-bmr { stroke: var(--text); stroke-width: 1; }
+.hr-cal-avg { stroke: var(--muted2); stroke-width: 1.2; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+.hr-cal-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin-top: 5px; font-size: 11px; color: var(--muted); text-align: center; text-transform: capitalize; }
+.hr-cal-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 10px; font-size: 11.5px; color: var(--muted2); }
+.hr-cal-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.hr-cal-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
+.hr-cal-swatch[data-kind="bmr"] { background: color-mix(in srgb, var(--room) 35%, var(--bg4)); }
+.hr-cal-swatch[data-kind="act"] { background: var(--room); }
+.hr-cal-swatch[data-kind="avg"] { width: 14px; height: 0; border-top: 1.5px dashed var(--muted2); border-radius: 0; }
+.hr-cal-info { margin: 8px 0 0; min-height: 18px; font-size: 12px; color: var(--muted2); }
+
 /* Återhämtning */
 .hr-ring { --tone: var(--muted); position: relative; flex: 0 0 auto; width: 92px; height: 92px; display: grid; place-items: center; }
 .hr-ring svg { position: absolute; inset: 0; }
