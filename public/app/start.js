@@ -221,25 +221,38 @@
     const acts = todayActivities();
     let html;
 
+    // Kortet är en knapp, utom när flera pass listas: då är varje rad en egen knapp.
+    const listMode = acts.length > 1;
+    if (listMode) { root.removeAttribute('role'); root.removeAttribute('tabindex'); root.removeAttribute('aria-label'); }
+    else { root.setAttribute('role', 'button'); root.setAttribute('tabindex', '0'); root.setAttribute('aria-label', 'Öppna dagens träning'); }
+
     if (acts.length) {
-      // Genomfört i dag: visa det, och öppna aktiviteten vid tryck.
-      const longest = acts.reduce((a, b) => (a.distance || 0) >= (b.distance || 0) ? a : b);
-      const km = acts.reduce((s, a) => s + (a.distance || 0) / 1000, 0);
-      const min = Math.round(acts.reduce((s, a) => s + (a.duration || a.elapsedDuration || 0), 0) / 60);
+      // Genomfört i dag: ett pass per rad, i tidsordning; tryck öppnar passet.
+      const ordered = [...acts].sort((a, b) => String(a.startTimeLocal || '').localeCompare(String(b.startTimeLocal || '')));
       const execution = findPlanSessionForDate(todayKey())?.execution;
-      const meta = [km > 0 ? num(km.toFixed(1)) + ' km' : '', min ? min + ' min' : ''].filter(Boolean).join(' · ');
-      root.dataset.mode = 'done';
-      root.dataset.open = 'activity';
-      html = `
-        <span class="st-pass-kicker">Klart i dag</span>
-        <span class="st-pass-row">
-          <span class="st-pass-icon" data-tone="good">${icon('done')}</span>
+      const metaOf = a => {
+        const km = (a.distance || 0) / 1000;
+        const min = Math.round((a.duration || a.elapsedDuration || 0) / 60);
+        const time = String(a.startTimeLocal || '').slice(11, 16);
+        return [listMode && time ? 'kl. ' + time : '', km > 0 ? num(km.toFixed(1)) + ' km' : '', min ? min + ' min' : ''].filter(Boolean).join(' · ');
+      };
+      const iconOf = a => ({bike:'bike', lift:'lift'})[calendarActivityType(a)] || 'run';
+      const row = (a, attrs = '') => `
+        <span class="st-pass-row"${attrs}>
+          <span class="st-pass-icon" data-tone="good">${icon(listMode ? iconOf(a) : 'done')}</span>
           <span class="st-pass-text">
-            <strong>${esc(longest.activityName || longest.name || 'Dagens aktivitet')}</strong>
-            <small>${esc(execution?.headline || meta)}</small>
+            <strong>${esc(a.activityName || a.name || 'Dagens aktivitet')}</strong>
+            <small>${esc(!listMode && execution?.headline ? execution.headline : metaOf(a))}</small>
           </span>
           <span class="st-chev" aria-hidden="true">›</span>
         </span>`;
+      root.dataset.mode = 'done';
+      root.dataset.open = listMode ? 'list' : 'activity';
+      html = `<span class="st-pass-kicker">Klart i dag${listMode ? ` · ${ordered.length} pass` : ''}</span>`
+        + (listMode
+          ? `<span class="st-pass-list">${ordered.map(a => row(a,
+              ` data-activity-id="${Number(a.activityId || a.id)}" data-activity-source="${a.source === 'strava' ? 'strava' : 'garmin'}" role="button" tabindex="0" aria-label="Öppna ${esc(a.activityName || 'passet')}"`)).join('')}</span>`
+          : row(ordered[0]));
     } else if (session) {
       const decision = DECISION[todayData.action] || null;
       const kind = KIND[session.kind] || TYPE[session.type] || 'Pass';
@@ -272,7 +285,7 @@
         <span class="st-pass-row">
           <span class="st-pass-icon" data-tone="rest">${icon('rest')}</span>
           <span class="st-pass-text">
-            <strong>${todayData ? 'Inget pass i dag' : 'Hämtar dagens pass'}</strong>
+            <strong>${todayData ? 'Inget pass i dag' : 'Hämtar dagens träning'}</strong>
             <small>${todayData ? 'Återhämtning är också träning. Tryck för veckans plan.' : ''}</small>
           </span>
           <span class="st-chev" aria-hidden="true">›</span>
@@ -281,8 +294,13 @@
     root.innerHTML = html;
   }
 
-  function openPass() {
+  function openPass(event) {
     const mode = $('st-pass')?.dataset.open;
+    if (mode === 'list') {
+      const row = event?.target?.closest?.('[data-activity-id]');
+      if (row) openActivityDetails(Number(row.dataset.activityId), row.dataset.activitySource);
+      return;
+    }
     if (mode === 'activity') return openTodayActivity();
     if (mode === 'session') {
       const index = planIndex(todayData?.session);
@@ -454,12 +472,15 @@
   };
   document.addEventListener('click', event => {
     const el = event.target.closest('#st-pass, #st-goal, #topbar-back, #topbar-refresh');
-    if (el) CLICKS[el.id]();
+    if (el) CLICKS[el.id](event);
   });
   document.addEventListener('keydown', event => {
     if ((event.key === 'Enter' || event.key === ' ') && (event.target.id === 'st-pass' || event.target.id === 'st-goal')) {
       event.preventDefault();
-      CLICKS[event.target.id]();
+      CLICKS[event.target.id](event);
+    } else if ((event.key === 'Enter' || event.key === ' ') && event.target.closest?.('#st-pass [data-activity-id]')) {
+      event.preventDefault();
+      openPass(event);
     }
   });
   renderTopbar();

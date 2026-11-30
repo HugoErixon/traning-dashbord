@@ -98,6 +98,16 @@ button.st-tile:focus-visible, .st-pass:focus-visible { outline: 2px solid var(--
 
 .st-chev { flex: 0 0 auto; font-size: 24px; line-height: 1; color: var(--muted); }
 
+.st-pass-list { display: flex; flex-direction: column; }
+.st-pass-list .st-pass-row { padding: 10px 0; cursor: pointer; border-radius: var(--radius-sm, 10px); }
+.st-pass-list .st-pass-row + .st-pass-row { border-top: 1px solid var(--border); }
+.st-pass-list .st-pass-row:first-child { padding-top: 2px; }
+.st-pass-list .st-pass-row:last-child { padding-bottom: 0; }
+.st-pass-list .st-pass-row:active { opacity: .7; }
+.st-pass-list .st-pass-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.st-pass[data-open="list"] { cursor: default; }
+.st-pass[data-open="list"]:active { transform: none; }
+
 .st-pass-note { font-size: 12.5px; color: var(--muted3); padding-top: 8px; border-top: 1px solid var(--border); }
 
 /* ── Mot målet ────────────────────────────────────────────── */
