@@ -3,6 +3,15 @@
 Shared context for any coding agent (Claude Code, Codex CLI, etc.) working in this repo.
 Read this before making changes so you don't rediscover the same gotchas from scratch.
 
+## Mobile app work: use `~/trainyze` on `feature/mobilapp`
+
+When Hugo asks to build, change or *show* the mobile app, work in **`~/trainyze` on branch
+`feature/mobilapp`** (agent worktrees `~/trainyze-claude|codex|gemini` on `app/<agent>`), and start
+the simulator from there: `cd ~/trainyze && git pull --ff-only && node tools/iphone-sim.mjs --beta`.
+`main` (and the old clones `~/traning-dashbord`, `~/traning-dashbord-1`) carry a much older
+version of `/app/`; showing that one is wrong. On 2026-11-30 an agent did exactly that from
+`~/traning-dashbord-1`. Workflow, branches and ports: `docs/ARBETSSATT.md` on `feature/mobilapp`.
+
 ## What this is
 
 Personal training dashboard: Flask backend (`garmin_server.py`) + vanilla HTML/JS
