@@ -318,7 +318,8 @@
     const h = health || {};
     const hrv = h.hrv || {};
     const hrvPart = hrv.component ?? hrv.pct;
-    const parts = [
+    const isTrainyze = Array.isArray(h.cns?.parts);
+    const parts = isTrainyze ? h.cns.parts : [
       { label: 'HRV', weight: 40, value: hrvPart == null ? null : Math.min(Number(hrvPart), 100),
         raw: hrv.lastNightAvg != null ? `${num(hrv.lastNightAvg)} ms` : '' },
       { label: 'Sömnpoäng', weight: 30, value: h.sleep?.score ?? null, raw: '' },
@@ -327,6 +328,13 @@
         raw: h.stress?.avg != null && h.stress.avg >= 0 ? `stress ${num(h.stress.avg)}` : '' },
     ];
     const used = parts.filter(p => p.value != null).reduce((s, p) => s + p.weight, 0) || 1;
+    const penalty = isTrainyze ? Number(h.cns?.workoutPenalty || 0) : 0;
+    const todayLoad = isTrainyze ? Number(h.cns?.todayLoad || 0) : 0;
+    const workoutItem = isTrainyze ? `<li data-tone="${penalty >= 25 ? 'bad' : penalty > 0 ? 'watch' : 'good'}">
+        <div class="sd-part-head"><b>Dagens träning</b><small>${todayLoad > 0 ? `TL ${num(todayLoad)}` : 'inget pass idag'}</small>
+          <strong>${penalty > 0 ? `−${num(penalty)}` : '0'}</strong></div>
+        <div class="sd-part-bar"><i style="width:${penalty > 0 ? Math.min(100, Math.round(penalty / 45 * 100)) : 0}%"></i></div>
+        <em>${penalty > 0 ? `−${num(penalty)} poäng från dagens pass` : 'inget avdrag i dag'}</em></li>` : '';
     $('sd-cns-parts').innerHTML = `<h3 class="sd-title">Så räknas talet</h3>
       <ul class="sd-parts">${parts.map(p => {
         const tone = p.value == null ? 'none' : p.value >= 70 ? 'good' : p.value >= 45 ? 'watch' : 'bad';
@@ -336,7 +344,7 @@
             <strong>${p.value == null ? '–' : num(p.value)}</strong></div>
           <div class="sd-part-bar"><i style="width:${p.value == null ? 0 : Math.max(2, p.value)}%"></i></div>
           ${share != null ? `<em>+${share} poäng</em>` : '<em>saknas i dag</em>'}</li>`;
-      }).join('')}</ul>`;
+      }).join('')}${workoutItem}</ul>`;
 
     $('sd-cns-zones').innerHTML = `<h3 class="sd-title">Gränserna</h3>
       <ul class="sd-scale-list">${CNS_ZONES.slice().reverse().map(z => `<li data-current="${zone === z}">

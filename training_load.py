@@ -19,12 +19,23 @@ ASSUMPTIONS = [
     'med pulszontid ingår. Andelarna räknas bara på tid med zondata; saknade '
     'zoner antas inte vara låg intensitet. totalMin är aktiviteternas totala tid '
     '(zontid om duration saknas), runKm gäller bara löpning.',
-    'Belastning = Garmins activityTrainingLoad för alla aktiviteter, inte TSS. '
+    'Belastning = Trainyzes egen puls- och tidsbaserade Training Load (Banister TRIMP '
+    'med maxpulsjustering, helt oberoende av Garmins EPOC). '
     'Dagar utan registrerad belastning räknas som noll. CTL/ATL är EWMA med '
     'tidskonstanter 42/7 dagar och 90 dagars uppvärmning från noll före fönstret. '
     'TSB använder gårdagens CTL minus ATL (TrainingPeaks-konvention); ramp är '
     'dagens CTL minus CTL för sju dagar sedan. Tolkningen är en tumregel.',
 ]
+
+FALLBACK_RATES = {
+    'running': 1.5,
+    'track_running': 1.5,
+    'treadmill_running': 1.5,
+    'trail_running': 1.5,
+    'cycling': 1.0,
+    'strength_training': 0.7,
+    'walking': 0.3,
+}
 
 
 def _number(value):
@@ -33,6 +44,51 @@ def _number(value):
         return value if math.isfinite(value) and value > 0 else 0.0
     except (TypeError, ValueError):
         return 0.0
+
+
+def estimate_max_hr(activities):
+    """Uppskatta maxpuls som 98:e percentilen av giltiga maxHR (fallback 195)."""
+    vals = []
+    for act in activities or []:
+        raw = (act or {}).get('raw') or act or {}
+        mhr = _number(raw.get('maxHR'))
+        if 120 <= mhr <= 220:
+            vals.append(mhr)
+    if not vals:
+        return 195.0
+    vals.sort()
+    idx = min(len(vals) - 1, max(0, int(round((len(vals) - 1) * 0.98))))
+    return vals[idx]
+
+
+def compute_activity_load(raw, rhr_base=50.0, max_hr=195.0):
+    """Klockoberoende Training Load från varaktighet, snittpuls och maxpuls."""
+    raw = raw if isinstance(raw, dict) else {}
+    dur_sec = _number(raw.get('duration'))
+    avg_hr = _number(raw.get('averageHR'))
+    max_hr_act = _number(raw.get('maxHR'))
+    sport = str((raw.get('activityType') or {}).get('typeKey') or '').lower()
+
+    if dur_sec > 0 and avg_hr > 0:
+        dur_min = dur_sec / 60.0
+        rhr = rhr_base if 30 <= rhr_base <= 110 else 50.0
+        mhr = max_hr if 120 <= max_hr <= 220 else 195.0
+        denom = max(mhr - rhr, 30.0)
+        hrr = max(0.05, min(1.0, (avg_hr - rhr) / denom))
+        if max_hr_act > avg_hr:
+            spread = max(0.0, min(0.35, (max_hr_act - avg_hr) / denom))
+            hrr_eff = max(0.05, min(1.0, hrr + 0.25 * max(0.0, spread - 0.10)))
+        else:
+            hrr_eff = hrr
+        trimp = dur_min * hrr_eff * 0.64 * math.exp(1.92 * hrr_eff)
+        return float(round(trimp * 1.15))
+
+    garmin_tl = _number(raw.get('activityTrainingLoad'))
+    if garmin_tl > 0:
+        return garmin_tl
+    if dur_sec >= 300:
+        return float(round((dur_sec / 60.0) * FALLBACK_RATES.get(sport, 0.8)))
+    return 0.0
 
 
 def _day(value):
@@ -111,11 +167,12 @@ def load_series(activities, days, today):
         raise ValueError('days must be positive')
     first = today - timedelta(days=days - 1)
     start = first - timedelta(days=90)
+    max_hr = estimate_max_hr(activities)
     loads = defaultdict(float)
     for activity in activities or []:
         day = _day(activity.get('date'))
         if day and start <= day <= today:
-            loads[day] += _number((activity.get('raw') or {}).get('activityTrainingLoad'))
+            loads[day] += compute_activity_load(activity.get('raw') or {}, max_hr=max_hr)
     ctl = atl = 0.0
     alpha_ctl, alpha_atl = 1 - math.exp(-1 / 42), 1 - math.exp(-1 / 7)
     history, series = {}, []

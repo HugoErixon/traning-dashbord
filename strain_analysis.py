@@ -16,6 +16,7 @@ Garmin or PostgreSQL.
 from datetime import date, timedelta
 
 from training_analysis import RUN_TYPES, _as_date, _number
+import training_load
 
 
 # Fallback daily load when the athlete has no chronic history yet.  Roughly one
@@ -38,7 +39,7 @@ STRENGTH_TYPES = {'strength_training', 'indoor_cardio', 'fitness_equipment'}
 
 def _activity_load(activity):
     raw = (activity or {}).get('raw') or {}
-    return _number(raw.get('activityTrainingLoad')) or 0.0
+    return training_load.compute_activity_load(raw)
 
 
 def _activity_type(activity):

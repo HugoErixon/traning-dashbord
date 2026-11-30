@@ -37,6 +37,7 @@ import niggles
 import strength_program
 import weekly_report
 import stress_model
+import recovery_model
 from plan_changes import PLAN_CHANGE_SCHEMA, InvalidPlanChange, validate_proposal
 from apscheduler.schedulers.background import BackgroundScheduler
 try:
@@ -3489,14 +3490,12 @@ def status():
     return jsonify({'status': 'ok'})
 
 def _cns_score_from_health(h):
-    """CNS = 0.40×HRV + 0.30×sömnpoäng + 0.20×Garmins beredskap + 0.10×(100−stress).
-
-    En del som saknas viktas bort i stället för att räknas som 50. Med 50 som
-    utfyllnad gav en natt med HRV 100 och beredskap 83 CNS 91 när allt fanns,
-    men 64 när samma natt lästes ur health_history utan de två — och talet
-    hoppade mellan dem beroende på vilken källa som råkade läsas."""
+    """Returnerar Trainyzes TL-drivna CNS-poäng när den finns, annars äldre reservformel."""
     if not h:
         return None
+    cns = h.get('cns')
+    if isinstance(cns, dict) and cns.get('source') == 'trainyze' and cns.get('score') is not None:
+        return cns['score']
     hrv = h.get('hrv') or {}
     sleep = h.get('sleep') or {}
     readiness = h.get('readiness') or {}
@@ -4878,11 +4877,18 @@ def _fetch_live_health(user_id, username):
     avg_spo2 = spo2.get('averageSpO2')
     if avg_spo2: avg_spo2 = round(avg_spo2)
 
+    sleep_hours_val = round(total_sleep_sec / 3600, 2) if total_sleep_sec else None
+    deep_pct_val = round(deep_sec / total_sleep_sec * 100) if total_sleep_sec else 0
+    rem_pct_val = round(rem_sec / total_sleep_sec * 100) if total_sleep_sec else 0
+    light_pct_val = round((s.get('lightSleepSeconds') or 0) / total_sleep_sec * 100) if total_sleep_sec else 0
+    awake_pct_val = round((s.get('awakeSleepSeconds') or 0) / total_sleep_sec * 100) if total_sleep_sec else 0
+    sleep_start_str = _local_sleep_stamp(s, 'sleepStartTimestampGMT')
+
     stress_ctx, stress_acts = _trainyze_stress_context(user_id, days=35, extra_today={
         'date': today,
         'hrv_avg': hrv_ln,
         'resting_hr': hr.get('restingHeartRate'),
-        'sleep_hours': round(total_sleep_sec / 3600, 2) if total_sleep_sec else None,
+        'sleep_hours': sleep_hours_val,
     })
     day_ctx = stress_ctx['by_date'].get(today) or {}
     rhr_base = day_ctx.get('rhr_base') or hr.get('lastSevenDaysAvgRestingHeartRate') or hr.get('restingHeartRate')
@@ -4904,6 +4910,20 @@ def _fetch_live_health(user_id, username):
             'source': 'trainyze_daily',
         }
 
+    trainyze_sleep_score, trainyze_cns = _compute_trainyze_sleep_and_cns(
+        user_id,
+        today,
+        sleep_hours=sleep_hours_val,
+        deep_pct=deep_pct_val if total_sleep_sec else None,
+        rem_pct=rem_pct_val if total_sleep_sec else None,
+        awake_pct=awake_pct_val if total_sleep_sec else None,
+        sleep_start=sleep_start_str,
+        hrv_avg=hrv_ln,
+        resting_hr=hr.get('restingHeartRate'),
+        activities=stress_acts,
+    )
+    effective_sleep_score = trainyze_sleep_score if trainyze_sleep_score is not None else sleep_score_val
+
     result = {
         'date': today,
         'readiness':   {'score': ready.get('score'), 'level': ready.get('level'), 'feedback': ready.get('feedbackShort')},
@@ -4912,11 +4932,12 @@ def _fetch_live_health(user_id, username):
                         'lowUpper': hrv_base.get('lowUpper'), 'component': hrv_comp,
                         'light': hrv_lt, 'verdict': hrv_verdict},
         'restingHR':   {'value': hr.get('restingHeartRate'), 'sevenDayAvg': hr.get('lastSevenDaysAvgRestingHeartRate'), 'min': hr.get('minHeartRate')},
-        'sleep':       {'totalSec': total_sleep_sec, 'deepSec': deep_sec, 'remSec': rem_sec, 'score': sleep_score_val,
-                        'deepPct': round(deep_sec/total_sleep_sec*100) if total_sleep_sec else 0,
-                        'remPct':  round(rem_sec/total_sleep_sec*100)  if total_sleep_sec else 0,
-                        'lightPct': round((s.get('lightSleepSeconds') or 0)/total_sleep_sec*100) if total_sleep_sec else 0,
-                        'awakePct': round((s.get('awakeSleepSeconds') or 0)/total_sleep_sec*100) if total_sleep_sec else 0,
+        'sleep':       {'totalSec': total_sleep_sec, 'deepSec': deep_sec, 'remSec': rem_sec, 'score': effective_sleep_score,
+                        'scoreSource': 'trainyze' if trainyze_sleep_score is not None else 'garmin',
+                        'deepPct': deep_pct_val,
+                        'remPct':  rem_pct_val,
+                        'lightPct': light_pct_val,
+                        'awakePct': awake_pct_val,
                         'levels': (sleep.get('sleepLevels') or sleep.get('sleepMovement') or []),
                         'sourceDate': sleep_source_date,
                         'fallback': sleep_source_date != today,
@@ -4936,7 +4957,10 @@ def _fetch_live_health(user_id, username):
             result = snapshot
             result['restOrTrain'] = compute_bevel_rest_or_train(result)
             has_payload = True
-    result['cns'] = {'score': _cns_score_from_health(result)}
+    if trainyze_cns and trainyze_cns.get('score') is not None:
+        result['cns'] = trainyze_cns
+    else:
+        result['cns'] = {'score': _cns_score_from_health(result)}
     if has_payload:
         set_cache('health', result, user_id)
 
@@ -5044,13 +5068,91 @@ def _activity_windows_for_day(activities, day_str):
     return windows
 
 
+def _compute_trainyze_sleep_and_cns(
+    user_id,
+    today_str,
+    sleep_hours=None,
+    deep_pct=None,
+    rem_pct=None,
+    awake_pct=None,
+    sleep_start=None,
+    hrv_avg=None,
+    resting_hr=None,
+    activities=None,
+):
+    """Beräknar Trainyzes Garmin-oberoende sömnpoäng och TL-drivna CNS-poäng."""
+    prior_health = []
+    acts = list(activities or [])
+    if not APP_TESTING:
+        since = (date.today() - timedelta(days=32)).isoformat()
+        try:
+            with db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute('''SELECT date, hrv_avg, resting_hr, sleep_hours, sleep_start
+                                   FROM health_history
+                                   WHERE user_id=%s AND date >= %s AND date < %s
+                                   ORDER BY date''', (user_id, since, today_str))
+                    prior_health = [
+                        {'date': r[0], 'hrv_avg': r[1], 'resting_hr': r[2],
+                         'sleep_hours': r[3], 'sleep_start': r[4]}
+                        for r in cur.fetchall()
+                    ]
+                    if activities is None:
+                        cur.execute('''SELECT date, raw FROM activities
+                                       WHERE user_id=%s AND date >= %s
+                                       ORDER BY date''', (user_id, since))
+                        acts = [{'date': r[0], 'raw': r[1]} for r in cur.fetchall()]
+        except Exception:
+            prior_health = []
+
+    rhr_vals = [float(p['resting_hr']) for p in prior_health if p.get('resting_hr')]
+    rhr_base = (sum(rhr_vals) / len(rhr_vals)) if rhr_vals else (float(resting_hr) if resting_hr else 50.0)
+    max_hr = training_load.estimate_max_hr(acts)
+
+    cutoff_28 = (date.fromisoformat(today_str) - timedelta(days=28)).isoformat()
+    today_tl = 0.0
+    hist_tl = 0.0
+    for act in acts:
+        d_str = str(act.get('date') or '')[:10]
+        if not d_str:
+            continue
+        load = training_load.compute_activity_load(act.get('raw') or {}, rhr_base=rhr_base, max_hr=max_hr)
+        if d_str == today_str:
+            today_tl += load
+        elif cutoff_28 <= d_str < today_str:
+            hist_tl += load
+    chronic_tl = hist_tl / 28.0 if hist_tl > 0 else None
+
+    sleep_score = recovery_model.compute_sleep_score(
+        sleep_hours=sleep_hours,
+        deep_pct=deep_pct,
+        rem_pct=rem_pct,
+        awake_pct=awake_pct,
+        sleep_start=sleep_start,
+        hrv_avg=hrv_avg,
+        resting_hr=resting_hr,
+        prior_health=prior_health,
+    )
+    cns = recovery_model.compute_cns(
+        hrv_avg=hrv_avg,
+        resting_hr=resting_hr,
+        sleep_score=sleep_score,
+        prior_health=prior_health,
+        today_tl=today_tl,
+        chronic_tl=chronic_tl,
+        sleep_hours=sleep_hours,
+    )
+    return sleep_score, cns
+
+
 @app.get('/api/health')
 def health_data():
     today = date.today().isoformat()
     row = get_cache('health', uid())
     if row and (time.time() - row[1]) < 10 * 60 and has_health_payload(row[0]) and (
             not health_sleep_is_fallback(row[0]) or has_sleep_levels(row[0])) and (
-            (row[0].get('stress') or {}).get('source') in ('trainyze', 'trainyze_daily')):
+            (row[0].get('stress') or {}).get('source') in ('trainyze', 'trainyze_daily')) and (
+            (row[0].get('cns') or {}).get('source') == 'trainyze'):
         return jsonify(row[0])
 
     if not _garmin_connected(uname()):
@@ -5062,11 +5164,28 @@ def health_data():
                 snapshot['source'] = 'intervals' if _intervals_connected(uname()) else 'samsung'
             else:
                 snapshot['notConnected'] = True
-            stress_ctx, _ = _trainyze_stress_context(uid(), days=35)
+            stress_ctx, stress_acts = _trainyze_stress_context(uid(), days=35)
             snap_date = snapshot.get('sourceDate') or today
             day_score = (stress_ctx['by_date'].get(snap_date) or {}).get('score')
             if day_score is not None:
                 snapshot['stress'] = {'avg': day_score, 'max': None, 'source': 'trainyze_daily'}
+            sl = snapshot.get('sleep') or {}
+            sh = round(sl['totalSec'] / 3600, 2) if sl.get('totalSec') else None
+            t_sleep, t_cns = _compute_trainyze_sleep_and_cns(
+                uid(),
+                today,
+                sleep_hours=sh,
+                deep_pct=sl.get('deepPct') if sh else None,
+                rem_pct=sl.get('remPct') if sh else None,
+                hrv_avg=(snapshot.get('hrv') or {}).get('lastNightAvg'),
+                resting_hr=(snapshot.get('restingHR') or {}).get('value'),
+                activities=stress_acts,
+            )
+            if t_sleep is not None:
+                sl['score'] = t_sleep
+                sl['scoreSource'] = 'trainyze'
+            if t_cns.get('score') is not None:
+                snapshot['cns'] = t_cns
             return jsonify(snapshot)
         return jsonify({
             'date': today, 'fallback': True, 'notConnected': True,
@@ -10796,7 +10915,26 @@ def today_view():
     readiness = None
     health = None
     try:
-        health = latest_health_snapshot(uid(), date.today().isoformat()) or {}
+        today_str = date.today().isoformat()
+        cached = get_cache('health', uid())
+        if cached and isinstance(cached[0], dict) and (cached[0].get('cns') or {}).get('source') == 'trainyze':
+            health = cached[0]
+        else:
+            health = latest_health_snapshot(uid(), today_str) or {}
+            if not APP_TESTING and health:
+                sl = health.get('sleep') or {}
+                sh = round(sl['totalSec'] / 3600, 2) if sl.get('totalSec') else None
+                _, t_cns = _compute_trainyze_sleep_and_cns(
+                    uid(),
+                    today_str,
+                    sleep_hours=sh,
+                    deep_pct=sl.get('deepPct') if sh else None,
+                    rem_pct=sl.get('remPct') if sh else None,
+                    hrv_avg=(health.get('hrv') or {}).get('lastNightAvg'),
+                    resting_hr=(health.get('restingHR') or {}).get('value'),
+                )
+                if t_cns.get('score') is not None:
+                    health['cns'] = t_cns
         readiness = _cns_score_from_health(health)
     except Exception:
         logger.warning('today: beredskap kunde inte läsas',

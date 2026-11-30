@@ -2,6 +2,7 @@
 from datetime import timedelta
 from statistics import median
 
+import training_load
 from training_load import _day, _number
 
 
@@ -48,16 +49,24 @@ def _load(activities, today):
             periods[min(age // 7, 2)].append(row.get('raw') or {})
     if len(periods[2]) < 8:
         return None, None
-    # Use a consistent unit across all windows, including users without Garmin load.
-    key, label = next(((key, label) for key, label in (
-        ('activityTrainingLoad', 'Aktivitetsbelastning'),
-        ('duration', 'Träningstid'),
-    ) if all(sum(bool(_number(raw.get(key))) for raw in period) >= 0.8 * len(period)
-             for period in periods)), (None, None))
-    if key is None:
-        return None, None
-    current, previous, baseline = (sum(_number(raw.get(key)) for raw in period) for period in periods)
-    return (current / (baseline / 4), previous / (baseline / 4)), label
+    max_hr = training_load.estimate_max_hr(activities)
+
+    def _has_tl(raw):
+        return ((_number(raw.get('duration')) and _number(raw.get('averageHR')))
+                or _number(raw.get('activityTrainingLoad')))
+
+    if all(sum(bool(_has_tl(raw)) for raw in period) >= 0.8 * len(period) for period in periods):
+        current, previous, baseline = (
+            sum(training_load.compute_activity_load(raw, max_hr=max_hr) for raw in period)
+            for period in periods
+        )
+        return (current / (baseline / 4), previous / (baseline / 4)), 'Aktivitetsbelastning'
+
+    if all(sum(bool(_number(raw.get('duration'))) for raw in period) >= 0.8 * len(period) for period in periods):
+        current, previous, baseline = (sum(_number(raw.get('duration')) for raw in period) for period in periods)
+        return (current / (baseline / 4), previous / (baseline / 4)), 'Träningstid'
+
+    return None, None
 
 
 def assess(activities, metrics, health, today, taper=False, forecast=()):
