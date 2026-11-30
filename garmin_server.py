@@ -8610,6 +8610,11 @@ def _vdot_context(user_id, lt_pace=None, goal_pace=None):
     if goal and goal.get('vdot'):
         info['goal'] = goal
         goal['paces'] = vdot_model.paces(goal['vdot'])
+    if info.get('paces'):
+        # Egna tempozoner (Mål och profil → Fartzoner) går före VDOT-tempona,
+        # så att planen, passen och fysiologin bygger på dem.
+        info['paces'], info['pacesSource'] = runner_profile.apply_pace_zones(
+            info['paces'], _training_profile(user_id))
     return info
 
 
@@ -9115,6 +9120,13 @@ def _training_lthr(user_id, today):
             'source': 'estimated' if estimate else None}
 
 
+def _training_hr(user_id, today):
+    """Pulsen planmotorn använder: egna pulszoner om de finns, annars tröskelpulsen."""
+    custom = runner_profile.hr_map(_training_profile(user_id))
+    lthr = _training_lthr(user_id, today)
+    return (custom or lthr['value']), lthr, ('manual' if custom else lthr['source'])
+
+
 def _training_profile(user_id):
     row = get_cache(runner_profile.CACHE_KEY, user_id)
     try:
@@ -9148,7 +9160,7 @@ def _training_preview(user_id, count, start, today):
     zones = info.get('paces')
     if not zones:
         return {'available': False, 'reason': _TRAINING_VDOT_REASON}
-    lthr = _training_lthr(user_id, today)
+    hr, lthr, _ = _training_hr(user_id, today)
     target = meta['target']
     distance, race_day = target['distance'], target['raceDate']
     label = meta.get('raceName') or season_plan.RACE_LABELS[distance]
@@ -9167,7 +9179,7 @@ def _training_preview(user_id, count, start, today):
         frame = {**frame, 'indexInPhase': index}
         from_dow = today.weekday() if week == current else 0
         goal_zones = (info.get('goal') or {}).get('paces') if phase in ('sharpen', 'taper', 'race') else None
-        built = training_engine.build_week(frame, zones, profile, distance, lthr['value'],
+        built = training_engine.build_week(frame, zones, profile, distance, hr,
                                             goal_zones, from_dow, race_day.weekday(), label)
         monday = plan_calendar.plan_monday(week)
         sessions = [{**s, 'date': (monday + timedelta(days=s['dow'])).isoformat()}
@@ -9284,7 +9296,7 @@ def physiology_view():
         info = _pace_context(user_id).get('vdot') or {}
         if not info.get('paces'):
             return jsonify({'available': False, 'reason': _TRAINING_VDOT_REASON})
-        lthr = _training_lthr(user_id, today)
+        hr, lthr, hr_source = _training_hr(user_id, today)
         goal = None
         target = _season_target(user_id)
         goal_info = info.get('goal') or {}
@@ -9322,7 +9334,8 @@ def physiology_view():
             'available': True,
             'vdot': {'vdot': info['vdot'], 'value': info['vdot'], 'source': info.get('source'),
                      'sourceLabel': info.get('sourceLabel'), 'date': info.get('date')},
-            'zones': _physiology_zones(info['paces'], lthr['value']), 'lthr': lthr,
+            'zones': _physiology_zones(info['paces'], hr), 'lthr': lthr,
+            'paceSource': info.get('pacesSource', 'vdot'), 'hrSource': hr_source,
             'equivalents': load_model.race_equivalents(info['vdot']),
             'goal': goal, 'trend': [trend[w] for w in sorted(trend)],
         })
@@ -9395,8 +9408,8 @@ def training_library_view():
         frame = next((f for f in frames or [] if f['week'] == current), None)
         weekly_km = frame['targetKm'] if frame else profile.get('weeklyKm') or 50
         distance = meta['target']['distance'] if meta else 'half'
-        lthr = _training_lthr(user_id, today)
-        return jsonify({'available': True, 'groups': training_engine.library(zones, lthr['value'], weekly_km, distance),
+        hr, lthr, _ = _training_hr(user_id, today)
+        return jsonify({'available': True, 'groups': training_engine.library(zones, hr, weekly_km, distance),
                         'research': training_engine.RESEARCH, 'zones': zones})
     except Exception as exc:
         return _server_error(exc, 'training_library.failed', message='Passbanken kunde inte byggas.')
@@ -12024,7 +12037,7 @@ def _asset_version():
                  'app/kropp.js', 'app/kropp.css', 'app/traning.js', 'app/traning.css', 'app/morgon.js', 'app/morgon.css',
                  'app/start.js', 'app/start.css', 'app/start-detalj.js', 'app/start-detalj.css', 'app/prognos.js', 'app/prognos.css', 'app/training-status.js', 'app/training-status.css',
                  'app/integrations.js', 'app/integrations.css',
-                 'app/intro.css', 'app/manifest.json', 'app/halsa.js', 'app/halsa.css', 'app/lopning.js', 'app/lopning.css', 'app/plan-rum.js', 'app/plan-rum.css', 'app/skal.js', 'app/skal.css', 'app/kalender.js', 'app/kalender.css', 'app/halsa-rum.js', 'app/halsa-rum.css', 'app/chatt.js', 'app/chatt.css', 'app/styrka.js', 'app/styrka.css', 'app/installningar.js', 'app/installningar.css', 'app/min-sida.js', 'app/min-sida.css'):
+                 'app/intro.css', 'app/manifest.json', 'app/halsa.js', 'app/halsa.css', 'app/lopning.js', 'app/lopning.css', 'app/plan-rum.js', 'app/plan-rum.css', 'app/skal.js', 'app/skal.css', 'app/kalender.js', 'app/kalender.css', 'app/halsa-rum.js', 'app/halsa-rum.css', 'app/chatt.js', 'app/chatt.css', 'app/styrka.js', 'app/styrka.css', 'app/installningar.js', 'app/installningar.css', 'app/min-sida.js', 'app/min-sida.css', 'app/profil.js', 'app/profil.css'):
         try:
             digest.update((PUBLIC_DIR / name).read_bytes())
         except OSError:

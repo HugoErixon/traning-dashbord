@@ -43,6 +43,7 @@
   <link rel="stylesheet" href="styrka.css?v=__ASSETV__">
   <link rel="stylesheet" href="installningar.css?v=__ASSETV__">
   <link rel="stylesheet" href="min-sida.css?v=__ASSETV__">
+  <link rel="stylesheet" href="profil.css?v=__ASSETV__">
   <link rel="stylesheet" href="prognos.css?v=__ASSETV__">
   <link rel="stylesheet" href="lopning.css?v=__ASSETV__">
   <link rel="stylesheet" href="plan-rum.css?v=__ASSETV__">
@@ -186,7 +187,29 @@
     <div class="page sd-page" id="page-me">
       <header class="sd-head"><h2>Min sida</h2></header>
       <div id="me-content"></div>
-      <button type="button" class="sd-more" data-action="goto" data-page="settings"><span>Ändra mål och profil</span><b>›</b></button>
+      <button type="button" class="sd-more" data-action="goto" data-page="profile"><span>Ändra mål och profil</span><b>›</b></button>
+    </div>
+
+    <!-- MÅL OCH PROFIL (profil.js, profil.css): navet och dess rum. Nås från Inställningar. -->
+    <div class="page sd-page" id="page-profile">
+      <header class="sd-head"><span class="sd-kicker">Inställningar</span><h2>Mål och profil</h2><p>Det planen bygger på: målet, dina önskemål och dina zoner.</p></header>
+      <div id="pf-hub"></div>
+    </div>
+    <div class="page sd-page" id="page-pfgoal">
+      <header class="sd-head"><span class="sd-kicker">Mål och profil</span><h2>Mål</h2></header>
+      <div id="pf-goal"></div>
+    </div>
+    <div class="page sd-page" id="page-pfprefs">
+      <header class="sd-head"><span class="sd-kicker">Mål och profil</span><h2>Träningsönskemål</h2><p>När och hur mycket du vill träna.</p></header>
+      <div id="pf-prefs"></div>
+    </div>
+    <div class="page sd-page" id="page-pfhr">
+      <header class="sd-head"><span class="sd-kicker">Mål och profil</span><h2>Pulszoner</h2><p>Dina egna zoner, som passens puls bygger på.</p></header>
+      <div id="pf-hr"></div>
+    </div>
+    <div class="page sd-page" id="page-pfpace">
+      <header class="sd-head"><span class="sd-kicker">Mål och profil</span><h2>Fartzoner</h2><p>Dina egna tempon, som passens fart bygger på.</p></header>
+      <div id="pf-pace"></div>
     </div>
 
     <!-- INSTÄLLNINGAR (installningar.js, installningar.css): navet och dess rum.
@@ -1334,7 +1357,6 @@
       <div class="subnav profile-subnav" id="profile-subnav" role="tablist" aria-label="Profilvyer">
         <button type="button" class="subnav-item active" data-action="profile-tab" data-tab="runner" role="tab" aria-selected="true">Löparprofil</button>
         <button type="button" class="subnav-item" data-action="profile-tab" data-tab="physiology" role="tab" aria-selected="false">Fysiologi</button>
-        <button type="button" class="subnav-item" data-action="profile-tab" data-tab="settings" role="tab" aria-selected="false">Inställningar</button>
       </div>
 
       <section class="kr-card pr-placeholder" id="profile-runner-placeholder">
@@ -1344,7 +1366,7 @@
         <div class="pr-placeholder-actions">
           <button type="button" class="settings-btn primary" data-action="open-goal-modal">Mitt mål</button>
           <button type="button" class="settings-btn" data-action="profile-tab" data-tab="physiology">Fysiologi &amp; zoner</button>
-          <button type="button" class="settings-btn" data-action="profile-tab" data-tab="settings">Anslutningar &amp; konto</button>
+          <button type="button" class="settings-btn" data-action="goto" data-page="prefsconnect">Anslutningar &amp; konto</button>
         </div>
       </section>
 
@@ -1664,6 +1686,7 @@
 <script src="styrka.js?v=__ASSETV__"></script>
 <script src="installningar.js?v=__ASSETV__"></script>
 <script src="min-sida.js?v=__ASSETV__"></script>
+<script src="profil.js?v=__ASSETV__"></script>
 <script src="prognos.js?v=__ASSETV__"></script>
 <script src="lopning.js?v=__ASSETV__"></script>
 <script src="plan-rum.js?v=__ASSETV__"></script>

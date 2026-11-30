@@ -3,7 +3,11 @@ import math
 import re
 
 CACHE_KEY = 'runner-profile:v1'
-PACE_KEYS = ('easy', 'steady', 'marathon', 'threshold', 'interval')
+PACE_KEYS = ('easy', 'steady', 'marathon', 'half', 'threshold', 'interval', 'repetition')
+# Tempozonerna i profilen → planmotorns zoner (Daniels). 'steady' finns kvar för
+# gamla profiler men motsvarar ingen zon i motorn och påverkar inte passen.
+PACE_TO_ENGINE = {'easy': 'E', 'marathon': 'M', 'half': 'HM', 'threshold': 'T',
+                  'interval': 'I', 'repetition': 'R'}
 
 
 def _text(data, key, limit):
@@ -104,3 +108,46 @@ def payload(profile):
                              'slowSecPerKm': pace_seconds(zone['slow'])}
                        for key, zone in profile['paceZones'].items()},
     }}
+
+
+def _fmt(sec):
+    sec = int(round(sec))
+    return f'{sec // 60}:{sec % 60:02d}'
+
+
+def apply_pace_zones(paces, profile):
+    """Byter planmotorns VDOT-tempon mot användarens egna där de finns.
+
+    paces är vdot_model.paces(): {'E': {'lowSec', 'highSec', 'paceSec', 'pace', 'text', ...}}.
+    Returnerar (nya tempon, 'manual' om någon zon är egen annars 'vdot'). Zoner utan
+    eget värde behåller VDOT-tempot, så en ensam egen tröskelzon räcker."""
+    if not paces:
+        return paces, 'vdot'
+    out = {key: dict(zone) for key, zone in paces.items()}
+    changed = False
+    for key, zone in (profile or {}).get('paceZones', {}).items():
+        engine = PACE_TO_ENGINE.get(key)
+        if engine not in out:
+            continue
+        fast, slow = pace_seconds(zone['fast']), pace_seconds(zone['slow'])
+        mid = round((fast + slow) / 2)
+        out[engine].update({'lowSec': fast, 'highSec': slow, 'paceSec': mid, 'pace': _fmt(mid),
+                            'text': f'{_fmt(fast)}–{_fmt(slow)}/km', 'source': 'manual'})
+        if 'per400Sec' in out[engine]:
+            out[engine]['per400Sec'] = round(mid * 0.4)
+        changed = True
+    return out, 'manual' if changed else 'vdot'
+
+
+def hr_map(profile):
+    """Användarens fem pulszoner → puls per planzon, eller None utan egna zoner.
+
+    Z1–Z2 är lugnt (puls under Z2:s övre gräns), Z3 maratonfart, Z4 tröskel och
+    Z5 intervaller. Halvmaratonfart och sub-tröskel ligger mellan Z3 och Z4."""
+    zones = (profile or {}).get('hrZones') or []
+    if len(zones) != 5:
+        return None
+    z = [(zone['min'], zone['max']) for zone in zones]
+    mid = lambda zone: round((zone[0] + zone[1]) / 2)
+    return {'E': (None, z[1][1]), 'M': z[2], 'HM': (mid(z[2]), mid(z[3])),
+            'SUBT': (z[3][0], mid(z[3])), 'T': z[3], 'I': z[4]}

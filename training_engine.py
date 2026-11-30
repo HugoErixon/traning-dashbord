@@ -93,6 +93,13 @@ def pace_text(zones, key):
 
 
 def hr_text(key, lthr=None):
+    """Pulsen för en zon. lthr är tröskelpulsen, eller användarens egna pulszoner
+    som {zon: (låg, hög)} (runner_profile.hr_map)."""
+    if isinstance(lthr, dict):
+        low, high = lthr.get(key, (None, None))
+        if high is None:
+            return ''
+        return f'puls under {high}' if key == 'E' or low is None else f'puls {low}–{high}'
     low, high = HR_SHARE.get(key, (None, None))
     if not lthr or low is None:
         return ''
@@ -588,7 +595,11 @@ def library(zones, lthr=None, weekly_km=60, distance='half'):
 
 
 def hr_zones(lthr=None, max_hr=None):
-    """Pulsintervall per tempozon, från tröskelpulsen (Friel) eller maxpulsen."""
+    """Pulsintervall per tempozon, från tröskelpulsen (Friel) eller maxpulsen.
+    Är lthr användarens egna zoner ({zon: (låg, hög)}) används de rakt av."""
+    if isinstance(lthr, dict):
+        return {'lthr': None, 'source': 'manual',
+                'zones': {key: {'low': low, 'high': high} for key, (low, high) in lthr.items()}}
     if not lthr and max_hr:
         lthr = round(max_hr * 0.9)
     if not lthr:

@@ -1538,6 +1538,7 @@ document.addEventListener('keydown', event => {
     if (id === 'strength-tab') window.loadStrengthTab?.();
     if (id.startsWith('prefs')) window.loadPrefs?.(id);
     if (id === 'me') window.loadMe?.();
+    if (id === 'profile' || id.startsWith('pf')) window.loadProfileRoom?.(id);
     if (id === 'stprogram' || id === 'stlog' || id === 'stprogress' || id === 'strecords') window.loadStrengthRoom?.(id);
     if (id === 'heart' || id === 'food' || id === 'recovery' || id === 'breath') window.loadHealthRoom?.(id);
     if (id === 'morning') window.loadMorning?.();

@@ -45,8 +45,7 @@
     for (const el of [grid, push, account]) el?.classList.remove('profile-pane-hidden');
 
     // Fliken Inställningar på profilsidan leder hit i stället.
-    const tab = document.querySelector('#profile-subnav [data-tab="settings"]');
-    if (tab) { tab.dataset.action = 'goto'; tab.dataset.page = 'prefs'; tab.removeAttribute('role'); }
+    // (Fliken Inställningar på profilsidan är borttagen; Inställningar nås från menyn.)
   }
 
   // ─── Utseende ─────────────────────────────────────────────────
@@ -130,7 +129,7 @@
         ${row('notify', 'prefsnotify', 'Notiser', text('settings-push-state') || 'Påminnelser och varningar', 'red')}
       </div>
       <div class="ps-group">
-        ${row('profile', 'settings', 'Mål och profil', 'Löparprofil, mål och fysiologi', 'amber')}
+        ${row('profile', 'profile', 'Mål och profil', 'Mål, önskemål, puls- och fartzoner', 'amber')}
         ${row('tools', 'prefstools', 'Verktyg', 'Uppdatera data, klimat och mer', 'muted')}
         ${row('account', 'prefsaccount', 'Konto', 'Inloggning och utloggning', 'muted')}
       </div>
