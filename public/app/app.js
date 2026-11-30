@@ -1923,8 +1923,9 @@ document.addEventListener('keydown', event => {
     const STAGE = {
       0: { color: 'var(--stage-deep)', name: 'Djup' },
       1: { color: 'var(--stage-light)', name: 'Lätt' },
-      2: { color: 'var(--stage-awake)', name: 'Vaken' },
-      3: { color: 'var(--stage-rem)', name: 'REM' },
+      // Garmin: 0 djup, 1 lätt, 2 REM, 3 vaken (stämt mot deepSec/remSec).
+      2: { color: 'var(--stage-rem)', name: 'REM' },
+      3: { color: 'var(--stage-awake)', name: 'Vaken' },
     };
 
     const W = container.clientWidth || 600;

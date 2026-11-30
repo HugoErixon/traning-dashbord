@@ -172,6 +172,65 @@
     return new Date(String(value).replace(' ', 'T') + 'Z');
   };
 
+  // ─── Tidslinje (hypnogram) ──────────────────────────────────
+  // Garmins sleepLevels: activityLevel 0 djup, 1 lätt, 2 REM, 3 vaken.
+  // Fyra banor (vaken överst, djup nederst), ett block per period; tryck på
+  // ett block visar stadiet, klockslagen och längden.
+  const LEVEL_STAGE = { 0: 'deep', 1: 'light', 2: 'rem', 3: 'awake' };
+  const LANES = ['awake', 'rem', 'light', 'deep'];
+  const LANE_LABEL = { awake: 'Vaken', rem: 'REM', light: 'Lätt', deep: 'Djup' };
+
+  function renderTimeline(levels) {
+    const el = $('sd-night-timeline');
+    if (!el) return;
+    const segs = (levels || []).map(l => ({
+      stage: LEVEL_STAGE[Math.round(Number(l.activityLevel ?? l.level))],
+      start: parseGMT(l.startGMT), end: parseGMT(l.endGMT),
+    })).filter(s => s.stage && s.start && s.end && s.end > s.start).sort((a, b) => a.start - b.start);
+    if (!segs.length) { el.hidden = true; el.innerHTML = ''; return; }
+    const t0 = segs[0].start.getTime(), t1 = segs.at(-1).end.getTime(), span = t1 - t0;
+    const W = 320, left = 40, laneH = 22, gap = 6, H = LANES.length * (laneH + gap);
+    const x = t => left + (t - t0) / span * (W - left);
+    const minutes = s => Math.round((s.end - s.start) / 60000);
+    const blocks = segs.map((s, i) => {
+      const lane = LANES.indexOf(s.stage);
+      const x0 = x(s.start.getTime()), w = Math.max(1.5, x(s.end.getTime()) - x0);
+      return `<rect class="sd-hyp-seg" data-stage="${s.stage}" data-i="${i}" x="${x0.toFixed(1)}" y="${lane * (laneH + gap)}"
+        width="${w.toFixed(1)}" height="${laneH}" rx="${Math.min(4, w / 2).toFixed(1)}"/>`;
+    }).join('');
+    // Tunna lodräta streck där stadiet byter, så att förloppet går att följa.
+    const joins = segs.slice(1).map((s, i) => {
+      const a = LANES.indexOf(segs[i].stage), b = LANES.indexOf(s.stage);
+      const xx = x(s.start.getTime()).toFixed(1);
+      const y1 = Math.min(a, b) * (laneH + gap) + laneH / 2, y2 = Math.max(a, b) * (laneH + gap) + laneH / 2;
+      return `<line class="sd-hyp-join" x1="${xx}" x2="${xx}" y1="${y1}" y2="${y2}"/>`;
+    }).join('');
+    const labels = LANES.map((k, i) => `<text class="sd-hyp-lane" x="0" y="${i * (laneH + gap) + laneH / 2 + 4}">${LANE_LABEL[k]}</text>`).join('');
+    // Hela timmar på tidsaxeln; varannan timme om natten är lång.
+    const hours = [];
+    const step = span > 8 * 3600000 ? 2 : 1;
+    const first = new Date(t0); first.setMinutes(0, 0, 0); first.setHours(first.getHours() + 1);
+    for (let t = first.getTime(); t < t1; t += 3600000) if (new Date(t).getHours() % step === 0) hours.push(t);
+    const grid = hours.map(t => `<line class="sd-hyp-grid" x1="${x(t).toFixed(1)}" x2="${x(t).toFixed(1)}" y1="0" y2="${H - gap}"/>`).join('');
+    const tickPct = t => ((x(t) - left) / (W - left) * 100).toFixed(2);
+    const ticks = hours.map(t => `<span style="left:${tickPct(t)}%">${String(new Date(t).getHours()).padStart(2, '0')}</span>`).join('');
+    el.hidden = false;
+    el.innerHTML = `<h3 class="sd-title">Tidslinje</h3>
+      <svg class="sd-hyp" viewBox="0 0 ${W} ${H - gap}" role="img" aria-label="Sömnstadier under natten">${grid}${labels}${joins}${blocks}</svg>
+      <div class="sd-hyp-axis" style="margin-left:${(left / W * 100).toFixed(2)}%">${ticks}</div>
+      <p class="sd-hyp-info" id="sd-hyp-info">Tryck på ett block för att se tiden.</p>`;
+    const svg = el.querySelector('.sd-hyp');
+    svg.addEventListener('click', event => {
+      const rect = event.target.closest('.sd-hyp-seg');
+      if (!rect) return;
+      const s = segs[Number(rect.dataset.i)];
+      svg.querySelectorAll('.sd-hyp-seg[data-on]').forEach(r => r.removeAttribute('data-on'));
+      rect.setAttribute('data-on', '');
+      svg.classList.add('has-pick');
+      $('sd-hyp-info').innerHTML = `<span class="sd-swatch" data-stage="${s.stage}"></span><b>${LANE_LABEL[s.stage]}</b> ${clock(s.start)}–${clock(s.end)} · ${minutes(s)} min`;
+    });
+  }
+
   function renderNight(health, sleepData) {
     const sleep = health?.sleep || {};
     const nights = sleepData?.nights || [];
@@ -192,6 +251,8 @@
         <span class="sd-hero-text"><strong>${esc(verdict)}</strong>
           <small>${total ? hm(total / 60) + ' sömn' : ''}${times ? ' · ' + esc(times) : ''}</small></span>
       </div>`;
+
+    renderTimeline(sleep.levels);
 
     const pct = { deep: sleep.deepPct, rem: sleep.remPct, light: sleep.lightPct, awake: sleep.awakePct };
     $('sd-night-stages').innerHTML = !total ? '<h3 class="sd-title">Sömnstadier</h3><p class="sd-empty">Inga sömnstadier i natt.</p>'

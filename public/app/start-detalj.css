@@ -120,3 +120,16 @@
 .sd-part-bar i { display: block; height: 100%; border-radius: inherit; background: var(--tone); }
 .sd-parts em { display: block; margin-top: 4px; font-style: normal; font-size: 11.5px; color: var(--muted2); }
 .sd-cns-hero .sd-gauge-wrap { margin-bottom: -22px; }
+
+/* ── Tidslinje (hypnogram) ────────────────────────────────── */
+.sd-hyp { display: block; width: 100%; height: auto; margin-top: 12px; overflow: visible; }
+.sd-hyp-seg { fill: var(--tone); cursor: pointer; transition: opacity .15s; }
+.sd-hyp.has-pick .sd-hyp-seg { opacity: .35; }
+.sd-hyp.has-pick .sd-hyp-seg[data-on] { opacity: 1; }
+.sd-hyp-join { stroke: var(--border2, var(--border)); stroke-width: 1; }
+.sd-hyp-grid { stroke: var(--border); stroke-width: 1; stroke-dasharray: 2 3; }
+.sd-hyp-lane { fill: var(--muted); font-size: 10px; font-weight: 600; }
+.sd-hyp-axis { position: relative; height: 16px; margin-top: 6px; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sd-hyp-axis span { position: absolute; top: 0; transform: translateX(-50%); }
+.sd-hyp-info { display: flex; align-items: center; gap: 6px; min-height: 18px; margin: 10px 0 0; font-size: 12.5px; color: var(--muted2); }
+.sd-hyp-info b { color: var(--text); }
