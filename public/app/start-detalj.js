@@ -323,6 +323,65 @@
     ['insufficient', appText('Samlar underlag'), appText('Fler pass eller mätningar behövs.')],
   ];
 
+  function renderStatusLoad(data) {
+    const el = $('sd-ts-load');
+    if (!el) return;
+    const series = data?.load?.series || [];
+    const summary = data?.load?.summary || {};
+    if (series.length < 2) {
+      el.innerHTML = appMarkup`<h3 class="sd-title">Training Load</h3><p class="sd-empty">För få pass för belastningsgraf ännu.</p>`;
+      return;
+    }
+    const todayIso = localDateKey(new Date());
+    const w = 320, h = 116, top = 8, bottom = 6;
+    const plotH = h - top - bottom;
+    const maxVal = Math.max(40, ...series.map(d => Math.max(d.load || 0, d.atl || 0, d.ctl || 0)));
+    const bw = w / series.length, gap = 1.4;
+    const xCenter = i => (i + 0.5) * bw;
+    const y = v => top + (1 - Math.max(0, v || 0) / maxVal) * plotH;
+    const grid = [0.33, 0.66].map(frac => {
+      const yy = y(maxVal * frac).toFixed(1);
+      return `<line class="sd-grid" x1="0" x2="${w}" y1="${yy}" y2="${yy}"/>`;
+    }).join('');
+    const bars = series.map((d, i) => {
+      const val = Number(d.load || 0);
+      if (val <= 0) return '';
+      const yy = y(val);
+      return `<rect class="sd-tl-bar" data-today="${d.date === todayIso}" x="${(i * bw + gap / 2).toFixed(1)}" y="${yy.toFixed(1)}" width="${Math.max(1, bw - gap).toFixed(1)}" height="${(h - bottom - yy).toFixed(1)}" rx="1"/>`;
+    }).join('');
+    const pts = key => series.map((d, i) => `${xCenter(i).toFixed(1)},${y(d[key]).toFixed(1)}`).join(' ');
+    const tsbRaw = summary.tsb;
+    const tsbNum = tsbRaw == null ? null : Math.round(tsbRaw);
+    const tsbText = tsbNum == null ? '–' : tsbNum > 0 ? `+${tsbNum}` : tsbNum < 0 ? `−${Math.abs(tsbNum)}` : '0';
+    const tsbTone = tsbNum == null ? '' : tsbNum < -30 ? 'bad' : tsbNum < -10 ? 'watch' : tsbNum <= 15 ? 'good' : 'calm';
+
+    el.innerHTML = appMarkup`<h3 class="sd-title">Training Load</h3>
+      <div class="sd-trio sd-tl-trio">
+        <div><small>Akut (7 d)</small><strong>${num(summary.atl, 0)}</strong></div>
+        <div><small>Kronisk (42 d)</small><strong>${num(summary.ctl, 0)}</strong></div>
+        <div><small>Form (TSB)</small><strong${tsbTone ? ` data-tone="${tsbTone}"` : ''}>${tsbText}</strong></div>
+      </div>
+      <svg class="sd-chart sd-tl-chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Training Load senaste 42 dagarna">
+        ${grid}${bars}
+        <polyline class="sd-tl-ctl" points="${pts('ctl')}"/>
+        <polyline class="sd-tl-atl" points="${pts('atl')}"/>
+      </svg>
+      <div class="sd-axis-row">
+        <span>${esc(shortDate(series[0].date))}</span>
+        <span class="sd-tl-legend">
+          <i><b class="sd-tl-dot" data-series="day"></b>Daglig TL</i>
+          <i><b class="sd-tl-dot" data-series="atl"></b>Akut</i>
+          <i><b class="sd-tl-dot" data-series="ctl"></b>Kronisk</i>
+        </span>
+        <span>${esc(shortDate(series.at(-1).date))}</span>
+      </div>
+      ${summary.interpretation ? `<p class="sd-note">${esc(summary.interpretation)}</p>` : ''}`;
+  }
+
+  async function loadStatusLoad() {
+    renderStatusLoad(await settle(getJson('/api/intensity?weeks=6')));
+  }
+
   function renderStatusLegend() {
     const el = $('sd-ts-legend');
     if (!el) return;
@@ -425,6 +484,7 @@
     if (id === 'night') return loadNight();
     if (id === 'trainingstatus') {
       renderStatusLegend();
+      loadStatusLoad();
       return window.loadTrainingStatus?.();
     }
   };

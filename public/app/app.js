@@ -6325,7 +6325,7 @@ document.addEventListener('keydown', event => {
       [appText('Höjd ner'), o.elevationLoss != null ? Math.round(o.elevationLoss) : null, ' m'],
       [appText('Maxpuls'), o.maxHR, ' bpm'], [appText('Maxeffekt'), o.maxPower, ' W'],
       [appText('Kadens'), o.averageCadence, ' spm'], [appText('Maxkadens'), o.maxCadence, ' spm'],
-      [appText('Kalorier'), o.calories, ' kcal'], [appText('Träningsbelastning'), o.trainingLoad, ''],
+      [appText('Kalorier'), o.calories, ' kcal'], [appText('Träningsbelastning'), o.trainyzeLoad ?? o.trainingLoad, ''],
       ['VO₂ max', o.vo2max, ''], [appText('Steglängd'), o.strideLength, ' cm'],
       [appText('Markkontakttid'), o.groundContactTime, ' ms'], [appText('Vertikal rörelse'), o.verticalOscillation, ' cm'],
       [appText('Vertikal kvot'), o.verticalRatio, ' %'], [appText('Andning'), o.averageRespiration, ' /min'],
@@ -6491,7 +6491,7 @@ document.addEventListener('keydown', event => {
       [appText('Förfluten tid'), formatActivityDuration(o.elapsedDuration || o.duration)],
       [appText('Aktiv tid'), formatActivityDuration(o.movingDuration)],
       [appText('Maxpuls'), o.maxHR != null ? `${o.maxHR} bpm` : '–'],
-      [appText('Belastning'), o.trainingLoad ?? '–'],
+      [appText('Belastning'), o.trainyzeLoad ?? o.trainingLoad ?? '–'],
       ['Body Battery', o.bodyBatteryImpact ?? '–'],
       [appText('Enhet'), activity.device || '–'],
     ].map(([label, value]) => `<div class="ad-summary-row"><span>${escapeHtml(label)}</span><strong>${escapeHtml(String(value))}</strong></div>`).join('');
@@ -6520,9 +6520,11 @@ document.addEventListener('keydown', event => {
       activityMetric(appText('Höjdmeter'), o.elevationGain != null ? Math.round(o.elevationGain) : '–', 'm'),
       activityMetric(appText('Snitteffekt'), o.averagePower ?? '–', 'W'),
     ].join('');
+    const tl = o.trainyzeLoad ?? o.trainingLoad ?? null;
     const effect = [
       o.aerobicEffect != null ? appMarkup`<div class="ad-effect"><span>Aerob effekt</span><strong>${o.aerobicEffect}</strong></div>` : '',
       o.anaerobicEffect != null ? appMarkup`<div class="ad-effect"><span>Anaerob effekt</span><strong>${o.anaerobicEffect}</strong></div>` : '',
+      tl != null ? appMarkup`<div class="ad-effect ad-effect-load"><span>Training Load</span><strong>${Math.round(tl)}</strong></div>` : '',
     ].join('');
     const zoneColors = ['var(--zone-1)','var(--zone-2)','var(--zone-3)','var(--zone-4)','var(--zone-5)'];
     const secondary = activitySecondaryMetrics(activity);

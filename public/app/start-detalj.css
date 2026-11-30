@@ -133,3 +133,18 @@
 .sd-hyp-axis span { position: absolute; top: 0; transform: translateX(-50%); }
 .sd-hyp-info { display: flex; align-items: center; gap: 6px; min-height: 18px; margin: 10px 0 0; font-size: 12.5px; color: var(--muted2); }
 .sd-hyp-info b { color: var(--text); }
+
+/* ── Training Load på Statussidan ─────────────────────────── */
+.sd-tl-trio { margin-bottom: 12px; }
+.sd-tl-chart { aspect-ratio: 320 / 116; }
+.sd-tl-bar { fill: var(--border3, var(--muted)); opacity: 0.45; }
+.sd-tl-bar[data-today="true"] { fill: var(--accent); opacity: 0.85; }
+.sd-tl-ctl, .sd-tl-atl { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.sd-tl-ctl { stroke: var(--accent); stroke-width: 2; }
+.sd-tl-atl { stroke: var(--amber); stroke-width: 2.2; }
+.sd-tl-legend { display: inline-flex; align-items: center; gap: 10px; }
+.sd-tl-legend i { display: inline-flex; align-items: center; gap: 4px; font-style: normal; }
+.sd-tl-dot { display: inline-block; width: 8px; height: 8px; border-radius: 99px; }
+.sd-tl-dot[data-series="day"] { border-radius: 2px; background: var(--border3, var(--muted)); opacity: 0.7; }
+.sd-tl-dot[data-series="atl"] { background: var(--amber); }
+.sd-tl-dot[data-series="ctl"] { background: var(--accent); }

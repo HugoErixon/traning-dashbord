@@ -4094,6 +4094,16 @@ def activities():
         return _server_error(e, 'activities.load_failed', message='Aktiviteterna kunde inte hämtas.')
 
 
+def _strava_load_raw(activity):
+    overview = activity.get('overview') or {}
+    return {
+        'duration': overview.get('elapsedDuration') or overview.get('duration'),
+        'averageHR': overview.get('averageHR'),
+        'maxHR': overview.get('maxHR'),
+        'activityType': {'typeKey': activity.get('type') or ''},
+    }
+
+
 @app.get('/api/strava/activities/<int:activity_id>')
 def strava_activity_details(activity_id):
     """Return rich detail for an activity owned by the connected Strava athlete."""
@@ -4104,7 +4114,8 @@ def strava_activity_details(activity_id):
     cache_key = f'strava:activity-detail:{activity_id}'
     cached = get_cache(cache_key, uid())
     if cached and time.time() - cached[1] < 6 * 3600:
-        return jsonify({'activity': cached[0], 'source': 'cache'})
+        return jsonify({'activity': _attach_trainyze_load(cached[0], _strava_load_raw(cached[0]), uid()),
+                        'source': 'cache'})
     try:
         activity = strava_integration.activity_detail(
             _strava_access_token(uname()), activity_id)
@@ -4113,7 +4124,8 @@ def strava_activity_details(activity_id):
         if athlete_id and activity_athlete_id and int(activity_athlete_id) != int(athlete_id):
             return _api_error('activity_not_found', 'Aktiviteten hittades inte.', 404)
         set_cache(cache_key, activity, uid())
-        return jsonify({'activity': activity, 'source': 'strava'})
+        return jsonify({'activity': _attach_trainyze_load(activity, _strava_load_raw(activity), uid()),
+                        'source': 'strava'})
     except strava_integration.StravaError as exc:
         return _server_error(exc, 'strava.activity_detail_failed', status=502,
                              code='strava_provider_error',
@@ -4174,6 +4186,38 @@ def _with_belt_speeds(detail, raw, activity_id, user_id=None):
     return detail
 
 
+def _attach_trainyze_load(detail, raw, user_id=None):
+    """Beräkna och lägg till Trainyzes egen klockoberoende Training Load på passet."""
+    uid_val = user_id or uid()
+    rhr_base = 50.0
+    max_hr = 195.0
+    try:
+        today = datetime.now(LOCAL_TZ).date()
+        since_rhr = (today - timedelta(days=28)).isoformat()
+        since_acts = (today - timedelta(days=90)).isoformat()
+        with db() as conn:
+            with conn.cursor() as cur:
+                cur.execute('''SELECT resting_hr FROM health_history
+                    WHERE user_id=%s AND date >= %s AND resting_hr IS NOT NULL''',
+                            (uid_val, since_rhr))
+                rhr_vals = [float(r[0]) for r in cur.fetchall() if r[0]]
+                if rhr_vals:
+                    rhr_base = sum(rhr_vals) / len(rhr_vals)
+                cur.execute('''SELECT raw FROM activities
+                    WHERE user_id=%s AND date >= %s''', (uid_val, since_acts))
+                acts = [{'raw': r[0]} for r in cur.fetchall() if r[0]]
+                if acts:
+                    max_hr = load_model.estimate_max_hr(acts)
+    except Exception:
+        pass
+    tl = load_model.compute_activity_load(raw or {}, rhr_base=rhr_base, max_hr=max_hr)
+    out = dict(detail)
+    overview = dict(out.get('overview') or {})
+    overview['trainyzeLoad'] = round(tl) if tl > 0 else None
+    out['overview'] = overview
+    return out
+
+
 @app.delete('/api/activities/<int:activity_id>')
 def delete_activity(activity_id):
     """Ta bort ett genomfört pass ur Trainyze. Garmin (eller Strava) rörs inte;
@@ -4222,7 +4266,8 @@ def activity_details(activity_id):
             cached_activity = dict(cached[0])
             if strength_activity:
                 cached_activity['strengthExercises'] = strength_exercises
-            return jsonify({'activity': _with_belt_speeds(cached_activity, raw, activity_id),
+            enriched = _with_belt_speeds(cached_activity, raw, activity_id)
+            return jsonify({'activity': _attach_trainyze_load(enriched, raw, uid()),
                             'source': 'cache'})
 
         if not _garmin_connected(uname()):
@@ -4247,7 +4292,8 @@ def activity_details(activity_id):
             strength_exercises=strength_exercises,
         )
         set_cache(cache_key, normalized, uid())
-        return jsonify({'activity': _with_belt_speeds(normalized, raw, activity_id),
+        enriched = _with_belt_speeds(normalized, raw, activity_id)
+        return jsonify({'activity': _attach_trainyze_load(enriched, raw, uid()),
                         'source': 'garmin'})
     except Exception as exc:
         return _server_error(exc, 'activity.detail_failed',
@@ -9605,6 +9651,9 @@ def intensity_view():
         today = datetime.now(LOCAL_TZ).date()
         # Include the complete EWMA warmup, plus 42 days of spare history.
         activities = _training_activities(uid(), today - timedelta(days=weeks * 7 + 90 + 42), today)
+        if not activities:
+            activities = [{'date': row.get('startTimeLocal'), 'raw': row}
+                          for row in _strava_history(_username_for(uid()), allow_fetch=False)]
         return jsonify({'weeks': load_model.weekly_intensity(activities, weeks, today),
                         'load': load_model.load_series(activities, weeks * 7, today),
                         'assumptions': load_model.ASSUMPTIONS, 'target': {'low': 0.8}})
