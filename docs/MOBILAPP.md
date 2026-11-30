@@ -179,6 +179,12 @@ Tryck på ett planerat pass (kalendern, veckokortet eller startsidan). Under dat
 I mockläget (`node tools/iphone-sim.mjs` utan flagga) fungerar flytten mot påhittad data.
 Betan behöver `PREMIUM_FOR_ALL=true` i `~/trainyze-beta/.env` för att alla testare ska ha funktionen.
 
+## Varvdetalj (2026-11-30)
+
+Tryck på ett varv i passdetaljens varvtabell. En ruta visar varvets tid, distans, tempo, snabbaste tempo,
+snitt- och maxpuls, kadens, effekt och höjd, och grafer för just det varvet. Längst ner finns föregående och
+nästa varv. Mer om hur varvet klipps ut ur mätserien står i `AGENTS.md`.
+
 ## Snabb data (2026-11-30)
 
 `public/app/snabbdata.js` visar senast hämtade data direkt när en sida öppnas eller appen laddas om, och

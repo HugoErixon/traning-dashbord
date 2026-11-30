@@ -1331,7 +1331,9 @@ def migrate_db():
                 # bli samma tal som det live-räknade.
                 for column, kind in (('sleep_start', 'TEXT'), ('sleep_end', 'TEXT'),
                                      ('light_pct', 'INTEGER'), ('awake_pct', 'INTEGER'),
-                                     ('hrv_component', 'INTEGER')):
+                                     ('hrv_component', 'INTEGER'),
+                                     ('calories_total', 'INTEGER'), ('calories_active', 'INTEGER'),
+                                     ('calories_bmr', 'INTEGER')):
                     cur.execute(f'ALTER TABLE health_history ADD COLUMN IF NOT EXISTS {column} {kind}')
             except Exception as e:
                 print('migrate_db health_history sleep timing:', e)
@@ -5118,19 +5120,24 @@ def _fetch_live_health(user_id, username):
         if not has_payload or health_sleep_is_fallback(result):
             return result
         sl = result['sleep']
+        daily_cal = result.get('daily') or {}
         with db() as conn:
             with conn.cursor() as cur:
                 cur.execute('''INSERT INTO health_history
                     (date, sleep_score, sleep_hours, deep_pct, rem_pct, hrv_avg, resting_hr, body_battery,
-                     stress_avg, readiness, hrv_component, created_at, user_id)
-                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                     stress_avg, readiness, hrv_component, calories_total, calories_active, calories_bmr,
+                     created_at, user_id)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                     ON CONFLICT (date, user_id) DO UPDATE SET
                         sleep_score=EXCLUDED.sleep_score, sleep_hours=EXCLUDED.sleep_hours,
                         deep_pct=EXCLUDED.deep_pct, rem_pct=EXCLUDED.rem_pct,
                         hrv_avg=EXCLUDED.hrv_avg, resting_hr=EXCLUDED.resting_hr,
                         body_battery=EXCLUDED.body_battery, stress_avg=EXCLUDED.stress_avg,
                         readiness=COALESCE(EXCLUDED.readiness, health_history.readiness),
-                        hrv_component=COALESCE(EXCLUDED.hrv_component, health_history.hrv_component)''',
+                        hrv_component=COALESCE(EXCLUDED.hrv_component, health_history.hrv_component),
+                        calories_total=COALESCE(EXCLUDED.calories_total, health_history.calories_total),
+                        calories_active=COALESCE(EXCLUDED.calories_active, health_history.calories_active),
+                        calories_bmr=COALESCE(EXCLUDED.calories_bmr, health_history.calories_bmr)''',
                     (today, sl.get('score'),
                      round(sl.get('totalSec', 0) / 3600, 2) if sl.get('totalSec') else None,
                      sl.get('deepPct'), sl.get('remPct'),
@@ -5140,6 +5147,9 @@ def _fetch_live_health(user_id, username):
                      result['stress'].get('avg'),
                      (result.get('readiness') or {}).get('score'),
                      result['hrv'].get('component'),
+                     daily_cal.get('caloriesTotal'),
+                     daily_cal.get('caloriesActive'),
+                     daily_cal.get('caloriesBmr'),
                      time.time(), user_id))
             conn.commit()
     except Exception:
@@ -5400,6 +5410,180 @@ def health_stress_history():
     return jsonify({'days': days, 'avg': avg, 'values': values, 'source': 'trainyze'})
 
 
+@app.get('/api/calories/history')
+def calories_history():
+    """Dagliga brända kalorier (BMR + aktivt + träning) för valbart intervall."""
+    try:
+        days = max(1, min(90, int(request.args.get('days', 7))))
+    except (TypeError, ValueError):
+        days = 7
+    today = datetime.now(LOCAL_TZ).date()
+    end_raw = (request.args.get('end') or '').strip()
+    try:
+        end_date = date.fromisoformat(end_raw[:10]) if end_raw else today
+    except ValueError:
+        end_date = today
+    if end_date > today:
+        end_date = today
+    start_date = end_date - timedelta(days=days - 1)
+    user_id = uid()
+    username = uname()
+
+    hh_by_date = {}
+    known_bmr = None
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute('''SELECT date, calories_total, calories_active, calories_bmr
+                FROM health_history
+                WHERE user_id=%s AND date BETWEEN %s AND %s''',
+                        (user_id, start_date.isoformat(), end_date.isoformat()))
+            for d_str, c_tot, c_act, c_bmr in cur.fetchall():
+                hh_by_date[str(d_str)[:10]] = {
+                    'total': int(c_tot) if c_tot is not None else None,
+                    'active': int(c_act) if c_act is not None else None,
+                    'bmr': int(c_bmr) if c_bmr is not None else None,
+                }
+            cur.execute('''SELECT calories_bmr FROM health_history
+                WHERE user_id=%s AND calories_bmr IS NOT NULL
+                ORDER BY date DESC LIMIT 1''', (user_id,))
+            bmr_row = cur.fetchone()
+            if bmr_row and bmr_row[0]:
+                known_bmr = int(bmr_row[0])
+
+    # Komplettera med dagens färska värde ur cache om health_history saknar det.
+    cached_health = get_cache('health', user_id)
+    if cached_health and isinstance(cached_health[0], dict):
+        c_date = str(cached_health[0].get('date') or today.isoformat())[:10]
+        c_daily = cached_health[0].get('daily') or {}
+        if start_date.isoformat() <= c_date <= end_date.isoformat() and c_daily.get('caloriesTotal') is not None:
+            hh_by_date[c_date] = {
+                'total': c_daily.get('caloriesTotal'),
+                'active': c_daily.get('caloriesActive'),
+                'bmr': c_daily.get('caloriesBmr'),
+            }
+        if known_bmr is None and c_daily.get('caloriesBmr'):
+            known_bmr = int(c_daily['caloriesBmr'])
+
+    # Backfilla upp till 10 saknade dagar från Garmin och spara i health_history.
+    if _garmin_connected(username):
+        missing = [
+            (start_date + timedelta(days=i)).isoformat()
+            for i in range(days)
+            if (start_date + timedelta(days=i)) < today
+            and (hh_by_date.get((start_date + timedelta(days=i)).isoformat()) or {}).get('total') is None
+        ]
+        if missing:
+            try:
+                client = get_garmin(username)
+                fetched_rows = []
+                for day_str in reversed(missing[-10:]):
+                    try:
+                        daily_cal = _daily_activity(client.get_user_summary(day_str) or {})
+                    except Exception:
+                        continue
+                    if daily_cal.get('caloriesTotal') is None:
+                        continue
+                    hh_by_date[day_str] = {
+                        'total': daily_cal.get('caloriesTotal'),
+                        'active': daily_cal.get('caloriesActive'),
+                        'bmr': daily_cal.get('caloriesBmr'),
+                    }
+                    if known_bmr is None and daily_cal.get('caloriesBmr'):
+                        known_bmr = int(daily_cal['caloriesBmr'])
+                    fetched_rows.append((
+                        day_str, daily_cal.get('caloriesTotal'),
+                        daily_cal.get('caloriesActive'), daily_cal.get('caloriesBmr'),
+                        time.time(), user_id,
+                    ))
+                if fetched_rows:
+                    with db() as conn:
+                        with conn.cursor() as cur:
+                            for row_vals in fetched_rows:
+                                cur.execute('''INSERT INTO health_history
+                                    (date, calories_total, calories_active, calories_bmr, created_at, user_id)
+                                    VALUES (%s,%s,%s,%s,%s,%s)
+                                    ON CONFLICT (date, user_id) DO UPDATE SET
+                                        calories_total=COALESCE(EXCLUDED.calories_total, health_history.calories_total),
+                                        calories_active=COALESCE(EXCLUDED.calories_active, health_history.calories_active),
+                                        calories_bmr=COALESCE(EXCLUDED.calories_bmr, health_history.calories_bmr)''',
+                                            row_vals)
+                        conn.commit()
+            except Exception:
+                pass
+
+    # Träningens kalorier per dag ur aktiviteter.
+    training_by_date = {}
+    acts = _training_activities(user_id, start_date, end_date)
+    if not acts:
+        acts = [{'date': row.get('startTimeLocal'), 'raw': row}
+                for row in _strava_history(_username_for(user_id), allow_fetch=False)]
+    for act in acts:
+        d_str = str(act.get('date') or '')[:10]
+        if not (start_date.isoformat() <= d_str <= end_date.isoformat()):
+            continue
+        cal = (act.get('raw') or {}).get('calories')
+        try:
+            cal_val = round(float(cal)) if cal is not None else 0
+        except (TypeError, ValueError):
+            cal_val = 0
+        if cal_val > 0:
+            training_by_date[d_str] = training_by_date.get(d_str, 0) + cal_val
+
+    series = []
+    totals, actives, trainings = [], [], []
+    for i in range(days):
+        d_str = (start_date + timedelta(days=i)).isoformat()
+        stored = hh_by_date.get(d_str)
+        training = training_by_date.get(d_str, 0)
+        if stored and stored.get('total') is not None:
+            tot = int(stored['total'])
+            bmr = stored.get('bmr') if stored.get('bmr') is not None else known_bmr
+            act = stored.get('active')
+            if act is None and bmr is not None:
+                act = max(0, tot - bmr)
+            if bmr is None and act is not None:
+                bmr = max(0, tot - act)
+            estimated = False
+        elif training > 0 and known_bmr is not None:
+            bmr = known_bmr
+            act = training
+            tot = bmr + act
+            estimated = True
+        else:
+            tot = None
+            bmr = None
+            act = None
+            estimated = False
+
+        if tot is not None:
+            totals.append(tot)
+        if act is not None:
+            actives.append(act)
+        if tot is not None or training > 0:
+            trainings.append(training)
+        series.append({
+            'date': d_str,
+            'total': tot,
+            'bmr': bmr,
+            'active': act,
+            'training': training,
+            'estimated': estimated,
+        })
+
+    return jsonify({
+        'start': start_date.isoformat(),
+        'end': end_date.isoformat(),
+        'days': days,
+        'series': series,
+        'summary': {
+            'avgTotal': round(sum(totals) / len(totals)) if totals else None,
+            'totalKcal': sum(totals) if totals else None,
+            'avgActive': round(sum(actives) / len(actives)) if actives else None,
+            'avgTraining': round(sum(trainings) / len(trainings)) if trainings else None,
+        },
+    })
+
+
 # Garmins personbästa (get_personal_record). typeId → distans för löpning;
 # 7 är längsta löppasset i meter. Övriga typer (cykel, steg, streak) används inte.
 PR_RUN_TYPES = {1: ('1k', '1 km', 1.0), 2: ('mile', '1 mile', 1.609344), 3: ('5k', '5 km', 5.0),
@@ -5574,6 +5758,11 @@ def _fetch_day_health(client, day_str):
         pass
     light = s.get('lightSleepSeconds') or 0
     awake = s.get('awakeSleepSeconds') or 0
+    daily_cal = {}
+    try:
+        daily_cal = _daily_activity(client.get_user_summary(day_str) or {})
+    except Exception:
+        daily_cal = {}
     return {'date': day_str, 'sleep_score': sleep_score,
             'sleep_hours': round(total / 3600, 2) if total else None,
             'deep_pct': round(deep / total * 100) if total else None,
@@ -5583,7 +5772,10 @@ def _fetch_day_health(client, day_str):
             'sleep_start': _local_sleep_stamp(s, 'sleepStartTimestampLocal'),
             'sleep_end': _local_sleep_stamp(s, 'sleepEndTimestampLocal'),
             'hrv_avg': hrv_avg, 'resting_hr': rhr, 'body_battery': bb_max,
-            'stress_avg': stress_avg}
+            'stress_avg': stress_avg,
+            'calories_total': daily_cal.get('caloriesTotal'),
+            'calories_active': daily_cal.get('caloriesActive'),
+            'calories_bmr': daily_cal.get('caloriesBmr')}
 
 
 def collect_health_history(days=14, username=None):
@@ -5621,20 +5813,26 @@ def collect_health_history(days=14, username=None):
             with conn.cursor() as cur:
                 cur.execute('''INSERT INTO health_history
                     (date, sleep_score, sleep_hours, deep_pct, rem_pct, light_pct, awake_pct,
-                     sleep_start, sleep_end, hrv_avg, resting_hr, body_battery, stress_avg, created_at, user_id)
-                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                     sleep_start, sleep_end, hrv_avg, resting_hr, body_battery, stress_avg,
+                     calories_total, calories_active, calories_bmr, created_at, user_id)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                     ON CONFLICT (date, user_id) DO UPDATE SET sleep_score=EXCLUDED.sleep_score,
                         sleep_hours=EXCLUDED.sleep_hours, deep_pct=EXCLUDED.deep_pct,
                         rem_pct=EXCLUDED.rem_pct, light_pct=EXCLUDED.light_pct,
                         awake_pct=EXCLUDED.awake_pct, sleep_start=EXCLUDED.sleep_start,
                         sleep_end=EXCLUDED.sleep_end, hrv_avg=EXCLUDED.hrv_avg,
                         resting_hr=EXCLUDED.resting_hr,
-                        body_battery=EXCLUDED.body_battery, stress_avg=EXCLUDED.stress_avg''',
+                        body_battery=EXCLUDED.body_battery, stress_avg=EXCLUDED.stress_avg,
+                        calories_total=COALESCE(EXCLUDED.calories_total, health_history.calories_total),
+                        calories_active=COALESCE(EXCLUDED.calories_active, health_history.calories_active),
+                        calories_bmr=COALESCE(EXCLUDED.calories_bmr, health_history.calories_bmr)''',
                     (rec['date'], rec['sleep_score'], rec['sleep_hours'], rec['deep_pct'],
                      rec['rem_pct'], rec.get('light_pct'), rec.get('awake_pct'),
                      rec.get('sleep_start'), rec.get('sleep_end'),
                      rec['hrv_avg'], rec['resting_hr'], rec['body_battery'],
-                     rec['stress_avg'], time.time(), user_id))
+                     rec['stress_avg'], rec.get('calories_total'),
+                     rec.get('calories_active'), rec.get('calories_bmr'),
+                     time.time(), user_id))
             conn.commit()
         added += 1
     print(f'health-history: {added} nya dagar tillagda')
@@ -12440,7 +12638,7 @@ def _asset_version():
                  'app/kropp.js', 'app/kropp.css', 'app/traning.js', 'app/traning.css', 'app/morgon.js', 'app/morgon.css',
                  'app/start.js', 'app/start.css', 'app/start-detalj.js', 'app/start-detalj.css', 'app/prognos.js', 'app/prognos.css', 'app/training-status.js', 'app/training-status.css',
                  'app/integrations.js', 'app/integrations.css',
-                 'app/intro.css', 'app/manifest.json', 'app/halsa.js', 'app/halsa.css', 'app/lopning.js', 'app/lopning.css', 'app/plan-rum.js', 'app/plan-rum.css', 'app/skal.js', 'app/skal.css', 'app/kalender.js', 'app/kalender.css', 'app/planflytt.js', 'app/planflytt.css', 'app/tabort.js', 'app/tabort.css', 'app/snabbdata.js', 'app/halsa-rum.js', 'app/halsa-rum.css', 'app/chatt.js', 'app/chatt.css', 'app/styrka.js', 'app/styrka.css', 'app/installningar.js', 'app/installningar.css', 'app/min-sida.js', 'app/min-sida.css', 'app/profil.js', 'app/profil.css'):
+                 'app/intro.css', 'app/manifest.json', 'app/halsa.js', 'app/halsa.css', 'app/lopning.js', 'app/lopning.css', 'app/plan-rum.js', 'app/plan-rum.css', 'app/skal.js', 'app/skal.css', 'app/kalender.js', 'app/kalender.css', 'app/planflytt.js', 'app/planflytt.css', 'app/tabort.js', 'app/tabort.css', 'app/snabbdata.js', 'app/varv.js', 'app/varv.css', 'app/halsa-rum.js', 'app/halsa-rum.css', 'app/chatt.js', 'app/chatt.css', 'app/styrka.js', 'app/styrka.css', 'app/installningar.js', 'app/installningar.css', 'app/min-sida.js', 'app/min-sida.css', 'app/profil.js', 'app/profil.css'):
         try:
             digest.update((PUBLIC_DIR / name).read_bytes())
         except OSError:

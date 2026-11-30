@@ -277,6 +277,13 @@ Trainyze has two frontends against the **same API** (`garmin_server.py`):
   (polled), and every GET for 15 s after a POST/PUT/PATCH/DELETE so a save shows up at once. Responses < 10 s old
   are reused without asking again (that is what stops the re-render from looping). `performLogout()` clears it.
   `sw.js` still caches nothing.
+- **Lap detail (`public/app/varv.js`, since 2026-11-30):** tapping a row in the activity view's lap table opens a
+  dialog with the lap's numbers and charts (pace, HR, elevation, power, cadence) drawn by app.js's own
+  `activityChartSvg` on the lap's slice of `series`, with prev/next lap. `activity_detail._laps()` gives each lap
+  `startElapsed` (seconds from the first lap's `startTimeGMT`, wall clock like `series[].elapsed`) and
+  `elapsedDuration`. Without them (old cached details, Strava) the lap is sliced by cumulative distance, since
+  pauses add time but no metres; checked on a 30-lap interval run: lap HR within 1–3 bpm of Garmin's lap average.
+  The smoothing window is shrunk to a tenth of the lap (min 4 s) so a 45 s rep isn't a flat line.
 - **Deleting sessions (`public/app/tabort.js`, since 2026-11-30, not premium):** `DELETE /api/plan/<id>` removes a
   plan row (any status). `DELETE /api/activities/<id>` removes a done session from Trainyze only (Garmin/Strava keep
   it): the id goes into `deleted_activities (user_id, activity_id)`, and `_without_deleted()` filters it out in

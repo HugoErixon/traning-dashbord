@@ -9,6 +9,7 @@ from, and makes partial responses useful instead of failing the whole view.
 from __future__ import annotations
 
 import math
+from datetime import datetime
 
 
 def _number(value):
@@ -131,14 +132,27 @@ def _route(details):
     return _downsample(points, 1400)
 
 
+def _lap_start(lap):
+    try:
+        return datetime.fromisoformat(str(lap.get('startTimeGMT') or '').replace('Z', ''))
+    except ValueError:
+        return None
+
+
 def _laps(splits):
+    """Varven. `startElapsed` är sekunder från passets start (väggklocka, som
+    mätseriens `elapsed`), så att appen kan klippa ut varvets del av graferna."""
     result = []
-    for position, lap in enumerate(splits.get('lapDTOs') or splits.get('laps') or []):
-        if not isinstance(lap, dict):
-            continue
+    laps = [lap for lap in splits.get('lapDTOs') or splits.get('laps') or [] if isinstance(lap, dict)]
+    first_start = _lap_start(laps[0]) if laps else None
+    for position, lap in enumerate(laps):
         distance = _number(lap.get('distance'))
         duration = _number(_pick(lap.get('movingDuration'), lap.get('duration')))
+        start = _lap_start(lap)
         result.append({
+            'startElapsed': _rounded((start - first_start).total_seconds(), 1)
+            if start and first_start else None,
+            'elapsedDuration': _rounded(_pick(lap.get('elapsedDuration'), lap.get('duration')), 1),
             'index': int(_pick(lap.get('lapIndex'), position + 1)),
             'type': lap.get('intensityType') or '',
             'distance': _rounded(distance, 1),
