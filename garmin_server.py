@@ -9278,6 +9278,10 @@ def _season_weeks(user_id, rebuild=False, peak_km=None):
                               zones=zones, goal_zones=goal_zones,
                               goal_seconds=target.get('seconds'), race_name=name,
                               peak_override=params.get('peakKm'))
+    current = plan_calendar.plan_week(datetime.now(LOCAL_TZ).date())
+    if weeks and any(w['recovery'] and current <= w['week'] <= current + 1 for w in weeks):
+        actual, _ = _running_km_by_week(user_id, plan_calendar.plan_monday(current - 3))
+        season_plan.fit_recovery(weeks, actual, current)
     return weeks, {'params': params, 'target': target, 'vdot': info.get('vdot'), 'raceName': name}
 
 

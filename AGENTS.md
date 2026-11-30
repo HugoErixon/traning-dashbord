@@ -225,6 +225,10 @@ Trainyze has two frontends against the **same API** (`garmin_server.py`):
   start) is **frozen** in cache `season-plan:v1` so targets do not drift; rebuilt only when the race changes or
   on request. `season_plan.describe()` goes into `_goal_prompt_block()` (every planning prompt), and the week
   draft gets that week's frame explicitly. Each week also names its strength load (`STRENGTH_BY_PHASE`).
+  **A recovery week this week or next follows reality (`fit_recovery`, since 2026-11-30):** 85 % of the average
+  of the three weeks before it (the current week counts as max(run, target)), never below the ramp's own recovery
+  and never above a normal week. Hugo had run 65 and 60 km and the frozen ramp gave a 44 km recovery week.
+  Applied in `_season_weeks()`, so the Plan page, prompts and week draft all see it (`recoveryNote`).
 - **Lab test (`lab_tests.py`, Plan page, since 2026-11-25):** `GET/POST /api/lab-tests`, `DELETE /api/lab-tests/<date>`,
   cache `lab-tests:v1`. LT2 heart rate is written to `threshold-hr:v1` with `source: 'lab'` (race predictor
   `lthrSource: 'lab'`) and the prediction is recomputed; LT2 pace is a VDOT source after race and before Garmin's

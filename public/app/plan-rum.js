@@ -120,6 +120,7 @@
         <span class="pr-week-name"><b>v. ${esc(w.isoWeek)}</b><small>${esc(shortDate(w.monday))}</small></span>
         <span class="pr-week-tags">${tags}</span>
         <span class="pr-week-km">${done}<small>långpass ${num(w.longRunKm)} km</small></span>
+        ${w.recoveryNote ? `<small class="pr-week-why">${esc(appText('Avlastning: ') + w.recoveryNote)}</small>` : ''}
       </li>`;
   }
 

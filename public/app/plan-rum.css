@@ -71,6 +71,7 @@
 .pr-week { display: grid; grid-template-columns: 64px 1fr auto; align-items: center; gap: 8px; padding: 9px 0;
   border-top: 1px solid var(--border); }
 .pr-week[data-past] { opacity: 0.55; }
+.pr-week-why { grid-column: 1 / -1; margin-top: -2px; font-size: 11.5px; color: var(--muted); }
 .pr-week[data-now] .pr-week-name b { color: var(--phase); }
 .pr-week-name { display: flex; flex-direction: column; gap: 1px; }
 .pr-week-name b { font-size: 14px; }
