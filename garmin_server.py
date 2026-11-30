@@ -26,6 +26,7 @@ import re
 import strava_integration
 import intervals_integration
 import samsung_health_integration
+import plan_adjust
 import plan_calendar
 import season_plan
 import training_engine
@@ -154,6 +155,14 @@ APP_TESTING = _as_bool(config.get('APP_TESTING'))
 # databas, t.ex. mobilappens beta på G3, sätter BACKGROUND_JOBS=false; annars
 # skulle varje synk och morgonnotis ske två gånger.
 BACKGROUND_JOBS = not APP_TESTING and _as_bool(config.get('BACKGROUND_JOBS', 'true'))
+# Premium (betalspärren). Det finns ingen betalning än: premium ges till
+# användar-id i PREMIUM_USERS (standard ägaren, 1). Betan på G3 sätter
+# PREMIUM_FOR_ALL=true så att alla testare ser premiumfunktionerna. Spärren
+# gäller i servern; appen visar bara ett låst läge.
+PREMIUM_FOR_ALL = _as_bool(config.get('PREMIUM_FOR_ALL'))
+PREMIUM_USERS = {int(part) for part in str(config.get('PREMIUM_USERS', '1')).split(',')
+                 if part.strip().isdigit()}
+PREMIUM_FEATURES = ('plan_edit',)
 SESSION_SECRET = str(config.get('SESSION_SECRET') or '').strip()
 if not SESSION_SECRET and APP_TESTING:
     SESSION_SECRET = 'test-session-secret-not-for-production'
@@ -1816,6 +1825,7 @@ def auth_session():
         'stravaConfigured': _strava_configured(),
         'stravaConnected': _strava_connected(username),
         'stravaAthlete': _strava_profile(username).get('athleteName'),
+        'premium': _premium_status(user['id']),
         'csrfToken': _ensure_csrf_token(),
     })
 
@@ -1900,6 +1910,7 @@ def login():
         'stravaConfigured': _strava_configured(),
         'stravaConnected': _strava_connected(username),
         'stravaAthlete': _strava_profile(username).get('athleteName'),
+        'premium': _premium_status(user['id']),
         'csrfToken': csrf_token,
     })
 
@@ -9779,6 +9790,76 @@ def update_session(session_id):
             cur.execute(f'UPDATE plan_sessions SET {set_clause} WHERE id = %s AND user_id = %s', vals)
         conn.commit()
     return jsonify({'ok': True})
+
+
+# ─────────────────────────────────────────────
+# FLYTTA PASS (plan_adjust.py, premium)
+# ─────────────────────────────────────────────
+# Atleten flyttar ett pass och planen anpassar sig runt det: krockar byter
+# plats, hårda pass får en lätt dag emellan, styrkan följer kvalitetspasset
+# och en vecka som tar emot ett pass ökar högst 10 %. dryRun visar ändringarna
+# utan att spara; utan dryRun sparas exakt samma ändringar i en transaktion.
+
+def _premium_status(user_id):
+    if PREMIUM_FOR_ALL:
+        return {'active': True, 'source': 'beta', 'features': list(PREMIUM_FEATURES)}
+    if user_id in PREMIUM_USERS:
+        return {'active': True, 'source': 'account', 'features': list(PREMIUM_FEATURES)}
+    return {'active': False, 'source': None, 'features': []}
+
+
+def _premium_required():
+    return _api_error('premium_required',
+                      'Att flytta pass och låta planen anpassa sig ingår i Trainyze Premium.', 402)
+
+
+@app.post('/api/plan/<int:session_id>/move')
+def move_plan_session(session_id):
+    user_id = uid()
+    if not _premium_status(user_id)['active']:
+        return _premium_required()
+    data = request.get_json(silent=True) or {}
+    try:
+        target = date.fromisoformat(str(data.get('date') or '')[:10])
+    except ValueError:
+        return _api_error('invalid_date', 'Ange dagen som YYYY-MM-DD.', 400)
+    dry_run = bool(data.get('dryRun'))
+    today = datetime.now(LOCAL_TZ).date()
+    to_week, to_dow = plan_calendar.plan_week_dow(target)
+    with db() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute('SELECT week FROM plan_sessions WHERE id=%s AND user_id=%s', (session_id, user_id))
+            row = cur.fetchone()
+            if not row:
+                return _api_error('session_not_found', 'Passet finns inte i planen.', 404)
+            low, high = min(row['week'], to_week) - 1, max(row['week'], to_week) + 1
+            cur.execute("""SELECT id, week, dow, type, km, title, status FROM plan_sessions
+                WHERE user_id=%s AND week BETWEEN %s AND %s""", (user_id, low, high))
+            rows = [dict(r) for r in cur.fetchall()]
+            try:
+                result = plan_adjust.move(rows, session_id, to_week, to_dow, today)
+            except plan_adjust.MoveError as exc:
+                return _api_error('move_rejected', str(exc), 400)
+            if dry_run:
+                return jsonify({'dryRun': True, **result})
+            now = time.time()
+            for change in result['changes']:
+                cur.execute("""UPDATE plan_sessions
+                    SET week=%s, dow=%s, km=%s, modified_at=%s,
+                        original_week=COALESCE(original_week, week),
+                        original_dow=COALESCE(original_dow, dow)
+                    WHERE id=%s AND user_id=%s AND status='planned'
+                      AND week=%s AND dow=%s""",
+                            (change['toWeek'], change['toDow'], change['toKm'], now, change['id'],
+                             user_id, change['fromWeek'], change['fromDow']))
+                if cur.rowcount != 1:
+                    conn.rollback()
+                    return _api_error('plan_changed', 'Planen ändrades under tiden. Försök igen.', 409)
+        conn.commit()
+    logger.info('Plan session moved', extra={
+        'event': 'plan.session_moved', 'user_id': user_id, 'session_id': session_id,
+        'changes': len(result['changes'])})
+    return jsonify({'dryRun': False, **result})
 
 
 # ─────────────────────────────────────────────

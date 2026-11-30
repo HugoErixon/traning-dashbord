@@ -1,0 +1,32 @@
+/* Flytta pass i passets detaljruta (planflytt.js). Prefix pf-. */
+
+.pf-move h3 { display: flex; align-items: center; gap: 6px; }
+.pf-hint { margin: 0 0 10px; font-size: 13px; color: var(--muted2); }
+.pf-locked p { font-size: 14px; color: var(--muted); }
+.pf-locked h3 { color: var(--muted); }
+
+.pf-days { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.pf-days::-webkit-scrollbar { display: none; }
+.pf-day { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 52px;
+  padding: 8px 6px; background: var(--bg3); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  color: var(--text); font: inherit; cursor: pointer; scroll-snap-align: start; -webkit-tap-highlight-color: transparent;
+  transition: transform .12s ease; }
+.pf-day:active { transform: scale(0.94); }
+.pf-day span { padding: 0; border: 0; border-radius: 0; background: none; font-size: 10px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted2); }
+.pf-day b { font-family: var(--font-num); font-size: 16px; }
+.pf-day[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--bg3)); }
+.pf-day[aria-pressed="true"] span { color: var(--accent); }
+
+.pf-preview:not(:empty) { margin-top: 12px; }
+.pf-summary { margin: 0; font-size: 14.5px; font-weight: 600; line-height: 1.5; }
+.pf-changes, .pf-warnings { margin: 8px 0 0; padding-left: 18px; font-size: 13.5px; line-height: 1.55; }
+.pf-changes li { color: var(--muted); }
+.pf-warnings li { color: var(--amber); }
+.pf-actions { display: flex; gap: 8px; margin-top: 14px; }
+.pf-btn { flex: 1; padding: 11px 14px; border-radius: var(--radius-pill); border: 1px solid var(--border2);
+  background: var(--bg3); color: var(--text); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.pf-confirm { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.pf-btn:disabled { opacity: 0.6; cursor: default; }
+.pf-error { margin: 8px 0 0; font-size: 13.5px; color: var(--red); }
+.pf-done { margin: 0; font-size: 14px; color: var(--green); font-weight: 600; }

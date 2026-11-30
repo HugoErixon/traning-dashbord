@@ -169,3 +169,12 @@ Undersidorna är Plan, Fysiologi, Intensitet, Styrka och Utveckling. Allt är re
 - **Koden** ligger i `public/app/traning.js` och `traning.css`. Bakgrunden och forskningen
   finns i `docs/OVERHAUL.md`.
 - **Simulatorn mot betans nyaste server:** `node tools/iphone-sim.mjs --beta`.
+
+## Flytta pass (premium, 2026-11-30)
+
+Tryck på ett planerat pass (kalendern, veckokortet eller startsidan). Under datumet finns
+**Flytta passet**: en rad med de kommande 14 dagarna. Ett tryck på en dag visar hur planen anpassar sig
+(`POST /api/plan/<id>/move` med `dryRun`), och **Flytta** sparar exakt det. Reglerna står i
+`plan_adjust.py` och i `AGENTS.md`. Utan premium visas ett låst kort; spärren sitter i servern (402).
+I mockläget (`node tools/iphone-sim.mjs` utan flagga) fungerar flytten mot påhittad data.
+Betan behöver `PREMIUM_FOR_ALL=true` i `~/trainyze-beta/.env` för att alla testare ska ha funktionen.

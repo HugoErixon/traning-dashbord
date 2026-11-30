@@ -35,6 +35,8 @@
   // ─── Data ─────────────────────────────────────────────────────
 
   let cache = null, cacheAt = 0, pending = null;
+  // planflytt.js tömmer cachen när ett pass har flyttats.
+  window.invalidateCalendar = () => { cache = null; cacheAt = 0; };
   async function getJson(url) {
     const res = await fetch(url);
     const data = await res.json().catch(() => ({}));

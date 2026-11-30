@@ -38,6 +38,7 @@ function completeAuth(data) {
   stravaConfigured = !!data.stravaConfigured;
   stravaConnected = !!data.stravaConnected;
   stravaAthlete = data.stravaAthlete || null;
+  window.trainyzePremium = data.premium || { active: false, features: [] };
   const usersBtn = document.getElementById('users-btn');
   if (usersBtn) usersBtn.style.display = currentUserIsAdmin ? '' : 'none';
   const mobileUsersBtn = document.getElementById('mobile-users-btn');
@@ -4994,6 +4995,7 @@ document.addEventListener('keydown', event => {
     dialog.id = 'plan-session-dialog';
     dialog.className = 'plan-session-dialog';
     dialog.setAttribute('aria-labelledby', 'plan-session-title');
+    dialog.dataset.sessionId = session.id ?? '';
     const date = getSessionDate(session, new Date().getFullYear());
     const kind = {run: 'Kvalitet', easy: 'Lugnt', lift: 'Styrka', race: 'Lopp', rest: 'Vila', bike: 'Cykling'}[session.type] || 'Pass';
     const status = {completed: 'Klart', skipped: 'Överhoppat', missed: 'Missat', rescheduled: 'Flyttat'}[session.status] || 'Planerat';

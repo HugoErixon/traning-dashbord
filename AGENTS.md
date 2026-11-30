@@ -254,6 +254,17 @@ Trainyze has two frontends against the **same API** (`garmin_server.py`):
   chat runs `claude_cli` with `CLAUDE_CLI_CHAT_MODEL` (default `opus`) and `CLAUDE_CLI_CHAT_TIMEOUT` (90 s) via
   `call_llm(provider_overrides=...)`; other providers get 40 s. Replies may use Markdown (headings, bold, lists),
   rendered by `formatCoachReply()` after escaping. History caps raised to 24 messages / 24 000 chars.
+- **Move a session, plan adapts (`plan_adjust.py`, premium, since 2026-11-30):** `POST /api/plan/<id>/move`
+  `{date, dryRun}`. The athlete's session lands on the chosen day; a planned run already there swaps with it,
+  strength follows a moved hard session, another *quality* session within a day of a hard one is moved to the
+  nearest day in its week with air (an easy run swaps with it; long runs are never moved by the engine, only
+  warned about), and a week receiving a run grows at most 10 % (its easy runs are shortened, never below 3 km).
+  `dryRun` returns the changes with a Swedish line each; without it the same changes are written in one
+  transaction, each UPDATE guarded by the row's old week/dow and `status='planned'` (409 on a race). UI:
+  `public/app/planflytt.js` adds a day picker to the session dialog (app.js only sets `dialog.dataset.sessionId`).
+  **Premium:** `_premium_status()` — there is no payment yet. `PREMIUM_FOR_ALL=true` (set on the beta) opens it
+  for everyone, otherwise user ids in `PREMIUM_USERS` (default `1`). `/api/session` and `/api/login` return
+  `premium`; the server answers **402 `premium_required`**, the app only shows a locked card.
 - **Treadmill belt speeds (`treadmill.py`, since 2026-11-26):** on a treadmill the watch guesses pace from the
   wrist (Hugo's 4 × 2 km at exactly 15 km/h came back as 3:46–3:50/km, "faster than planned", +0.9 % fade). The
   athlete enters the belt speed per lap in the activity view (km/h or "4:00"; standing-rest laps < 50 m get none),

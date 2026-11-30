@@ -41,6 +41,7 @@ from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+import plan_adjust
 import runner_profile
 import training_status
 import vdot
@@ -84,6 +85,10 @@ def plan_week_dow(d):
     return (monday - PLAN_EPOCH).days // 7 + 1, d.weekday()
 
 
+# Flyttade pass i mockläget: id → (vecka, dag, km), så att en flytt syns efter omladdning.
+MOCK_MOVES = {}
+
+
 def mock_plan():
     today = date.today()
     monday = today - timedelta(days=today.weekday())
@@ -104,6 +109,9 @@ def mock_plan():
         status = 'planned'
         if d < today:
             status = 'missed' if offset == 3 else 'completed'
+        moved = MOCK_MOVES.get(1000 + offset)
+        if moved:
+            week, dow, km = moved
         sessions.append({
             'id': 1000 + offset, 'week': week, 'dow': dow, 'type': typ, 'title': title,
             'km': km, 'detail': detail, 'status': status,
@@ -183,7 +191,8 @@ def mock_training_status():
 MOCK_GET = {
     '/api/session': lambda: {'authenticated': True, 'username': 'demo', 'userId': 2, 'isAdmin': False,
                              'garminConnected': True, 'stravaConfigured': False, 'stravaConnected': False,
-                             'stravaAthlete': None, 'csrfToken': 'dev'},
+                             'stravaAthlete': None, 'csrfToken': 'dev',
+                             'premium': {'active': True, 'source': 'beta', 'features': ['plan_edit']}},
     '/api/goals': lambda: {'goal': MOCK_GOAL},
     '/api/runner-profile': lambda: runner_profile.payload(MOCK_RUNNER_PROFILE),
     '/api/training-paces': lambda: {'anchor': {}, 'bands': {}, 'vdot': vdot.current(manual=MOCK_VDOT)},
@@ -317,6 +326,17 @@ class Handler(BaseHTTPRequestHandler):
                          'secondary_goal': body.get('secondaryGoal') or None,
                          'start_date': date.today().isoformat()}
             return self._json({'ok': True, 'goal': MOCK_GOAL})
+        move = path.removeprefix('/api/plan/').removesuffix('/move')
+        if path.endswith('/move') and move.isdigit():
+            try:
+                target = date.fromisoformat(str(body.get('date') or '')[:10])
+                result = plan_adjust.move(mock_plan()['sessions'], int(move), *plan_week_dow(target), date.today())
+            except (ValueError, plan_adjust.MoveError) as exc:
+                return self._json({'error': str(exc), 'code': 'move_rejected'}, status=400)
+            if not body.get('dryRun'):
+                for change in result['changes']:
+                    MOCK_MOVES[change['id']] = (change['toWeek'], change['toDow'], change['toKm'] or None)
+            return self._json({'dryRun': bool(body.get('dryRun')), **result})
         if path == '/api/assistant':
             time.sleep(1.2)
             return self._json({'reply': random.choice(COACH_REPLIES)})
