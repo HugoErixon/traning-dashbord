@@ -1415,6 +1415,7 @@ function executeAction(trigger, event) {
     Number(trigger.dataset.activityId), trigger.dataset.activitySource);
   else if (action === 'open-today-activity') openTodayActivity();
   else if (action === 'close-activity') closeActivityDetails();
+  else if (action === 'activity-chart-tab') selectActivityChart(trigger.dataset.chart);
   else if (action === 'activity-map-expand') toggleActivityMapExpanded();
   else if (action === 'activity-map-zoom-in') zoomActivityMap(1);
   else if (action === 'activity-map-zoom-out') zoomActivityMap(-1);
@@ -6130,6 +6131,37 @@ document.addEventListener('keydown', event => {
       <div class="ad-chart">${activityChartSvg(series, key, color, formatter, invert)}</div></section>`;
   }
 
+  // Ett grafkort med flikar i stället för fyra kort. Flikar utan mätserie
+  // visas inte; den första med data är vald.
+  function activityChartTabs(series) {
+    const charts = [
+      {key:'pace', label:'Tempo', sub:'Minuter per kilometer', color:'var(--accent)', format:value => formatActivityPace(value), invert:true},
+      {key:'heartRate', label:'Puls', sub:'Slag per minut', color:'var(--red)', format:value => String(Math.round(value))},
+      {key:'elevation', label:'Höjd', sub:'Meter över havet', color:'var(--stage-rem)', format:value => String(Math.round(value))},
+      {key:'power', label:'Effekt', sub:'Watt', color:'var(--amber)', format:value => String(Math.round(value))},
+    ].map(chart => ({...chart, svg:activityChartSvg(series, chart.key, chart.color, chart.format, chart.invert)}))
+      .filter(chart => !chart.svg.includes('ad-chart-empty'));
+    if (!charts.length) return '';
+    const tabs = charts.map((chart, index) => `<button type="button" role="tab" data-action="activity-chart-tab" data-chart="${chart.key}"
+        aria-selected="${index === 0}" style="--tab-color:${chart.color}">${escapeHtml(chart.label)}</button>`).join('');
+    const panels = charts.map((chart, index) => `<div class="ad-chart" role="tabpanel" data-chart-panel="${chart.key}"
+        data-sub="${escapeHtml(chart.sub)}"${index ? ' hidden' : ''}>${chart.svg}</div>`).join('');
+    return `<section class="ad-card ad-chart-tabs-card"><div class="ad-card-head"><div><span class="ad-card-title">Grafer</span>
+        <span class="ad-card-sub" id="activity-chart-sub">${escapeHtml(charts[0].sub)}</span></div></div>
+      <div class="ad-chart-tabs" role="tablist" aria-label="Välj graf">${tabs}</div>${panels}</section>`;
+  }
+
+  function selectActivityChart(key) {
+    const card = document.querySelector('#activity-detail-content .ad-chart-tabs-card');
+    if (!card) return;
+    card.querySelectorAll('[data-action="activity-chart-tab"]').forEach(tab =>
+      tab.setAttribute('aria-selected', String(tab.dataset.chart === key)));
+    card.querySelectorAll('[data-chart-panel]').forEach(panel => {
+      panel.hidden = panel.dataset.chartPanel !== key;
+      if (!panel.hidden) document.getElementById('activity-chart-sub').textContent = panel.dataset.sub;
+    });
+  }
+
   function activityZones(title, unit, zones, colors) {
     const total = (zones || []).reduce((sum, zone) => sum + Number(zone.seconds || 0), 0);
     const rows = (zones || []).map((zone, index) => {
@@ -6386,12 +6418,7 @@ document.addEventListener('keydown', event => {
         ${activityZones('Pulszoner', 'bpm', activity.heartRateZones, zoneColors)}
         ${activityZones('Effektzoner', 'W', activity.powerZones, zoneColors)}
       </div>
-      <div class="ad-chart-grid">
-        ${activityChartCard('Tempo', 'Minuter per kilometer', activity.series, 'pace', 'var(--accent)', value => formatActivityPace(value), true)}
-        ${activityChartCard('Puls', 'Slag per minut', activity.series, 'heartRate', 'var(--red)', value => String(Math.round(value)))}
-        ${activityChartCard('Höjdprofil', 'Meter över havet', activity.series, 'elevation', 'var(--stage-rem)', value => String(Math.round(value)))}
-        ${activityChartCard('Löpeffekt', 'Watt', activity.series, 'power', 'var(--amber)', value => String(Math.round(value)))}
-      </div>
+      ${activityChartTabs(activity.series)}
       ${secondary ? `<div class="ad-secondary">${secondary}</div>` : ''}
       <section class="ad-card"><div class="ad-card-head"><div><span class="ad-card-title">Varv</span><span class="ad-card-sub">Tempo, puls, effekt och höjd per varv</span></div></div>${activityLaps(activity.laps)}</section>`;
   }

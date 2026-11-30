@@ -3791,6 +3791,12 @@
     .ad-map-tile { image-rendering:auto; }
     .ad-map-shade { fill:color-mix(in srgb, var(--bg) 10%, transparent); }
     .ad-map-card { margin-bottom:16px; }
+    .ad-chart-tabs-card { margin-bottom:16px; }
+    .ad-chart-tabs { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:4px; margin:14px 18px 0; padding:4px; border:1px solid var(--border); border-radius:11px; background:var(--bg3); }
+    .ad-chart-tabs button { padding:8px 4px; border:0; border-radius:8px; background:transparent; color:var(--muted2); font:600 12px var(--font-sans, var(--font)); cursor:pointer; }
+    .ad-chart-tabs button[aria-selected="true"] { color:var(--text); background:color-mix(in srgb, var(--tab-color) 16%, var(--bg2)); box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--tab-color) 45%, transparent); }
+    .ad-chart-tabs button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+    .ad-chart[hidden] { display:none; }
     .ad-map-card .ad-route { min-height:340px; }
     .ad-route .ad-map-canvas, .ad-route .ad-map-canvas.maplibregl-map { position:absolute; inset:0; }
     .ad-map-canvas .maplibregl-canvas { outline:none; }
