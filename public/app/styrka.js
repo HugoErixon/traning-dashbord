@@ -210,7 +210,7 @@
         ${stat(num(s.sets), appText`set · förra ${num(s.previousSets)}`, trend(s.sets, s.previousSets))}
         ${stat(num((s.volume || 0) / 1000, 1) + ' <small>t</small>', appText`volym · förra ${num((s.previousVolume || 0) / 1000, 1)} t`, trend(s.volume, s.previousVolume))}
       </div><p class="sy-note">Perioden är de senaste 90 dagarna mot de 90 dagarna före. Volym = set × reps × vikt.</p>`),
-      card(appText('Styrka per övning'), exercises.length ? appMarkup`<ul class="sy-prog">${exercises.map(e => `<li>
+      card(appText('Styrka per övning'), exercises.length ? appMarkup`<ul class="sy-prog">${exercises.map(e => appMarkup`<li>
           <span class="sy-ex-name"><b>${esc(appText(e.exercise))}</b><small>Senast ${esc(e.last?.label || '')}</small></span>
           ${spark(e.series)}
           <span class="sy-ex-dose"><b>${num(e.current, 1)} kg</b><small>bäst ${num(e.best, 1)}${ok(e.change) && e.change ? ` · ${e.change > 0 ? '+' : ''}${num(e.change, 1)} %` : ''}</small></span>

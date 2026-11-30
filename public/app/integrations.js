@@ -132,7 +132,7 @@
     const iv = state.intervals;
     let bodyHtml = '';
     if (iv.connected) {
-      const modeLabel = iv.mode === 'api_key' ? 'Personlig API-nyckel' : 'OAuth 2.0';
+      const modeLabel = iv.mode === 'api_key' ? appText('Personlig API-nyckel') : 'OAuth 2.0';
       const who = esc(iv.athleteName || iv.athleteId || appText('Ansluten'));
       bodyHtml = appMarkup`
         <p class="tz-int-intro">Ditt Intervals.icu-konto är anslutet. Garmin prioriteras automatiskt om du också har Garmin kopplat.</p>
@@ -175,7 +175,7 @@
           <div class="tz-int-head">
             <div>
               <span class="tz-int-kicker">INTERVALS.ICU</span>
-              <h2 id="tz-int-title">${iv.connected ? 'Intervals.icu anslutet' : 'Koppla Intervals.icu'}</h2>
+              <h2 id="tz-int-title">${iv.connected ? appText('Intervals.icu anslutet') : appText('Koppla Intervals.icu')}</h2>
             </div>
             <button type="button" class="tz-int-close" data-int-action="close-modal" aria-label="Stäng">✕</button>
           </div>
@@ -248,7 +248,7 @@
       }
       window.location.assign(data.authorizationUrl);
     } catch (err) {
-      setModalMsg(err.message || 'Anslutningen misslyckades.', true);
+      setModalMsg(err.message || appText('Anslutningen misslyckades.'), true);
       if (btn) btn.disabled = false;
     }
   }
@@ -278,7 +278,7 @@
       openIntervalsModal();
       setModalMsg(appText('Ansluten! Första synken körs nu i bakgrunden.'), false);
     } catch (err) {
-      setModalMsg(err.message || 'Fel vid anslutning.', true);
+      setModalMsg(err.message || appText('Fel vid anslutning.'), true);
       if (btn) btn.disabled = false;
     }
   }
@@ -293,12 +293,12 @@
     try {
       const res = await fetch('/api/intervals/sync', { method: 'POST' });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'Synken misslyckades.');
+      if (!res.ok) throw new Error(data.error || appText('Synken misslyckades.'));
       await loadIntegrationStatuses();
       await reloadAppViews();
       setModalMsg(appText`Klart! ${data.activities || 0} pass och ${data.wellnessDays || 0} hälsodagar synkade.`, false);
     } catch (err) {
-      setModalMsg(err.message || 'Synken misslyckades.', true);
+      setModalMsg(err.message || appText('Synken misslyckades.'), true);
     } finally {
       if (btn) {
         btn.disabled = false;
@@ -332,7 +332,7 @@
     }
     if (btn) {
       btn.disabled = true;
-      btn.textContent = 'Importerar…';
+      btn.textContent = appText('Importerar…');
     }
     setModalMsg(appText('Läser Samsung Health-export…'), false);
     try {
@@ -340,13 +340,13 @@
       form.append('file', file);
       const res = await fetch('/api/samsung/import', { method: 'POST', body: form });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'Importen misslyckades.');
+      if (!res.ok) throw new Error(data.error || appText('Importen misslyckades.'));
       await loadIntegrationStatuses();
       await reloadAppViews();
       openSamsungModal();
       setModalMsg(appText`Klart! Importerade ${data.activities || 0} pass och ${data.wellnessDays || 0} hälsodagar.`, false);
     } catch (err) {
-      setModalMsg(err.message || 'Importen misslyckades.', true);
+      setModalMsg(err.message || appText('Importen misslyckades.'), true);
     } finally {
       if (btn) {
         btn.disabled = false;

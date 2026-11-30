@@ -85,7 +85,7 @@
     }
     $('sd-stress-hero').innerHTML = avg == null
       ? appMarkup('<p class="sd-empty">Ingen stressmätning från klockan i dag ännu.</p>')
-      : `<div class="sd-hero-row">
+      : appMarkup`<div class="sd-hero-row">
           <span class="sd-big-dot" data-tone="${level.tone}">${num(avg)}</span>
           <span class="sd-hero-text"><strong>${esc(level.label)} stress</strong>
             <small>Dagssnitt${stress.max != null ? appText` · högsta ${num(stress.max)}` : ''}</small></span>
@@ -244,7 +244,7 @@
     const times = start && end ? `${clock(start)} → ${clock(end)}`
       : night?.sleep_start && night?.sleep_end ? `${night.sleep_start} → ${night.sleep_end}` : '';
     $('sd-night-date').textContent = sleep.fallback && sleep.sourceDate
-      ? appText`Natten till ${shortDate(sleep.sourceDate)} · klockan har inte synkat i natt än` : 'I natt';
+      ? appText`Natten till ${shortDate(sleep.sourceDate)} · klockan har inte synkat i natt än` : appText('I natt');
 
     $('sd-night-hero').innerHTML = `<div class="sd-hero-row">
         <span class="sd-ring-wrap" data-tone="${tone}">${ring(score)}<strong>${score ?? '–'}</strong></span>
@@ -317,7 +317,7 @@
     ['recovery', appText('Återhämtning'), appText('Lättare vecka än vanligt.')],
     ['peaking', appText('Formtopp på gång'), appText('Nedtrappning inför lopp med bibehållen form.')],
     ['strained', appText('Ansträngd'), appText('HRV eller vilopuls avviker från din baslinje.')],
-    ['unproductive', appText('Oproduktiv'), 'Formen sjunker trots vanlig belastning.'],
+    ['unproductive', appText('Oproduktiv'), appText('Formen sjunker trots vanlig belastning.')],
     ['detraining', appText('Tappad träningsform'), appText('Flera lätta veckor och sjunkande form.')],
     ['overreaching', appText('Mycket hög belastning'), appText('Långt över vanligt och sämre återhämtning.')],
     ['insufficient', appText('Samlar underlag'), appText('Fler pass eller mätningar behövs.')],
@@ -463,7 +463,7 @@
           <div class="sd-part-head"><b>${esc(p.label)}</b><small>${p.weight} %${p.raw ? ' · ' + esc(p.raw) : ''}</small>
             <strong>${p.value == null ? '–' : num(p.value)}</strong></div>
           <div class="sd-part-bar"><i style="width:${p.value == null ? 0 : Math.max(2, p.value)}%"></i></div>
-          ${share != null ? appMarkup`<em>+${share} poäng</em>` : '<em>saknas i dag</em>'}</li>`;
+          ${share != null ? appMarkup`<em>+${share} poäng</em>` : appMarkup('<em>saknas i dag</em>')}</li>`;
       }).join('')}${workoutItem}</ul>`;
 
     $('sd-cns-zones').innerHTML = appMarkup`<h3 class="sd-title">Gränserna</h3>

@@ -220,10 +220,10 @@
         ).join('')}</ul>`
       : '';
 
-    root.innerHTML = `${tabsHtml}
+    root.innerHTML = appMarkup`${tabsHtml}
       <div class="tr-week-head">
         <strong>Vecka ${esc(w.isoWeek || w.week)} · ${esc(w.phaseLabel || w.phase || '')}</strong>
-        <span>${esc(shortDate(w.monday))}${w.recovery ? ' · Avlastning' : ''}</span>
+        <span>${esc(shortDate(w.monday))}${w.recovery ? appText(' · Avlastning') : ''}</span>
       </div>
       ${summaryChips ? `<div class="tr-week-summary">${summaryChips}</div>` : ''}
       <div class="tr-days">${sessionsHtml}</div>
@@ -270,7 +270,7 @@
       }
       const planned = preview.existing?.planned ?? 0;
       const kept = preview.existing?.kept ?? 0;
-      const msg = `Detta ersätter ${planned} planerade pass och behåller ${kept} genomförda pass. Lägg in ${planWeeks} ${planWeeks === 1 ? appText('vecka') : appText('veckor')} i kalendern?`;
+      const msg = appText`Detta ersätter ${planned} planerade pass och behåller ${kept} genomförda pass. Lägg in ${planWeeks} ${planWeeks === 1 ? appText('vecka') : appText('veckor')} i kalendern?`;
       if (!window.confirm(msg)) return;
 
       setPlanStatus(appText('Lägger in passen i kalendern…'));

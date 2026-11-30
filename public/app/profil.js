@@ -138,7 +138,7 @@
         await put('/api/goals', { goalTitle: f.title.value || `${DIST[f.distance.value]} ${clock(seconds)}`, goalDeadline: f.date.value,
           currentBest: f.best.value, secondaryGoal: f.secondary.value });
         await load(true);
-        status('pf-goal-msg', 'Sparat.', 'good');
+        status('pf-goal-msg', appText('Sparat.'), 'good');
       } catch (error) { status('pf-goal-msg', error.message, 'bad'); }
     });
   }
@@ -179,7 +179,7 @@
           sessionsPerWeek: f.sessionsPerWeek.value === '' ? null : Number(f.sessionsPerWeek.value),
           weeklyKm: f.weeklyKm.value === '' ? null : Number(f.weeklyKm.value),
           trainingNotes: f.trainingNotes.value, about: f.about.value });
-        status('pf-prefs-msg', 'Sparat.', 'good');
+        status('pf-prefs-msg', appText('Sparat.'), 'good');
       } catch (error) { status('pf-prefs-msg', error.message, 'bad'); }
     });
   }
@@ -272,9 +272,9 @@
       const ph = (sec, fallback) => mine ? '' : auto && auto.source !== 'manual' ? fmtSec(sec) : fallback;
       return appMarkup`<div class="pf-zone pf-pace" data-own="${Boolean(mine)}">
           <span class="pf-zone-name"><b>${esc(z.label)}</b><small>${esc(z.sub)}</small></span>
-          <input name="${z.key}-fast" inputmode="numeric" placeholder="${esc(ph(auto?.lowSec, 'snabb'))}" value="${esc(mine?.fast || '')}" aria-label="${esc(z.label)} snabbast">
+          <input name="${z.key}-fast" inputmode="numeric" placeholder="${esc(ph(auto?.lowSec, appText('snabb')))}" value="${esc(mine?.fast || '')}" aria-label="${esc(z.label)} ${esc(appText('snabbast'))}">
           <span class="pf-dash">–</span>
-          <input name="${z.key}-slow" inputmode="numeric" placeholder="${esc(ph(auto?.highSec, 'lugn'))}" value="${esc(mine?.slow || '')}" aria-label="${esc(z.label)} långsammast">
+          <input name="${z.key}-slow" inputmode="numeric" placeholder="${esc(ph(auto?.highSec, appText('lugn')))}" value="${esc(mine?.slow || '')}" aria-label="${esc(z.label)} ${esc(appText('långsammast'))}">
         </div>`;
     }).join('');
     $('pf-pace').innerHTML = appMarkup`

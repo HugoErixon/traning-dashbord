@@ -153,7 +153,7 @@
   }
 
   function errorTile(key, label, page) {
-    return tile({ key, label, tone: 'none', page, aria: `${label}: kunde inte hämtas`,
+    return tile({ key, label, tone: 'none', page, aria: appText`${label}: kunde inte hämtas`,
       visual: ring(0) + '<span class="st-num">–</span>', cap: appText('Kunde inte hämtas') });
   }
 

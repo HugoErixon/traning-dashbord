@@ -43,7 +43,7 @@
       const diff = ok(pred) ? pred - r.seconds : null;
       // Prognosen under personbästat betyder att formen nu räcker till ett nytt rekord.
       const hint = diff == null ? '' : diff < 0 ? appMarkup`<em data-tone="good">prognos ${clock(pred)} · snabbare än PB</em>`
-        : `<em>prognos ${clock(pred)}</em>`;
+        : appMarkup`<em>prognos ${clock(pred)}</em>`;
       return `<li><span class="me-dist">${esc(r.label)}<small>${esc(monthYear(r.date))}${r.activityName ? ' · ' + esc(r.activityName.replace(/ Running$/, '')) : ''}</small>${hint}</span>
           <b>${esc(clock(r.seconds))}</b><small>${esc(pace(r.paceSec))}</small></li>`;
     }).join('');
@@ -72,8 +72,8 @@
         ${stat(num(phys?.vdot?.value, 1), 'VDOT')}
         ${stat(esc((phys?.zones?.T?.pace || '–').replace('/km', '')), appText('tröskelfart /km'))}
         ${stat(num(phys?.lthr?.value), appText('tröskelpuls'))}
-        ${stat(num(health?.restingHR?.value), 'vilopuls')}
-        ${stat(esc((phys?.zones?.E?.text || '–').replace('/km', '')), 'lugn fart /km')}
+        ${stat(num(health?.restingHR?.value), appText('vilopuls'))}
+        ${stat(esc((phys?.zones?.E?.text || '–').replace('/km', '')), appText('lugn fart /km'))}
         ${stat(num(rp?.model?.paceSec ? 1000 / rp.model.paceSec * 3.6 : null, 1), appText('km/h vid tröskel'))}
       </div>`);
 

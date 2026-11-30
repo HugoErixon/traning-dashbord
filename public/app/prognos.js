@@ -41,7 +41,7 @@
     const el = $('pg-goal');
     const t = data.target;
     if (!t || t.distance !== dist) {
-      el.innerHTML = t ? `<button type="button" class="pg-goal-link" data-pg-dist="${t.distance}">Mål: ${esc(t.label)} ${esc(t.time)} <b>›</b></button>`
+      el.innerHTML = t ? appMarkup`<button type="button" class="pg-goal-link" data-pg-dist="${t.distance}">Mål: ${esc(t.label)} ${esc(t.time)} <b>›</b></button>`
         : appMarkup('<p class="pg-muted">Inget mål satt.</p>');
       return;
     }

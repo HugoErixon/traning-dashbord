@@ -615,6 +615,7 @@ async function performLogout() {
   // Coachsamtalet är personligt — det får inte ligga kvar i fliken åt nästa
   // användare som loggar in på samma dator.
   clearChatHistory();
+  await window.clearDataCache?.();  // snabbdata.js: sparade svar får inte ligga kvar åt nästa användare
   try {
     Object.keys(localStorage).filter(k => k.startsWith('trainyze:strength:')).forEach(k => localStorage.removeItem(k));
   } catch (_) {}
@@ -2078,7 +2079,7 @@ document.addEventListener('keydown', event => {
     if (dateEl) {
       const d = new Date();
       const days = [appText('Söndag'),appText('Måndag'),appText('Tisdag'),appText('Onsdag'),appText('Torsdag'),appText('Fredag'),appText('Lördag')];
-      dateEl.textContent = days[d.getDay()] + ' · vecka ' + isoWeekNumber(d);
+      dateEl.textContent = appText`${days[d.getDay()]} · vecka ${isoWeekNumber(d)}`;
     }
   })();
 
@@ -2122,17 +2123,17 @@ document.addEventListener('keydown', event => {
   function getHrvBaselineText(hrv) {
     if (!hrv) return appText('Ingen baslinje');
     if (hrv.balancedLow != null && hrv.balancedUpper != null) {
-      return `baslinje ${hrv.balancedLow}-${hrv.balancedUpper} ms`;
+      return appText`baslinje ${hrv.balancedLow}-${hrv.balancedUpper} ms`;
     }
-    if (hrv.weeklyAvg != null) return `snitt ${hrv.weeklyAvg} ms`;
+    if (hrv.weeklyAvg != null) return appText`snitt ${hrv.weeklyAvg} ms`;
     return appText('Ingen baslinje');
   }
 
   function getHrvStatusLabel(status) {
     const key = String(status || '').toUpperCase();
     return {
-      BALANCED: 'HRV balanserad',
-      UNBALANCED: 'HRV i obalans',
+      BALANCED: appText('HRV balanserad'),
+      UNBALANCED: appText('HRV i obalans'),
       LOW: appText('HRV låg'),
       POOR: appText('HRV mycket låg'),
     }[key] || '';
@@ -2793,15 +2794,15 @@ document.addEventListener('keydown', event => {
       const humidity = Number(d.humidity_pct);
       const fmt = n => Number.isFinite(n) ? n.toFixed(1) : '-';
       const updated = d.time ? new Date(d.time).toLocaleTimeString(appLocale, { hour:'2-digit', minute:'2-digit' }) : '-';
-      hl.textContent = 'Ute ' + fmt(temp) + '\u00B0C';
+      hl.textContent = appText('Ute ') + fmt(temp) + '\u00B0C';
       badge.className = 'today-badge badge-green';
-      badge.textContent = (d.location || 'UTE').toUpperCase();
+      badge.textContent = (d.location || appText('UTE')).toUpperCase();
       body.textContent =
         (d.weather_text || appText('Aktuellt väder')) +
-        '. Känns som ' + fmt(feels) + '\u00B0C' +
-        (Number.isFinite(wind) ? ', vind ' + fmt(wind) + ' m/s' : '') +
-        (Number.isFinite(humidity) ? ', luftfuktighet ' + humidity.toFixed(0) + '%' : '') +
-        '. Uppdaterat ' + updated + ' via ' + (d.source || appText('väder-API')) + '.';
+        appText`. Känns som ${fmt(feels)}\u00B0C` +
+        (Number.isFinite(wind) ? appText`, vind ${fmt(wind)} m/s` : '') +
+        (Number.isFinite(humidity) ? appText`, luftfuktighet ${humidity.toFixed(0)}%` : '') +
+        appText`. Uppdaterat ${updated} via ${d.source || appText('väder-API')}.`;
     } catch(e) {
       hl.textContent = appText('Väder otillgängligt');
       body.textContent = appText('Kunde inte hämta aktuell utetemperatur just nu.');
@@ -2920,11 +2921,11 @@ document.addEventListener('keydown', event => {
         const vals = humidityRaw.map(p => Number(p.humidity)).filter(Number.isFinite);
         if (vals.length) {
           const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
-          avgEl.textContent = '24h snitt: ' + mean.toFixed(0) + '%';
-          rangeEl.textContent = 'spann: ' + Math.min(...vals).toFixed(0) + '-' + Math.max(...vals).toFixed(0) + '%';
+          avgEl.textContent = appText`24h snitt: ${mean.toFixed(0)}%`;
+          rangeEl.textContent = appText`spann: ${Math.min(...vals).toFixed(0)}-${Math.max(...vals).toFixed(0)}%`;
         } else {
-          avgEl.textContent = '24h snitt: –';
-          rangeEl.textContent = 'spann: –';
+          avgEl.textContent = appText('24h snitt: –');
+          rangeEl.textContent = appText('spann: –');
         }
       }
 
@@ -3121,7 +3122,7 @@ document.addEventListener('keydown', event => {
     if (dateEl) {
       const d = new Date();
       const days = [appText('Söndag'),appText('Måndag'),appText('Tisdag'),appText('Onsdag'),appText('Torsdag'),appText('Fredag'),appText('Lördag')];
-      dateEl.textContent = days[d.getDay()] + ' · vecka ' + isoWeekNumber(d);
+      dateEl.textContent = appText`${days[d.getDay()]} · vecka ${isoWeekNumber(d)}`;
     }
     const rEl = document.getElementById('appbar-readiness');
     if (rEl && h?.readiness?.score != null) {
@@ -3543,11 +3544,11 @@ document.addEventListener('keydown', event => {
     ring.style.strokeDashoffset = 358.14 * (1 - (overview.score || 0) / 100);
     ring.style.stroke = colors[overview.status] || 'var(--accent)';
     setText('an-score', overview.score ?? '–');
-    setText('an-verdict', overview.title || 'Samlar en tydligare trendbild');
+    setText('an-verdict', overview.title || appText('Samlar en tydligare trendbild'));
     setText('an-confidence', appText`UNDERLAG ${overview.confidencePct ?? 0}% · ${overview.signals ?? 0} TRENDMARKÖRER`);
     setText('an-volume', `${volume.current7Km ?? 0} km`);
     const delta = volume.delta7Pct;
-    setText('an-volume-sub', `${volume.current7Sessions ?? 0} pass${delta == null ? '' : ` · ${delta > 0 ? '+' : ''}${delta}% mot föregående 7 dygn`}`);
+    setText('an-volume-sub', `${volume.current7Sessions ?? 0} ${appText('pass')}${delta == null ? '' : appText` · ${delta > 0 ? '+' : ''}${delta}% mot föregående 7 dygn`}`);
     setText('an-adherence', execution.adherencePct == null ? '–' : execution.adherencePct + '%');
     setText('an-adherence-sub', appText`${execution.completed ?? 0} genomförda · ${execution.missed ?? 0} missade`);
     setText('an-quality', execution.qualityPct == null ? '–' : execution.qualityPct + '%');
@@ -3743,7 +3744,7 @@ document.addEventListener('keydown', event => {
     const tip = el.querySelector('.ov-tip');
     const unit = overviewUnit(chart.trend);
     tip.innerHTML = `<span>${escapeHtml(overviewShortDate(best.t))}</span><strong>${escapeHtml(overviewValue(chart.trend, best.v))}${unit ? ' ' + escapeHtml(unit) : ''}</strong>`
-      + (smooth && chart.trend.kind === 'daily' ? `<em>7 d snitt ${escapeHtml(overviewValue(chart.trend, smooth.v))}</em>` : '');
+      + (smooth && chart.trend.kind === 'daily' ? appMarkup`<em>7 d snitt ${escapeHtml(overviewValue(chart.trend, smooth.v))}</em>` : '');
     tip.style.display = 'flex';
     const tipW = tip.offsetWidth;
     tip.style.left = Math.max(0, Math.min(chart.W - tipW, cx - tipW / 2)) + 'px';
@@ -4017,7 +4018,7 @@ document.addEventListener('keydown', event => {
   function rpLthrSource(m) {
     if (m.lthrSource === 'manual') return appText('din egen siffra');
     if (m.lthrSource === 'lab') return appText('från ditt labbtest (Plan → Labbtest)');
-    if (m.lthrSource === 'estimated') return `uppskattad: 90 % av maxpulsen ${m.maxHr}, ändra under "Ändra mål"`;
+    if (m.lthrSource === 'estimated') return appText`uppskattad: 90 % av maxpulsen ${m.maxHr}, ändra under "Ändra mål"`;
     return appText('uppmätt av klockan');
   }
 
@@ -4026,11 +4027,11 @@ document.addEventListener('keydown', event => {
     const label = data?.predictions?.find(p => p.key === raceDistance)?.label || '';
     const own = rpWindowHistory().filter(p => Number.isFinite(p[raceDistance]));
     const period = overviewWindowDays === 180 ? appText('senaste halvåret') : appText`senaste ${overviewWindowDays} dagarna`;
-    if (own.length < 2 || own[0].t === own.at(-1).t) return `${label}: för kort historik ${period} för en riktning.`;
+    if (own.length < 2 || own[0].t === own.at(-1).t) return appText`${label}: för kort historik ${period} för en riktning.`;
     const change = own.at(-1)[raceDistance] - own[0][raceDistance];
     const since = new Date(own[0].t + 'T12:00:00').toLocaleDateString(appLocale, {day: 'numeric', month: 'short'});
     const partial = own[0].t > rpWindowStart() ? appText` (sedan ${since}, då egen prognos finns)` : '';
-    return `${label}: ${rpSigned(change)} ${period}${partial}${change < 0 ? ' · snabbare' : change > 0 ? appText(' · långsammare') : ''}${rpHasGarmin() ? ' · streckad linje = Garmin' : ''}`;
+    return `${label}: ${rpSigned(change)} ${period}${partial}${change < 0 ? appText(' · snabbare') : change > 0 ? appText(' · långsammare') : ''}${rpHasGarmin() ? appText(' · streckad linje = Garmin') : ''}`;
   }
 
   function renderRaceChart() {
@@ -4282,7 +4283,7 @@ document.addEventListener('keydown', event => {
   function stTargetText(target) {
     if (!target) return '';
     const reps = target.reps == null ? '' : `${target.reps}${target.unit === 'seconds' ? ' s' : ''}`;
-    return `Mål ${target.sets || ''}×${reps}${target.weight ? ' @ ' + fmtKg(target.weight) : ''}`;
+    return appText`Mål ${target.sets || ''}×${reps}${target.weight ? ' @ ' + fmtKg(target.weight) : ''}`;
   }
 
   function stExerciseHtml(key) {
@@ -4531,7 +4532,7 @@ document.addEventListener('keydown', event => {
     const every = Math.max(1, Math.ceil(weeks.length / Math.max(3, Math.floor(width / 64))));
     document.getElementById('st-weeks-badge').textContent = appText`${data.summary?.perWeek ?? 0} pass/vecka`;
     document.getElementById('st-weeks').innerHTML = weeks.map((w, i) => {
-      const label = `Vecka från ${stShortDate(w.weekStart)}: ${fmtVolume(w.volume)}, ${w.sessions} pass, ${w.sets} set`;
+      const label = appText`Vecka från ${stShortDate(w.weekStart)}: ${fmtVolume(w.volume)}, ${w.sessions} pass, ${w.sets} set`;
       return `<div class="st-week" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" role="img">
         <div class="st-week-bar${w.volume ? '' : ' empty'}" style="height:${w.volume ? Math.max(6, Math.round(w.volume / max * 100)) : 2}%"></div>
         <span class="st-week-label">${i % every === 0 ? escapeHtml(stShortDate(w.weekStart)) : ''}</span></div>`;
@@ -4727,7 +4728,7 @@ document.addEventListener('keydown', event => {
       ]
     },
     rhr: {
-      title: 'Vilopuls (bpm)',
+      title: appText('Vilopuls (bpm)'),
       desc: appText('Lägsta hjärtfrekvens under vila/sömn. Lägre betyder oftast bättre form. Sjunker ofta med aerob träning. En plötslig ökning kan signalera sjukdom eller överträning.'),
       ranges: [
         { label: '< 45 bpm',  val: appText('Elitidrottare'),    col: 'var(--green)' },
@@ -5014,7 +5015,7 @@ document.addEventListener('keydown', event => {
         ${session.km ? `<span>${escapeHtml(String(session.km).replace('.', ','))} km</span>` : ''}</div>
       ${renderPlanSessionBlocks(session)}
       ${section(appText('Hela passbeskrivningen'), session.displayDetail || session.detail || appText('Inget detaljerat upplägg är sparat för det här passet.'))}
-      ${session.type === 'lift' && session.strength_recommendation_text ? section('Övningar och belastning', session.strength_recommendation_text) : ''}
+      ${session.type === 'lift' && session.strength_recommendation_text ? section(appText('Övningar och belastning'), session.strength_recommendation_text) : ''}
       ${session.ai_note ? section(appText('Coachens anteckning'), session.ai_note) : ''}`;
     dialog.addEventListener('close', () => {
       dialog.remove();
@@ -5068,7 +5069,7 @@ document.addEventListener('keydown', event => {
 
   function calendarActivityLabel(activity) {
     const name = activity.activityName || activity.name || activity.activityType?.typeKey
-      || (activity.source === 'strava' ? 'Strava-aktivitet' : 'Garmin-aktivitet');
+      || (activity.source === 'strava' ? appText('Strava-aktivitet') : appText('Garmin-aktivitet'));
     const km = activity.distance ? ' · ' + (activity.distance / 1000).toFixed(1) + ' km' : '';
     return name + km;
   }
@@ -5081,7 +5082,7 @@ document.addEventListener('keydown', event => {
     const id = Number(activity?.activityId || activity?.id);
     if (!Number.isSafeInteger(id) || id <= 0) return '';
     const source = activity?.source === 'strava' ? 'strava' : 'garmin';
-    return ` data-action="open-activity" data-activity-id="${id}" data-activity-source="${source}" role="button" tabindex="0" title="Öppna passdetaljer"`;
+    return ` data-action="open-activity" data-activity-id="${id}" data-activity-source="${source}" role="button" tabindex="0" title="${escapeHtml(appText('Öppna passdetaljer'))}"`;
   }
 
   function activitiesByDate() {
@@ -5886,7 +5887,7 @@ document.addEventListener('keydown', event => {
     if (/run/.test(key)) return appText('Löpning');
     if (/strength|weight|fitness/.test(key)) return appText('Styrka');
     if (/cycling|bike/.test(key)) return appText('Cykling');
-    return key ? key.replaceAll('_', ' ') : 'Garmin-aktivitet';
+    return key ? key.replaceAll('_', ' ') : appText('Garmin-aktivitet');
   }
 
   function activityMetric(label, value, unit = '') {
@@ -6297,12 +6298,12 @@ document.addEventListener('keydown', event => {
     const total = (zones || []).reduce((sum, zone) => sum + Number(zone.seconds || 0), 0);
     const rows = (zones || []).map((zone, index) => {
       const pct = total ? zone.seconds / total * 100 : 0;
-      const boundary = zone.low != null ? ` · från ${Math.round(zone.low)} ${unit}` : '';
+      const boundary = zone.low != null ? appText` · från ${Math.round(zone.low)} ${unit}` : '';
       return `<div class="ad-zone-row"><span class="ad-zone-name">Z${zone.zone}${escapeHtml(boundary)}</span>
         <div class="ad-zone-track"><div class="ad-zone-fill" style="width:${pct.toFixed(1)}%;background:${colors[index] || colors.at(-1)}"></div></div>
         <span class="ad-zone-time">${formatActivityDuration(zone.seconds)}</span></div>`;
     }).join('');
-    return `<section class="ad-card"><div class="ad-card-head"><div><span class="ad-card-title">${escapeHtml(title)}</span><span class="ad-card-sub">Tid i zon · ${formatActivityDuration(total)}</span></div></div>
+    return appMarkup`<section class="ad-card"><div class="ad-card-head"><div><span class="ad-card-title">${escapeHtml(title)}</span><span class="ad-card-sub">Tid i zon · ${formatActivityDuration(total)}</span></div></div>
       <div class="ad-zone-list">${rows || appMarkup('<div class="ad-chart-empty" style="height:90px">Inga zoner registrerade.</div>')}</div></section>`;
   }
 
@@ -6357,8 +6358,8 @@ document.addEventListener('keydown', event => {
 
   function beltPaceText(value) {
     const kmh = parseBeltSpeed(value);
-    if (kmh === null) return 'klockans';
-    return Number.isNaN(kmh) ? 'ogiltig' : `${formatActivityPace(3600 / kmh)} /km`;
+    if (kmh === null) return appText('klockans');
+    return Number.isNaN(kmh) ? appText('ogiltig') : `${formatActivityPace(3600 / kmh)} /km`;
   }
 
   function activityTreadmillCard(activity) {
@@ -6367,9 +6368,9 @@ document.addEventListener('keydown', event => {
     const rows = activity.laps.map((lap, position) => {
       const value = lap.beltKmh != null ? String(lap.beltKmh).replace('.', ',') : '';
       const standing = (lap.distance ?? 0) < 50;
-      return `<tr${standing ? ' class="is-rest"' : ''}><td>${escapeHtml(String(lap.index))}${standing ? ' <small>vila</small>' : ''}</td><td>${formatActivityDuration(lap.duration)}</td>
+      return `<tr${standing ? ' class="is-rest"' : ''}><td>${escapeHtml(String(lap.index))}${standing ? appMarkup(' <small>vila</small>') : ''}</td><td>${formatActivityDuration(lap.duration)}</td>
         <td>${lap.averageHR ?? '–'}</td>
-        <td>${standing ? '–' : `<input class="ad-belt-input" data-lap="${position}" type="text" inputmode="decimal" autocomplete="off" value="${escapeHtml(value)}" placeholder="km/h" aria-label="Bandets fart varv ${escapeHtml(String(lap.index))}">`}</td>
+        <td>${standing ? '–' : `<input class="ad-belt-input" data-lap="${position}" type="text" inputmode="decimal" autocomplete="off" value="${escapeHtml(value)}" placeholder="km/h" aria-label="${escapeHtml(appText`Bandets fart varv ${String(lap.index)}`)}">`}</td>
         <td class="ad-belt-pace">${standing ? appText('ståvila') : escapeHtml(beltPaceText(value))}</td></tr>`;
     }).join('');
     return appMarkup`<section class="ad-feedback ad-belt${saved ? '' : ' is-missing'}" id="activity-belt">
@@ -6405,7 +6406,7 @@ document.addEventListener('keydown', event => {
       const value = input.value.trim();
       if (!value) continue;
       if (Number.isNaN(parseBeltSpeed(value))) {
-        if (status) status.textContent = `Varv ${Number(input.dataset.lap) + 1}: skriv km/h (15,1) eller tempo (4:00).`;
+        if (status) status.textContent = appText`Varv ${Number(input.dataset.lap) + 1}: skriv km/h (15,1) eller tempo (4:00).`;
         input.focus();
         return;
       }
@@ -6423,7 +6424,7 @@ document.addEventListener('keydown', event => {
       const headline = result.executions?.[0]?.headline;
       const after = document.getElementById('activity-belt-status');
       if (after) after.textContent = Object.keys(laps).length
-        ? appText`Sparat – passet är omräknat${headline ? `: ${headline}` : ''}.` : 'Bandets fart borttagen.';
+        ? appText`Sparat – passet är omräknat${headline ? `: ${headline}` : ''}.` : appText('Bandets fart borttagen.');
       loadPlan();
       loadAdaptivePlan();
     } catch (error) {
@@ -6448,7 +6449,7 @@ document.addEventListener('keydown', event => {
       rows = activeSets.map((set, index) => {
         const next = garminSets[garminSets.indexOf(set) + 1];
         const rawName = set.exercise || '';
-        const name = rawName ? rawName.replaceAll('_', ' ').toLowerCase() : `Arbetsset ${index + 1}`;
+        const name = rawName ? rawName.replaceAll('_', ' ').toLowerCase() : appText`Arbetsset ${index + 1}`;
         return `<tr><td><strong>${escapeHtml(name)}</strong></td>
           <td>1</td><td>${set.reps ?? '–'}</td><td>${set.weight != null ? `${set.weight} kg` : '–'}</td>
           <td>${formatActivityDuration(set.duration)}</td>
@@ -6483,8 +6484,8 @@ document.addEventListener('keydown', event => {
       activityMetric(appText('Tid'), formatActivityDuration(o.duration || o.movingDuration)),
       activityMetric(appText('Övningar'), exerciseCount || '–'),
       activityMetric(appText('Arbetsset'), loggedSetCount || activeSets.length || '–'),
-      activityMetric(appText('Volym'), totalVolume ? Math.round(totalVolume).toLocaleString('sv-SE') : '–', totalVolume ? 'kg' : ''),
-      activityMetric('Snittpuls', o.averageHR ?? '–', 'bpm'),
+      activityMetric(appText('Volym'), totalVolume ? Math.round(totalVolume).toLocaleString(appLocale) : '–', totalVolume ? 'kg' : ''),
+      activityMetric(appText('Snittpuls'), o.averageHR ?? '–', 'bpm'),
       activityMetric(appText('Kalorier'), o.calories ?? '–', 'kcal'),
     ].join('');
     const summaryRows = [
@@ -6515,8 +6516,8 @@ document.addEventListener('keydown', event => {
     const primary = [
       activityMetric(appText('Distans'), o.distance != null ? (o.distance / 1000).toFixed(2) : '–', 'km'),
       activityMetric(appText('Tid'), formatActivityDuration(o.movingDuration)),
-      activityMetric('Snittempo', formatActivityPace(o.pace), '/km'),
-      activityMetric('Snittpuls', o.averageHR ?? '–', 'bpm'),
+      activityMetric(appText('Snittempo'), formatActivityPace(o.pace), '/km'),
+      activityMetric(appText('Snittpuls'), o.averageHR ?? '–', 'bpm'),
       activityMetric(appText('Höjdmeter'), o.elevationGain != null ? Math.round(o.elevationGain) : '–', 'm'),
       activityMetric(appText('Snitteffekt'), o.averagePower ?? '–', 'W'),
     ].join('');
@@ -6529,7 +6530,7 @@ document.addEventListener('keydown', event => {
     const zoneColors = ['var(--zone-1)','var(--zone-2)','var(--zone-3)','var(--zone-4)','var(--zone-5)'];
     const secondary = activitySecondaryMetrics(activity);
     const heading = `<div class="ad-head"><div><div class="ad-kicker">${escapeHtml(type)}</div>
-        <h2 id="activity-detail-title">${escapeHtml(activity.name || 'Aktivitet')}</h2><div class="ad-meta">${escapeHtml(meta)}${sourceUrl ? appMarkup` · <a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">Visa på Strava</a>` : ''}</div></div>
+        <h2 id="activity-detail-title">${escapeHtml(activity.name || appText('Aktivitet'))}</h2><div class="ad-meta">${escapeHtml(meta)}${sourceUrl ? appMarkup` · <a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">Visa på Strava</a>` : ''}</div></div>
         ${effect ? `<div class="ad-effort">${effect}</div>` : ''}</div>`;
     if (isStrengthActivity(activity)) return renderStrengthActivityDetail(activity, heading);
     // Ordning: effekt (i rubriken) → nyckeltal → karta → zoner → grafer → övrigt.
@@ -6560,7 +6561,7 @@ document.addEventListener('keydown', event => {
     overlay.setAttribute('aria-hidden', 'false');
     document.body.classList.add('activity-modal-open');
     const normalizedSource = source === 'strava' ? 'strava' : 'garmin';
-    content.innerHTML = '<div class="activity-loading"><span></span>Laddar passdetaljer…</div>';
+    content.innerHTML = appMarkup('<div class="activity-loading"><span></span>Laddar passdetaljer…</div>');
     overlay.querySelector('.activity-dialog').scrollTop = 0;
     setTimeout(() => overlay.querySelector('.activity-close')?.focus(), 0);
     try {
@@ -6803,18 +6804,18 @@ document.addEventListener('keydown', event => {
     end.setDate(end.getDate() + 6);
     const done = w.past || w.current ? w.actualKm : null;
     const pct = v => Math.max(0, Math.min(100, Math.round((v || 0) / Math.max(w.targetKm, 1) * 100)));
-    const tags = [w.recovery ? '<span class="season-tag">avlastning</span>' : '',
-      w.holiday ? '<span class="season-tag">jul</span>' : ''].join('');
+    const tags = [w.recovery ? appMarkup('<span class="season-tag">avlastning</span>') : '',
+      w.holiday ? appMarkup('<span class="season-tag">jul</span>') : ''].join('');
     const status = w.status ? `<span class="season-status season-status-${w.status}">${SEASON_STATUS[w.status] || ''}</span>` : '';
     const numbers = w.past
-      ? `${Math.round(w.actualKm)} av ${w.targetKm} km`
+      ? appText`${Math.round(w.actualKm)} av ${w.targetKm} km`
       : w.current
         ? appText`${Math.round(w.actualKm)} km gjort · ${Math.round(w.plannedKm)} planerat · mål ${w.targetKm}`
-        : `${w.targetKm} km${w.plannedKm ? ` · ${Math.round(w.plannedKm)} planerat` : ''}`;
+        : `${w.targetKm} km${w.plannedKm ? appText` · ${Math.round(w.plannedKm)} planerat` : ''}`;
     const sessions = (w.keySessions || []).map(s =>
       `<li><b>${escapeHtml(s.title)}</b><span>${escapeHtml(s.detail)}</span></li>`).join('');
     const planBtn = plannable
-      ? `<button type="button" class="refresh-btn season-plan-btn" data-action="plan-week" data-week="${w.week}">${w.plannedKm ? 'Ändra veckan' : 'Planera veckan'}</button>`
+      ? `<button type="button" class="refresh-btn season-plan-btn" data-action="plan-week" data-week="${w.week}">${w.plannedKm ? appText('Ändra veckan') : appText('Planera veckan')}</button>`
       : '';
     return `<li class="season-week season-${w.phase}${w.current ? ' is-current' : ''}${w.past ? ' is-past' : ''}">
       <details${w.current ? ' open' : ''}>

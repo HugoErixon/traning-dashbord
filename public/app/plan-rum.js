@@ -199,7 +199,7 @@
 
   window.loadPlanRoom = async () => {
     const list = $('pr-phases');
-    if (list && !list.innerHTML.trim()) list.innerHTML = '<p class="pr-muted">Laddar planen…</p>';
+    if (list && !list.innerHTML.trim()) list.innerHTML = appMarkup('<p class="pr-muted">Laddar planen…</p>');
     try { renderRoom(await seasonPlan()); }
     catch { if (list) list.innerHTML = appMarkup('<p class="pr-muted">Planen kunde inte hämtas.</p>'); }
   };

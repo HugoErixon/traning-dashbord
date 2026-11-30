@@ -248,10 +248,10 @@
         </span>`;
       root.dataset.mode = 'done';
       root.dataset.open = listMode ? 'list' : 'activity';
-      html = `<span class="st-pass-kicker">Klart i dag${listMode ? ` · ${ordered.length} pass` : ''}</span>`
+      html = appMarkup`<span class="st-pass-kicker">Klart i dag${listMode ? appText` · ${ordered.length} pass` : ''}</span>`
         + (listMode
           ? `<span class="st-pass-list">${ordered.map(a => row(a,
-              appText` data-activity-id="${Number(a.activityId || a.id)}" data-activity-source="${a.source === 'strava' ? 'strava' : 'garmin'}" role="button" tabindex="0" aria-label="Öppna ${esc(a.activityName || 'passet')}"`)).join('')}</span>`
+              ` data-activity-id="${Number(a.activityId || a.id)}" data-activity-source="${a.source === 'strava' ? 'strava' : 'garmin'}" role="button" tabindex="0" aria-label="${esc(appText`Öppna ${a.activityName || appText('passet')}`)}"`)).join('')}</span>`
           : row(ordered[0]));
     } else if (session) {
       const decision = DECISION[todayData.action] || null;
@@ -352,7 +352,7 @@
       const main = data.predictions.find(p => p.key === key) || data.predictions.find(p => p.key === 'half');
       const change = data.change28?.[main.key];
       const trend = change == null || change === 0 ? ''
-        : `<span class="st-goal-trend" data-tone="${change < 0 ? 'good' : 'watch'}">${change < 0 ? '−' : '+'}${fmtTime(change)} på 4 v</span>`;
+        : appMarkup`<span class="st-goal-trend" data-tone="${change < 0 ? 'good' : 'watch'}">${change < 0 ? '−' : '+'}${fmtTime(change)} på 4 v</span>`;
       const day = iso => new Date(iso + 'T12:00:00').getTime();
       const since = day(data.today) - 90 * 864e5;
       const points = (data.history || [])
