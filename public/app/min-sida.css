@@ -40,3 +40,12 @@
 .me-bars i { flex: 1; border-radius: 3px 3px 1px 1px; background: color-mix(in srgb, var(--accent) 55%, var(--bg4)); }
 .me-bars i[data-best] { background: var(--accent); }
 .me-bars-foot { display: flex; justify-content: space-between; gap: 6px; margin-top: 6px; font-size: 11px; color: var(--muted); }
+
+/* Personbästa */
+.me-prs li { grid-template-columns: 1fr auto 64px; align-items: center; }
+.me-prs .me-dist { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.me-prs .me-dist small { font-size: 11px; color: var(--muted); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.me-prs .me-dist em { align-self: flex-start; margin: 2px 0 0; padding: 1px 6px; border-radius: var(--radius-pill); font-style: normal;
+  font-size: 10.5px; font-weight: 600; background: var(--bg3); color: var(--muted2); }
+.me-prs .me-dist em[data-tone="good"] { background: color-mix(in srgb, var(--green) 16%, var(--bg3)); color: var(--green); }
+.me-note b { color: var(--text); }

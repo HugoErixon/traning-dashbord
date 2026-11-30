@@ -1,6 +1,7 @@
 // Min sida (page-me) i mobilappen: en personlig översikt som öppnas från
 // menyn under gubben uppe till höger. Visar vem du är som löpare: målet och
-// loppet, nyckeltalen (VDOT, tröskelfart, tröskelpuls, vilopuls), formen
+// loppet, nyckeltalen (VDOT, tröskelfart, tröskelpuls, vilopuls), personbästa
+// från Garmin (/api/personal-records), formen
 // just nu (Trainyzes prognos per distans) och löpningen det senaste halvåret.
 // Data: /api/race-predictor, /api/physiology, /api/season-plan och
 // /api/intensity?weeks=26 (veckornas km räknas på alla pass). Regelbaserat.
@@ -24,7 +25,34 @@
   const card = (title, body, cls = '') => `<section class="sd-card me-card ${cls}">${title ? `<h3 class="sd-title">${esc(title)}</h3>` : ''}${body}</section>`;
   const stat = (value, label) => `<span class="me-stat"><b>${value}</b><small>${esc(label)}</small></span>`;
 
-  function render({ rp, phys, season, intensity }) {
+  const clock = sec => {
+    if (!ok(sec)) return '–';
+    const s = Math.round(sec), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), r = s % 60;
+    return h ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${m}:${String(r).padStart(2, '0')}`;
+  };
+  const pace = sec => ok(sec) ? `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}/km` : '';
+  const monthYear = iso => { if (!iso) return ''; const [y, m] = iso.split('-').map(Number); return `${MONTHS[m - 1]} ${y}`; };
+
+  // Personbästa från Garmin, jämförda med dagens prognos på samma distans.
+  function recordsCard(prs, rp) {
+    const records = prs?.records || [];
+    if (!records.length) return '';
+    const predicted = Object.fromEntries((rp?.predictions || []).map(p => [p.key, p.seconds]));
+    const rows = records.map(r => {
+      const pred = predicted[r.key];
+      const diff = ok(pred) ? pred - r.seconds : null;
+      // Prognosen under personbästat betyder att formen nu räcker till ett nytt rekord.
+      const hint = diff == null ? '' : diff < 0 ? `<em data-tone="good">prognos ${clock(pred)} · snabbare än PB</em>`
+        : `<em>prognos ${clock(pred)}</em>`;
+      return `<li><span class="me-dist">${esc(r.label)}<small>${esc(monthYear(r.date))}${r.activityName ? ' · ' + esc(r.activityName.replace(/ Running$/, '')) : ''}</small>${hint}</span>
+          <b>${esc(clock(r.seconds))}</b><small>${esc(pace(r.paceSec))}</small></li>`;
+    }).join('');
+    const longest = prs.longestRun ? `<p class="me-note">Längsta löppasset: <b>${num(prs.longestRun.km, 1)} km</b> (${esc(monthYear(prs.longestRun.date))}).</p>` : '';
+    return card('Personbästa', `<ul class="me-preds me-prs">${rows}</ul>${longest}
+      <p class="me-note">Från Garmin, alla tider. Snabbaste sträckan inom ett pass räknas, inte bara lopp.</p>`);
+  }
+
+  function render({ rp, phys, season, intensity, prs }) {
     const name = ($('settings-account-title')?.textContent || '').replace(/^Inloggad som\s*/, '').trim() || 'Du';
     const race = season?.race || {};
     const target = rp?.target || {};
@@ -72,18 +100,19 @@
       <div class="me-bars">${weeks.map(w => `<i style="height:${Math.max(3, w.runKm / max * 100)}%"${w === best ? ' data-best' : ''} title="v. ${esc(w.isoWeek)}: ${num(w.runKm)} km"></i>`).join('')}</div>
       <div class="me-bars-foot"><span>v. ${esc(weeks[0].isoWeek)}</span><span>Bästa veckan ${num(best?.runKm)} km (v. ${esc(best?.isoWeek)})</span><span>nu</span></div>`) : '';
 
-    $('me-content').innerHTML = hero + numbers + form + half;
+    $('me-content').innerHTML = hero + numbers + recordsCard(prs, rp) + form + half;
   }
 
   window.loadMe = async () => {
     const root = $('me-content');
     if (!root) return;
     if (!root.innerHTML.trim()) root.innerHTML = '<p class="me-muted">Hämtar…</p>';
-    const [rp, phys, season, intensity] = await Promise.all([
+    const [rp, phys, season, intensity, prs] = await Promise.all([
       settle(getJson('/api/race-predictor')), settle(getJson('/api/physiology')),
       settle(getJson('/api/season-plan')), settle(getJson('/api/intensity?weeks=26')),
+      settle(getJson('/api/personal-records')),
     ]);
     if (!rp && !phys && !season && !intensity) { root.innerHTML = '<p class="me-muted">Kunde inte hämtas.</p>'; return; }
-    render({ rp, phys, season, intensity });
+    render({ rp, phys, season, intensity, prs });
   };
 })();

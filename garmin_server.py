@@ -5036,6 +5036,66 @@ def health_stress_history():
     return jsonify({'days': days, 'avg': avg, 'values': values})
 
 
+# Garmins personbästa (get_personal_record). typeId → distans för löpning;
+# 7 är längsta löppasset i meter. Övriga typer (cykel, steg, streak) används inte.
+PR_RUN_TYPES = {1: ('1k', '1 km', 1.0), 2: ('mile', '1 mile', 1.609344), 3: ('5k', '5 km', 5.0),
+                4: ('10k', '10 km', 10.0), 5: ('half', 'Halvmaraton', 21.0975), 6: ('marathon', 'Maraton', 42.195)}
+PR_LONGEST_RUN = 7
+PERSONAL_RECORDS_KEY = 'garmin:personal-records'
+PERSONAL_RECORDS_TTL = 12 * 3600
+
+
+def _pr_date(record):
+    """Datumet för rekordet ur Garmins GMT-tid (rekordets start), som YYYY-MM-DD lokalt."""
+    stamp = str(record.get('prStartTimeGmtFormatted') or '')[:19]
+    try:
+        return datetime.fromisoformat(stamp).replace(tzinfo=timezone.utc).astimezone(LOCAL_TZ).date().isoformat()
+    except ValueError:
+        return None
+
+
+def personal_records_from_garmin(records):
+    """Gör om Garmins lista till löparens personbästa: tid, tempo, datum och pass."""
+    out, longest = [], None
+    for r in records or []:
+        type_id, value = r.get('typeId'), r.get('value')
+        if not isinstance(value, (int, float)) or value <= 0:
+            continue
+        if type_id in PR_RUN_TYPES:
+            key, label, km = PR_RUN_TYPES[type_id]
+            seconds = round(float(value))
+            out.append({'key': key, 'label': label, 'km': km, 'seconds': seconds,
+                        'paceSec': round(seconds / km), 'date': _pr_date(r),
+                        'activityId': r.get('activityId'), 'activityName': r.get('activityName')})
+        elif type_id == PR_LONGEST_RUN:
+            longest = {'km': round(float(value) / 1000, 2), 'date': _pr_date(r),
+                       'activityId': r.get('activityId'), 'activityName': r.get('activityName')}
+    out.sort(key=lambda x: x['km'])
+    return {'records': out, 'longestRun': longest}
+
+
+@app.get('/api/personal-records')
+def personal_records():
+    """Personbästa från Garmin, sparade i 12 timmar. ?refresh=1 hämtar om."""
+    cached = get_cache(PERSONAL_RECORDS_KEY, uid())
+    from_cache = lambda **extra: jsonify({**cached[0], 'source': 'cache', 'fetchedAt': cached[1], **extra})
+    if cached and time.time() - cached[1] < PERSONAL_RECORDS_TTL and request.args.get('refresh') != '1':
+        return from_cache()
+    if not _garmin_connected(uname()):
+        if cached:
+            return from_cache(notConnected=True)
+        return jsonify({'records': [], 'longestRun': None, 'source': 'none', 'notConnected': True})
+    try:
+        data = personal_records_from_garmin(get_garmin().get_personal_record())
+    except Exception as exc:
+        if cached:
+            return from_cache(stale=True)
+        return _server_error(exc, 'garmin.personal_records_failed', status=502, code='garmin_provider_error',
+                             message='Personbästa kunde inte hämtas från Garmin.')
+    set_cache(PERSONAL_RECORDS_KEY, data, uid())
+    return jsonify({**data, 'source': 'garmin', 'fetchedAt': time.time()})
+
+
 def _local_sleep_stamp(dto, key):
     """Garmins lokala sömntider kommer som millisekunder — spara som 'YYYY-MM-DD HH:MM'."""
     value = dto.get(key)
