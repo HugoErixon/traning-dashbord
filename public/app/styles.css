@@ -3786,6 +3786,15 @@
     .ad-route { position:relative; min-height:390px; margin:14px; overflow:hidden; border:1px solid var(--border); border-radius:11px; background-color:var(--bg3); background-image:linear-gradient(color-mix(in srgb, var(--text) 2.5%, transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb, var(--text) 2.5%, transparent) 1px,transparent 1px),radial-gradient(circle at 30% 45%,color-mix(in srgb, var(--green) 17%, transparent),transparent 35%),radial-gradient(circle at 72% 60%,color-mix(in srgb, var(--accent) 14%, transparent),transparent 40%); background-size:32px 32px,32px 32px,auto,auto; cursor:grab; touch-action:none; user-select:none; }
     .ad-route.is-dragging { cursor:grabbing; }
     .ad-route.is-expanded { position:fixed; inset:0; z-index:300; min-height:0!important; margin:0; border:0; border-radius:0; }
+    .ad-map-card .ad-route:not(.is-expanded) { cursor:pointer; touch-action:auto; }
+    .ad-map-card .ad-route:not(.is-expanded) .ad-map-controls { display:none; }
+    .ad-more { margin-bottom:16px; }
+    .ad-more > summary { display:flex; align-items:center; justify-content:center; gap:8px; padding:13px; border:1px solid var(--border2); border-radius:12px; background:var(--bg2); color:var(--text); font-weight:650; font-size:13px; cursor:pointer; list-style:none; }
+    .ad-more > summary::-webkit-details-marker { display:none; }
+    .ad-more > summary b { color:var(--muted2); font-weight:500; transition:transform .2s; }
+    .ad-more[open] > summary { margin-bottom:12px; }
+    .ad-more[open] > summary b { transform:rotate(180deg); }
+    .ad-more .ad-secondary { margin-bottom:0; }
     body.activity-map-open .activity-dialog { overflow:visible; }
     .ad-route svg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
     .ad-map-tile { image-rendering:auto; }

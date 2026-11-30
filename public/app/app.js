@@ -6005,6 +6005,10 @@ document.addEventListener('keydown', event => {
     });
     map.touchZoomRotate.disableRotation();
     state.map = map;
+    setActivityMapInteractive(false);
+    element.addEventListener('click', event => {
+      if (!element.classList.contains('is-expanded') && !event.target.closest('button,a')) toggleActivityMapExpanded();
+    });
     map.on('load', () => {
       // Svenska ortnamn där OpenStreetMap har dem.
       map.getStyle().layers.filter(layer => layer.type === 'symbol' && layer.layout?.['text-field'])
@@ -6013,6 +6017,16 @@ document.addEventListener('keydown', event => {
       addActivityRouteLayers(map, cleanRoute);
     });
     map.on('error', event => console.warn('Kartan:', event?.error?.message || event));
+  }
+
+  // Den lilla kartan är en bild av rutten: ingen zoom eller panorering, så att
+  // sidan kan scrollas förbi den. I den stora vyn går allt att använda.
+  function setActivityMapInteractive(on) {
+    const map = activityMapState?.map;
+    if (!map) return;
+    ['scrollZoom', 'dragPan', 'doubleClickZoom', 'touchZoomRotate', 'keyboard', 'boxZoom']
+      .forEach(handler => on ? map[handler].enable() : map[handler].disable());
+    if (on) map.touchZoomRotate.disableRotation();
   }
 
   function toggleActivityMapExpanded(forceClose = false) {
@@ -6027,6 +6041,7 @@ document.addEventListener('keydown', event => {
       button.querySelector('span').textContent = expanded ? 'Stäng karta' : 'Öppna karta';
       button.querySelector('b').textContent = expanded ? '×' : '↗';
     }
+    setActivityMapInteractive(expanded);
     requestAnimationFrame(() => { state.map?.resize(); fitActivityMapToRoute(false); });
     return expanded;
   }
@@ -6485,8 +6500,7 @@ document.addEventListener('keydown', event => {
   function renderActivityDetail(activity) {
     const o = activity.overview || {};
     const type = formatActivityType(activity.type);
-    const sourceName = activity.source === 'strava' ? 'Strava' : 'Garmin';
-    const meta = [formatActivityDate(activity.date), activity.location, activity.device, sourceName].filter(Boolean).join(' · ');
+    const meta = [formatActivityDate(activity.date), activity.location].filter(Boolean).join(' · ');
     const sourceUrl = activity.source === 'strava'
       && /^https:\/\/www\.strava\.com\/activities\/\d+$/.test(activity.sourceUrl || '')
       ? activity.sourceUrl : '';
@@ -6512,7 +6526,7 @@ document.addEventListener('keydown', event => {
     return `${heading}
       <div class="ad-metrics">${primary}</div>
       ${activityTreadmillCard(activity)}
-      <section class="ad-card ad-map-card"><div class="ad-card-head"><div><span class="ad-card-title">Rutt</span><span class="ad-card-sub">GPS-spår från ${sourceName}</span></div></div>
+      <section class="ad-card ad-map-card"><div class="ad-card-head"><div><span class="ad-card-title">Karta</span></div></div>
         <div class="ad-route">${activityRouteMap(activity.route)}</div></section>
       <div class="ad-zones">
         ${activityZones('Pulszoner', 'bpm', activity.heartRateZones, zoneColors)}
@@ -6520,7 +6534,8 @@ document.addEventListener('keydown', event => {
       </div>
       ${activityChartTabs(activity.series)}
       ${activityWeatherPlaceholder(activity)}
-      ${secondary ? `<div class="ad-secondary">${secondary}</div>` : ''}
+      ${secondary ? `<details class="ad-more"><summary><span>Mer data</span><b aria-hidden="true">⌄</b></summary>
+        <div class="ad-secondary">${secondary}</div></details>` : ''}
       <section class="ad-card"><div class="ad-card-head"><div><span class="ad-card-title">Varv</span><span class="ad-card-sub">Tempo, puls, effekt och höjd per varv</span></div></div>${activityLaps(activity.laps)}</section>`;
   }
 
