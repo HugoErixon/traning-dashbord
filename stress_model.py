@@ -73,7 +73,7 @@ def compute_intraday_stress(
     hrv_sd_ln=None,
     morning_z=0.0,
     bucket_min=15,
-    step_threshold=35,
+    step_threshold=600,
 ):
     """Bygg 15-minuters stresskurva och fördelning per nivå från rå dygnspuls + rörelse."""
     bucket_ms_len = bucket_min * 60_000
@@ -145,12 +145,13 @@ def compute_intraday_stress(
         est_min = min(bucket_min, max(2, len(vals) * 2))
         b_end = b_key + bucket_ms_len
         in_activity = any(b_end > s_ms and b_key < e_ms for s_ms, e_ms in windows)
-        if in_activity or steps_by_bucket.get(b_key, 0.0) > step_threshold:
+        bucket_steps = steps_by_bucket.get(b_key, 0.0)
+        if in_activity or bucket_steps > step_threshold:
             activity_min += est_min
             curve.append([b_key, None])
             continue
 
-        hr_b = statistics.median(vals)
+        hr_b = _percentile(sorted(vals), 0.30) if bucket_steps > 50 else statistics.median(vals)
         delta = hr_b - rhr
         hr_score = max(5.0, 16.0 + 1.2 * delta) if delta <= 0 else (16.0 + 2.3 * delta)
 
