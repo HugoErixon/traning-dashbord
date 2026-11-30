@@ -379,7 +379,7 @@
     intensity: 'Intensitet', strength: 'Styrka', analysis: 'Utveckling', health: 'Läget', sleep: 'Sömn',
     niggles: 'Känningar', habits: 'Vanor', settings: 'Profil', climate: 'Klimat',
     trainingstatus: 'Träningsstatus', stress: 'Stress', night: 'Sömn', prognosis: 'Mot målet', cns: 'CNS',
-    running: 'Löpning', planroom: 'Planen', calendar: 'Kalendern', heart: 'Hjärta', food: 'Kost', recovery: 'Återhämtning', breath: 'Andning', stprogram: 'Programmet', stlog: 'Passen', stprogress: 'Utveckling', strecords: 'Rekord', prefs: 'Inställningar', prefslook: 'Utseende', prefsconnect: 'Anslutningar', prefsnotify: 'Notiser', prefstools: 'Verktyg', prefsaccount: 'Konto', 'strength-tab': 'Styrka', 'health-tab': 'Hälsa',
+    running: 'Löpning', planroom: 'Planen', calendar: 'Kalendern', heart: 'Hjärta', food: 'Kost', recovery: 'Återhämtning', breath: 'Andning', stprogram: 'Programmet', stlog: 'Passen', stprogress: 'Utveckling', strecords: 'Rekord', me: 'Min sida', prefs: 'Inställningar', prefslook: 'Utseende', prefsconnect: 'Anslutningar', prefsnotify: 'Notiser', prefstools: 'Verktyg', prefsaccount: 'Konto', 'strength-tab': 'Styrka', 'health-tab': 'Hälsa',
   };
   const trail = [];
   let current = document.querySelector('.page.active')?.id.replace('page-', '') || 'home';

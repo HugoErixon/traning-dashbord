@@ -1,5 +1,5 @@
 // Appens skal i mobilappen: menyn under profilknappen uppe till höger.
-// Ett tryck på gubben fäller ned en liten meny med Profil och Inställningar.
+// Ett tryck på gubben fäller ned en liten meny med Min sida och Inställningar.
 // Ett tryck utanför, Escape eller ett sidbyte stänger den.
 (() => {
   const btn = document.querySelector('.topbar-profile');
@@ -24,8 +24,8 @@
   menu.id = 'profile-menu';
   menu.setAttribute('role', 'menu');
   menu.hidden = true;
-  menu.innerHTML = item('runner', 'Profil', 'Löparprofil, mål och fysiologi', 'profile')
-    + item('settings', 'Inställningar', 'Anslutningar, notiser och konto', 'settings');
+  menu.innerHTML = item('me', 'Min sida', 'Du som löpare: mål, form och siffror', 'profile')
+    + item('settings', 'Inställningar', 'Utseende, anslutningar, mål och konto', 'settings');
   btn.closest('.topbar-actions')?.appendChild(menu);
 
   function setOpen(open) {
@@ -45,12 +45,7 @@
     if (!choice) return;
     event.stopPropagation();
     setOpen(false);
-    if (choice.dataset.profileMenu === 'settings') {
-      goto('prefs');
-    } else {
-      goto('settings');
-      setProfileTab(choice.dataset.profileMenu);
-    }
+    goto(choice.dataset.profileMenu === 'settings' ? 'prefs' : 'me');
     window.scrollTo(0, 0);
   });
 
