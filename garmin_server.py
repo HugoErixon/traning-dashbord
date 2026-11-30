@@ -1747,7 +1747,7 @@ def secure_response(response):
         "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; "
         "script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
         "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://tile.openstreetmap.org; "
-        "connect-src 'self' https://tiles.openfreemap.org; "
+        "connect-src 'self' https://tiles.openfreemap.org https://api.open-meteo.com https://archive-api.open-meteo.com; "
         "form-action 'self'"
     )
     if request.path.startswith('/api/'):

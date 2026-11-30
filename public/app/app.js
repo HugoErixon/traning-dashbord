@@ -6152,48 +6152,111 @@ document.addEventListener('keydown', event => {
   }
 
   // ─── VÄDER ───
-  // Servern lämnar °C och m/s (units: 'metric'). Äldre svar har Garmins råa
-  // °F och mph och räknas om här.
-  const WEATHER_WORDS = [
-    [/thunder/i, 'Åska', '⛈️'], [/sleet|freezing/i, 'Snöblandat regn', '🌨️'], [/snow/i, 'Snö', '❄️'],
-    [/drizzle/i, 'Duggregn', '🌦️'], [/light rain|showers?/i, 'Lätt regn', '🌦️'], [/rain/i, 'Regn', '🌧️'],
-    [/fog|mist/i, 'Dimma', '🌫️'], [/haze|smoke/i, 'Dis', '🌫️'], [/mostly cloudy/i, 'Mestadels molnigt', '☁️'],
-    [/partly|mostly clear|mostly sunny/i, 'Växlande molnighet', '⛅'], [/cloud|overcast/i, 'Molnigt', '☁️'],
-    [/clear|sunny|fair/i, 'Klart', '☀️'], [/wind/i, 'Blåsigt', '💨'],
+  // Klockoberoende: Open-Meteo för passets timme (mitt i passet) och plats.
+  // Platsen är passets startpunkt om GPS finns, annars hemorten som servern
+  // använder för vädret (/api/weather/current). Inomhuspass får inget kort.
+  const WMO_WEATHER = [
+    [[0], 'Klart', '☀️'], [[1], 'Mestadels klart', '🌤️'], [[2], 'Växlande molnighet', '⛅'], [[3], 'Mulet', '☁️'],
+    [[45, 48], 'Dimma', '🌫️'], [[51, 53, 55, 56, 57], 'Duggregn', '🌦️'], [[61, 80], 'Lätt regn', '🌦️'],
+    [[63, 65, 81, 82], 'Regn', '🌧️'], [[66, 67], 'Underkylt regn', '🌨️'], [[71, 73, 75, 77, 85, 86], 'Snö', '❄️'],
+    [[95, 96, 99], 'Åska', '⛈️'],
   ];
   const WIND_POINTS = ['N','NNO','NO','ONO','O','OSO','SO','SSO','S','SSV','SV','VSV','V','VNV','NV','NNV'];
+  const activityWeatherCache = new Map();
+  let homeWeatherPlace = null;
 
-  function activityWeatherCard(weather) {
-    if (!weather) return '';
-    const metric = weather.units === 'metric';
-    const celsius = value => value == null ? null : Math.round(metric ? value : (value - 32) * 5 / 9);
-    const ms = value => value == null ? null : Math.round((metric ? value : value * 0.44704) * 10) / 10;
-    const temp = celsius(weather.temperature), feels = celsius(weather.feelsLike);
-    const wind = ms(weather.windSpeed), gust = ms(weather.windGust);
-    const word = WEATHER_WORDS.find(([pattern]) => pattern.test(weather.description || ''));
-    const label = word ? word[1] : (weather.description || 'Väder');
-    // Garmin anger varifrån det blåser (engelska väderstreck, "s", "nw" …).
-    const fromIndex = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW']
-      .indexOf(String(weather.windDirection || '').toUpperCase());
-    const direction = fromIndex >= 0 ? WIND_POINTS[fromIndex] : '';
+  function isIndoorActivity(activity) {
+    return /treadmill|indoor|virtual|pool|strength|fitness|yoga/i.test(String(activity?.type || ''));
+  }
+
+  function activityWeatherPlaceholder(activity) {
+    if (isIndoorActivity(activity) || !activity.date) return '';
+    return `<section class="ad-card ad-weather-card is-loading" id="activity-weather" aria-live="polite">
+      <div class="ad-card-head"><div><span class="ad-card-title">Väder</span><span class="ad-card-sub">Hämtar vädret under passet…</span></div></div></section>`;
+  }
+
+  async function activityWeatherPlace(activity) {
+    const start = normalizedActivityRoute(activity.route)[0];
+    if (start) return {lat:start.lat, lon:start.lon, label:'Vid starten'};
+    if (!homeWeatherPlace) {
+      const response = await fetch('/api/weather/current');
+      const payload = await response.json().catch(() => ({}));
+      if (!Number.isFinite(payload.latitude) || !Number.isFinite(payload.longitude)) throw new Error('Ingen plats för vädret.');
+      homeWeatherPlace = {lat:payload.latitude, lon:payload.longitude, label:payload.location ? `Hemorten · ${payload.location}` : 'Hemorten'};
+    }
+    return homeWeatherPlace;
+  }
+
+  async function fetchActivityWeather(activity) {
+    const o = activity.overview || {};
+    const start = new Date(String(activity.date).replace(' ', 'T'));
+    if (Number.isNaN(start.getTime())) throw new Error('Passet saknar starttid.');
+    const seconds = Number(o.elapsedDuration || o.duration || o.movingDuration || 0);
+    const middle = new Date(start.getTime() + seconds * 500);
+    middle.setMinutes(middle.getMinutes() >= 30 ? 60 : 0, 0, 0);
+    const pad = value => String(value).padStart(2, '0');
+    const day = `${middle.getFullYear()}-${pad(middle.getMonth() + 1)}-${pad(middle.getDate())}`;
+    const hour = `${day}T${pad(middle.getHours())}:00`;
+    const place = await activityWeatherPlace(activity);
+    const key = `${place.lat.toFixed(2)},${place.lon.toFixed(2)},${hour}`;
+    if (!activityWeatherCache.has(key)) {
+      // Prognos-API:t täcker de senaste ~3 månaderna, arkivet allt äldre.
+      const recent = Date.now() - middle.getTime() < 80 * 86400000;
+      const host = recent ? 'https://api.open-meteo.com/v1/forecast' : 'https://archive-api.open-meteo.com/v1/archive';
+      const params = new URLSearchParams({
+        latitude:place.lat.toFixed(3), longitude:place.lon.toFixed(3), timezone:'auto', wind_speed_unit:'ms',
+        start_date:day, end_date:day,
+        hourly:'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation',
+      });
+      activityWeatherCache.set(key, fetch(`${host}?${params}`).then(async response => {
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || payload.error) throw new Error(payload.reason || 'Vädret kunde inte hämtas.');
+        const hourly = payload.hourly || {};
+        const index = (hourly.time || []).indexOf(hour);
+        if (index < 0) throw new Error('Inget väder för passets timme.');
+        return Object.fromEntries(Object.entries(hourly).map(([name, values]) => [name, values[index]]));
+      }).catch(error => { activityWeatherCache.delete(key); throw error; }));
+    }
+    return {place, hour, weather:await activityWeatherCache.get(key)};
+  }
+
+  function renderActivityWeather({place, hour, weather}) {
+    const code = WMO_WEATHER.find(([codes]) => codes.includes(weather.weather_code));
+    const round = value => value == null ? null : Math.round(value);
+    const tenth = value => value == null ? null : (Math.round(value * 10) / 10).toLocaleString('sv-SE');
+    const fromIndex = weather.wind_direction_10m == null ? -1 : Math.round(weather.wind_direction_10m / 22.5) % 16;
     const arrow = fromIndex >= 0
-      ? `<span class="ad-wind-arrow" style="transform:rotate(${fromIndex * 22.5 + 180}deg)" aria-hidden="true">↑</span>` : '';
+      ? `<span class="ad-wind-arrow" style="transform:rotate(${weather.wind_direction_10m + 180}deg)" aria-hidden="true">↑</span>` : '';
     const stats = [
-      feels != null ? ['Känns som', `${feels}°`] : null,
-      wind != null ? ['Vind', `${arrow}${wind} m/s${direction ? ` <small>${direction}</small>` : ''}`] : null,
-      gust != null ? ['Byar', `${gust} m/s`] : null,
-      weather.humidity != null ? ['Luftfuktighet', `${Math.round(weather.humidity)} %`] : null,
+      weather.apparent_temperature != null ? ['Känns som', `${round(weather.apparent_temperature)}°`] : null,
+      weather.wind_speed_10m != null ? ['Vind', `${arrow}${tenth(weather.wind_speed_10m)} m/s${fromIndex >= 0 ? ` <small>${WIND_POINTS[fromIndex]}</small>` : ''}`] : null,
+      weather.wind_gusts_10m != null ? ['Byar', `${tenth(weather.wind_gusts_10m)} m/s`] : null,
+      weather.relative_humidity_2m != null ? ['Luftfuktighet', `${round(weather.relative_humidity_2m)} %`] : null,
+      weather.precipitation ? ['Nederbörd', `${tenth(weather.precipitation)} mm`] : null,
     ].filter(Boolean);
-    if (temp == null && !stats.length) return '';
-    return `<section class="ad-card ad-weather-card"><div class="ad-card-head"><div><span class="ad-card-title">Väder</span>
-        <span class="ad-card-sub">Under passet</span></div></div>
+    return `<div class="ad-card-head"><div><span class="ad-card-title">Väder</span>
+        <span class="ad-card-sub">${escapeHtml(place.label)} · kl. ${escapeHtml(hour.slice(11, 16))} · Open-Meteo</span></div></div>
       <div class="ad-weather-main">
-        <span class="ad-weather-icon" aria-hidden="true">${word ? word[2] : '🌡️'}</span>
-        <div><strong>${temp != null ? `${temp}°` : '–'}</strong><span>${escapeHtml(label)}</span></div>
+        <span class="ad-weather-icon" aria-hidden="true">${code ? code[2] : '🌡️'}</span>
+        <div><strong>${weather.temperature_2m != null ? `${round(weather.temperature_2m)}°` : '–'}</strong><span>${escapeHtml(code ? code[1] : 'Väder')}</span></div>
       </div>
       ${stats.length ? `<div class="ad-weather-stats">${stats.map(([name, value]) =>
-        `<div><span>${escapeHtml(name)}</span><strong>${value}</strong></div>`).join('')}</div>` : ''}
-    </section>`;
+        `<div><span>${escapeHtml(name)}</span><strong>${value}</strong></div>`).join('')}</div>` : ''}`;
+  }
+
+  async function loadActivityWeather(activity, requestNumber) {
+    const target = document.getElementById('activity-weather');
+    if (!target) return;
+    try {
+      const result = await fetchActivityWeather(activity);
+      if (requestNumber !== activityDetailRequest || !target.isConnected) return;
+      target.classList.remove('is-loading');
+      target.innerHTML = renderActivityWeather(result);
+    } catch (error) {
+      if (requestNumber !== activityDetailRequest || !target.isConnected) return;
+      console.warn('Vädret:', error.message);
+      target.remove();
+    }
   }
 
   function selectActivityChart(key) {
@@ -6456,7 +6519,7 @@ document.addEventListener('keydown', event => {
         ${activityZones('Effektzoner', 'W', activity.powerZones, zoneColors)}
       </div>
       ${activityChartTabs(activity.series)}
-      ${activityWeatherCard(activity.weather)}
+      ${activityWeatherPlaceholder(activity)}
       ${secondary ? `<div class="ad-secondary">${secondary}</div>` : ''}
       <section class="ad-card"><div class="ad-card-head"><div><span class="ad-card-title">Varv</span><span class="ad-card-sub">Tempo, puls, effekt och höjd per varv</span></div></div>${activityLaps(activity.laps)}</section>`;
   }
@@ -6488,6 +6551,7 @@ document.addEventListener('keydown', event => {
       content.querySelectorAll('.ad-belt-input').forEach(input =>
         input.addEventListener('input', () => updateBeltPace(input)));
       initializeActivityMap(activity.route);
+      loadActivityWeather(activity, requestNumber);
       activeActivity = {id:activityId, source:normalizedSource};
       overlay.querySelector('.activity-dialog').scrollTop = 0;
     } catch (error) {
