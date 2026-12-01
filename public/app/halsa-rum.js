@@ -335,15 +335,15 @@
     const activeShare = ok(total) && total > 0 && ok(active) ? Math.min(1, active / total) : 0;
     const now = new Date();
     const hasData = [total, active, bmr, training, daily.steps, daily.distanceM, daily.intensityMinutes].some(ok);
-    root.innerHTML = [
-      card('', appMarkup`<div class="hr-hero">
+    $('hr-food-summary').innerHTML = card('', appMarkup`<div class="hr-hero">
           <span class="hr-hero-num">${num(total)}<small>kcal</small></span>
           <span class="hr-hero-text"><b>${isToday ? appText('Förbrukat hittills i dag') : appText('Förbrukat under dagen')}</b>
           <small>${calories?.estimated && !ok(daily.caloriesTotal) ? appText('Uppskattad förbrukning')
             : isToday && ok(daily.caloriesTotal) ? appText`Enligt klockan, kl. ${now.toLocaleTimeString(appLocale, { hour: '2-digit', minute: '2-digit' })}` : ''}</small></span>
         </div>
         ${ok(total) ? `<div class="hr-split" aria-hidden="true"><i class="hr-split-bmr" style="flex:${1 - activeShare}"></i><i class="hr-split-act" style="flex:${activeShare}"></i></div>` : ''}
-        ${stats([stat(num(bmr), appText('vila (BMR)')), stat(num(active), appText('aktivt')), stat(num(training), appText('varav träning'))])}`, 'hr-hero-card'),
+        ${stats([stat(num(bmr), appText('vila (BMR)')), stat(num(active), appText('aktivt')), stat(num(training), appText('varav träning'))])}`, 'hr-hero-card');
+    root.innerHTML = [
       `<section class="sd-card hr-card" id="hr-food-chart">${foodChartCardHtml(hist)}</section>`,
       isToday || [daily.steps, daily.distanceM, daily.intensityMinutes].some(ok) ? card(isToday ? appText('Rörelse i dag') : appText('Rörelse under dagen'), stats([
         stat(num(daily.steps), ok(daily.stepGoal) ? appText`steg av ${num(daily.stepGoal)}` : appText('steg'), ok(daily.stepPct) && daily.stepPct >= 100 ? 'good' : ''),
