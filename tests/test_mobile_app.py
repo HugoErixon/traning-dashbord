@@ -55,6 +55,12 @@ class MobileAppTests(unittest.TestCase):
     def test_training_status_requires_login(self):
         self.assertEqual(self.client.get('/api/training-status').status_code, 401)
 
+    def test_food_log_preview_is_only_enabled_by_the_local_dev_server(self):
+        page = self.client.get('/app/').get_data(as_text=True)
+        self.assertIn('id="nutrition-log" hidden', page)
+        self.assertNotIn('name="trainyze-nutrition-preview"', page)
+        self.assertEqual(self.client.get('/__dev/nutrition/product?code=3017620422003').status_code, 404)
+
     def test_historical_breathing_uses_selected_day_and_authenticated_user(self):
         today = datetime.now(garmin_server.LOCAL_TZ).date()
         yesterday = (today - timedelta(days=1)).isoformat()
@@ -158,7 +164,7 @@ class MobileAppTests(unittest.TestCase):
         for path in ('/app/app.js', '/app/styles.css', '/app/ambient-fibers.js', '/app/manifest.json',
                      '/app/language.js', '/app/locale-catalog.js',
                      '/app/runner-profile.js', '/app/runner-profile.css',
-                     '/app/halsa.js', '/app/halsa.css', '/app/lopning.js', '/app/lopning.css', '/app/plan-rum.js', '/app/plan-rum.css', '/app/skal.js', '/app/skal.css', '/app/kalender.js', '/app/kalender.css', '/app/planflytt.js', '/app/planflytt.css', '/app/tabort.js', '/app/tabort.css', '/app/snabbdata.js', '/app/varv.js', '/app/varv.css', '/app/halsa-rum.js', '/app/halsa-rum.css', '/app/chatt.js', '/app/chatt.css', '/app/styrka.js', '/app/styrka.css', '/app/installningar.js', '/app/installningar.css', '/app/min-sida.js', '/app/min-sida.css', '/app/profil.js', '/app/profil.css',
+                     '/app/halsa.js', '/app/halsa.css', '/app/nutrition.js', '/app/nutrition.css', '/app/lopning.js', '/app/lopning.css', '/app/plan-rum.js', '/app/plan-rum.css', '/app/skal.js', '/app/skal.css', '/app/kalender.js', '/app/kalender.css', '/app/planflytt.js', '/app/planflytt.css', '/app/tabort.js', '/app/tabort.css', '/app/snabbdata.js', '/app/varv.js', '/app/varv.css', '/app/halsa-rum.js', '/app/halsa-rum.css', '/app/chatt.js', '/app/chatt.css', '/app/styrka.js', '/app/styrka.css', '/app/installningar.js', '/app/installningar.css', '/app/min-sida.js', '/app/min-sida.css', '/app/profil.js', '/app/profil.css',
                      '/app/training-status.js', '/app/training-status.css',
                      '/app/kropp.js', '/app/kropp.css', '/app/morgon.js', '/app/morgon.css', '/app/intro.css',
                      '/app/start.js', '/app/start.css', '/app/start-detalj.js', '/app/start-detalj.css', '/app/prognos.js', '/app/prognos.css',

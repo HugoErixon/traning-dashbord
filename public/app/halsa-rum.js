@@ -351,7 +351,7 @@
         stat(num(daily.intensityMinutes), appText`intensitetsmin · mål ${num(daily.intensityGoal)}/v`),
       ])) : '',
       sessions.length ? card(isToday ? appText('Dagens pass') : appText('Pass under dagen'), `<ul class="hr-list">${sessions.map(a => `<li><span>${esc(a.activityName || appText('Pass'))}</span><b>${num(a.calories)} kcal</b></li>`).join('')}</ul>`) : '',
-      card(appText('Matloggen'), appMarkup`<div class="hr-soon"><span class="hr-soon-icon" aria-hidden="true">🍽</span>
+      window.renderNutritionLog ? '' : card(appText('Matloggen'), appMarkup`<div class="hr-soon"><span class="hr-soon-icon" aria-hidden="true">🍽</span>
           <span><b>Kommer snart</b><small>Här loggar du vad du äter och ser intaget mot det du förbrukar.</small></span></div>`),
     ].join('');
     return hasData;
@@ -449,6 +449,7 @@
     let history, stress, activities, phys;
     return window.healthDayPicker($('page-' + id), async (date, isToday, signal) => {
       if (id === 'food') {
+        window.renderNutritionLog?.(date);
         activities ??= settle(getJson('/api/activities?days=365&refresh=0&calendar=1').then(res => res.activities || []));
         const health = currentHealthData || await (isToday ? getJson('/api/health') : settle(getJson('/api/health')));
         if (signal.aborted) return;

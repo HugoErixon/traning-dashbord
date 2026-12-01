@@ -451,9 +451,42 @@ class Handler(BaseHTTPRequestHandler):
             ctype += '; charset=utf-8'
         self._send(200, body, ctype)
 
+    def _nutrition_preview(self, action):
+        # Bilder och loggdata stannar på utvecklingsdatorn.
+        if self.client_address[0] not in ('127.0.0.1', '::1'):
+            return self._json({'error': 'not_found'}, 404)
+        from nutrition_preview import MAX_IMAGE_BYTES, lookup_product, recognize_food, scan_barcode
+        try:
+            if action == 'product' and self.command in ('GET', 'HEAD'):
+                args = dict(parse_qsl(urlparse(self.path).query))
+                product = lookup_product(args.get('code', ''))
+                return self._json({'product': product}, 200 if product else 404)
+            if action in ('photo', 'scan') and self.command == 'POST':
+                origin = self.headers.get('Origin')
+                if origin and urlparse(origin).netloc != self.headers.get('Host'):
+                    return self._json({'error': 'invalid_origin'}, 403)
+                length = int(self.headers.get('Content-Length') or 0)
+                if not 0 < length <= MAX_IMAGE_BYTES:
+                    return self._json({'error': 'invalid_image'}, 413)
+                image = self.rfile.read(length)
+                if action == 'photo':
+                    return self._json({'suggestions': recognize_food(image)})
+                return self._json({'code': scan_barcode(image)})
+        except ValueError as exc:
+            code = str(exc) if str(exc) in ('invalid_image', 'invalid_barcode') else 'invalid_input'
+            return self._json({'error': code}, 400)
+        except (BrokenPipeError, ConnectionResetError):
+            return
+        except Exception as exc:
+            self.log_error('Nutrition preview (%s): %s', action, exc)
+            return self._json({'error': 'preview_unavailable'}, 503)
+        return self._json({'error': 'not_found'}, 404)
+
     # -- routing
     def _route(self):
         path = urlparse(self.path).path
+        if path.startswith('/__dev/nutrition/'):
+            return self._nutrition_preview(path.removeprefix('/__dev/nutrition/'))
         if path.startswith('/api/'):
             return self._proxy() if UPSTREAM else self._mock(path)
         if path == '/__dev/info':
@@ -470,6 +503,8 @@ class Handler(BaseHTTPRequestHandler):
             clear_catalog_cache()
             language = self._app_language()
             html = (PUBLIC / 'app/index.html').read_text(encoding='utf-8')
+            if self.client_address[0] in ('127.0.0.1', '::1'):
+                html = html.replace('</head>', '<meta name="trainyze-nutrition-preview" content="local"></head>', 1)
             rendered = render_app_html(html.replace('__ASSETV__', asset_version()), language)
             return self._send(200, rendered.encode(), 'text/html; charset=utf-8',
                               [('Content-Language', language)])
@@ -493,6 +528,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         global MOCK_RUNNER_PROFILE, MOCK_GOAL, MOCK_VDOT
         path = urlparse(self.path).path
+        if path.startswith('/__dev/nutrition/'):
+            return self._nutrition_preview(path.removeprefix('/__dev/nutrition/'))
         if not path.startswith('/api/'):
             return self._send(405, b'Method Not Allowed', 'text/plain')
         if UPSTREAM:

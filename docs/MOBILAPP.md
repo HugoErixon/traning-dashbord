@@ -234,3 +234,21 @@ har bekräftat.
   Webbplatsen på `/` använder sitt befintliga språk.
 - Kontrollera båda språken i simulatorn. Kör `python -m unittest tests.test_mobile_app`
   för att verifiera standardvalet, svenska via cookie, manifestet och språkvalet i API:t.
+
+## Matlogg i den lokala simulatorn
+
+Öppna **Hälsa → Kost** i den befintliga simulatorn. Matloggen sparas per konto i webbläsaren.
+Streckkoder läses från en bild eller skrivs in. Uppslag skickar produktkoden till Open Food Facts.
+Matbilder analyseras av utvecklingsservern på datorn. Välj ett av förslagen och kontrollera portionens vikt.
+För varianter utan typvärden kan näringsvärden fyllas i manuellt.
+
+Bildfunktionerna använder Pillow, NumPy, ZXing-C++ och ONNX Runtime. På en dator där de saknas installerar du dem
+för samma Python som kör utvecklingsservern eller i matloggens lokala cache:
+
+```bash
+python3 -m pip install --target "${XDG_CACHE_HOME:-$HOME/.cache}/trainyze-nutrition/python" \
+  pillow numpy zxing-cpp==3.2.0.post1 onnxruntime==1.32.0
+```
+
+Food-101-modellen hämtas första gången ett matfoto analyseras och sparas i samma cache. Förhandsvisningen
+aktiveras av utvecklingsservern på loopback och kan provas med simulatorn ansluten till betans övriga, skrivskyddade API.
