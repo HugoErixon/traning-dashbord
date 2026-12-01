@@ -195,3 +195,30 @@ Allt testas mot Hugos riktiga historik (simulatorn `--beta`) innan något går l
 - Buist m.fl. 2008 (AJSM), Damsted m.fl. (översikt), Bertelsen m.fl. 2017 (SJMSS),
   Lauersen m.fl. 2014 (BJSM), Rønnestad och Mujika 2014 (SJMSS): kända studier som inte
   slogs upp igen i dag.
+
+## 7. Upplägg, skal och tempon som följer formen (2026-12-01, Claude)
+
+Hugos önskan: flera upplägg att välja mellan för samma mål, ett skal för varje vecka fram till
+loppet, och tempon som bara sätts för veckan man är i och följer hur de tidigare passen gick
+(som Runna). Tempona utgår från **formen nu** och närmar sig målet när passen går bra. Målfarten
+används bara i de loppspecifika passen nära loppet, som förut.
+
+- **Upplägg (`plan_styles.py`, ren):** `few` Lite tid (3–4 dagar, 1 kvalitet), `classic` Två
+  kvalitet (4–5 dagar, tröskel + intervaller enligt Daniels), `daily` Varje dag (6–7 dagar,
+  korta lugna pass, lugna pass från 3 km), `threshold` Norsk tröskel (5–6 dagar, 3 sub-tröskel).
+  Upplägget styr dagar, antal kvalitetspass och vilka. Säsongsramen (faser, km, långpass) och
+  motorns skyddsräcken är desamma. Antalet kvalitetspass följer volymen (`quality_count`:
+  ett pass per 15 km, 13 km för tröskel, 20 km för varje dag), så låg volym ger färre pass än
+  upplägget säger. Valet sparas i cache `plan-style:v1` (`PUT /api/plan-style`, eller `style`
+  till `/api/training-plan/apply`). Inget val = som förut, efter löparprofilens nivå.
+- **Skalet:** `GET /api/training-plan/skeleton` ger varje vecka till loppet med dag, pass och km.
+  Bara veckan man är i har tempon (`detail`, `structure`). Säsongsplanen (`plan-rum.js`) visar
+  passen under varje vecka och veckan nu med tempon.
+- **Tempon som följer formen (`pace_adapt.py`, ren):** utgångsläget är dagens VDOT
+  (`vdot.current()`). De senaste kvalitetspassen (intervall och tröskel, högst fyra, 21 dagar)
+  bedöms från `plan_sessions.execution`. Två eller fler klarade utan miss ger +0,5 VDOT (+0,8
+  om de var tydligt snabbare), ett missat senaste pass ger oförändrat och två missar −0,5.
+  Missade pass och pass som inte kan bedömas (löpband utan fart) räknas inte. Steget räknas
+  om varje gång från de senaste tre veckorna och läggs inte på vecka för vecka, eftersom
+  verklig formökning redan når VDOT via prognosen. Egna tempozoner går fortfarande före.
+  `preview` och `skeleton` skickar `adapt` (`base`, `vdot`, `step`, `reason`, `sessions`).

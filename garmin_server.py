@@ -31,6 +31,8 @@ import plan_adjust
 import plan_calendar
 import season_plan
 import training_engine
+import plan_styles
+import pace_adapt
 import training_load as load_model
 import training_status
 import lab_tests
@@ -5478,6 +5480,57 @@ def health_stress_history():
     return jsonify({'days': days, 'avg': avg, 'values': values, 'source': 'trainyze'})
 
 
+@app.get('/api/health/cns-history')
+def health_cns_history():
+    """CNS per dag för CNS-sidans kurva, omräknat ur health_history och passen.
+
+    Ingenting av CNS sparas per dag, så varje dag räknas med samma modell som
+    dagens tal (recovery_model.cns_history). Dagens punkt tas ur hälsocachen när
+    den finns, så att kurvan slutar på exakt samma tal som står överst."""
+    days = max(7, min(90, int(request.args.get('days', 30))))
+    user_id = uid()
+    today = date.today()
+    dates = [(today - timedelta(days=i)).isoformat() for i in range(days - 1, -1, -1)]
+    since = (today - timedelta(days=days + 32)).isoformat()
+    rows, acts = [], []
+    if not APP_TESTING:
+        with db() as conn:
+            with conn.cursor() as cur:
+                cur.execute('''SELECT date, hrv_avg, resting_hr, sleep_hours, deep_pct, rem_pct,
+                                      awake_pct, sleep_start
+                               FROM health_history WHERE user_id=%s AND date >= %s
+                               ORDER BY date''', (user_id, since))
+                cols = ('date', 'hrv_avg', 'resting_hr', 'sleep_hours', 'deep_pct', 'rem_pct',
+                        'awake_pct', 'sleep_start')
+                rows = [dict(zip(cols, r)) for r in cur.fetchall()]
+                cur.execute('''SELECT date, raw FROM activities WHERE user_id=%s AND date >= %s''',
+                            (user_id, since))
+                acts = [{'date': r[0], 'raw': r[1]} for r in cur.fetchall()]
+    for r in rows:
+        r['date'] = str(r['date'])[:10]
+
+    # Samma TL-modell som live-CNS; vilopulsbasen är fönstrets snitt.
+    rhr_vals = [float(r['resting_hr']) for r in rows if r.get('resting_hr')]
+    rhr_base = sum(rhr_vals) / len(rhr_vals) if rhr_vals else 50.0
+    max_hr = load_model.estimate_max_hr(acts)
+    loads = {}
+    for act in acts:
+        d_str = str(act.get('date') or '')[:10]
+        if d_str:
+            loads[d_str] = loads.get(d_str, 0.0) + load_model.compute_activity_load(
+                act.get('raw') or {}, rhr_base=rhr_base, max_hr=max_hr)
+
+    values = recovery_model.cns_history(rows, loads, dates)
+    cached = get_cache('health', user_id)
+    live = (cached[0].get('cns') or {}) if cached and isinstance(cached[0], dict) else {}
+    if live.get('source') == 'trainyze' and live.get('score') is not None and values:
+        values[-1].update(score=live['score'], morning=live.get('morningScore'),
+                          penalty=live.get('workoutPenalty') or 0, load=live.get('todayLoad') or 0)
+    scores = [v['score'] for v in values if v['score'] is not None]
+    avg = round(sum(scores) / len(scores)) if scores else None
+    return jsonify({'days': days, 'avg': avg, 'values': values, 'source': 'trainyze'})
+
+
 @app.get('/api/calories/history')
 def calories_history():
     """Dagliga brända kalorier (BMR + aktivt + träning) för valbart intervall."""
@@ -9685,13 +9738,62 @@ def _training_options(data, maximum=4, default=4):
     return count, start
 
 
-def _training_preview(user_id, count, start, today):
+def _plan_style(user_id):
+    """Det upplägg löparen valt (plan_styles), eller None = efter löparprofilen."""
+    row = get_cache(plan_styles.CACHE_KEY, user_id)
+    key = (row[0] or {}).get('style') if row and isinstance(row[0], dict) else None
+    return key if plan_styles.valid(key) else None
+
+
+def _recent_quality_rows(user_id, today):
+    """Planerade pass de senaste veckorna med sin bedömning (pace_adapt)."""
+    current = plan_calendar.plan_week(today)
+    rows = []
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute('''SELECT week, dow, title, status, execution FROM plan_sessions
+                WHERE user_id=%s AND week BETWEEN %s AND %s AND execution IS NOT NULL
+                  AND status IN ('completed', 'missed')''', (user_id, current - 3, current))
+            for week, dow, title, status, execution in cur.fetchall():
+                day = plan_calendar.plan_monday(int(week)) + timedelta(days=int(dow))
+                rows.append({'date': day, 'title': title, 'status': status,
+                             'execution': execution if isinstance(execution, dict) else None})
+    return rows
+
+
+def _adapted_zones(user_id, info, today):
+    """Veckans tempon: dagens VDOT plus steget från de senaste kvalitetspassen."""
+    zones = info.get('paces')
+    base = info.get('vdot')
+    if not zones or not base:
+        return zones, None
+    try:
+        rows = _recent_quality_rows(user_id, today)
+    except Exception as exc:
+        print('pace adapt rows:', exc)
+        rows = []
+    adapted = pace_adapt.adapt(base, rows, today, (info.get('goal') or {}).get('vdot'))
+    if adapted and adapted['step']:
+        # Egna tempozoner går fortfarande före, precis som i _vdot_context.
+        zones, _ = runner_profile.apply_pace_zones(vdot_model.paces(adapted['vdot']),
+                                                    _training_profile(user_id))
+    return zones, adapted
+
+
+def _skeleton_session(s):
+    """Ett pass i en kommande vecka: dag, typ och längd, inga tempon."""
+    return {key: s.get(key) for key in ('dow', 'day', 'date', 'kind', 'type', 'title', 'km', 'zone', 'slot')}
+
+
+def _training_preview(user_id, count, start, today, style=None, skeleton=False):
     frames, meta = _season_weeks(user_id)
     if not frames:
         return {'available': False, 'reason': _TRAINING_SEASON_REASON}
-    profile = _training_profile(user_id)
+    style = style if plan_styles.valid(style) else _plan_style(user_id)
+    athlete = _training_profile(user_id)
+    profile = plan_styles.profile_for(style, athlete)
     info = _pace_context(user_id).get('vdot') or {}
-    zones = info.get('paces')
+    zones, adapted = _adapted_zones(user_id, info, today)
     if not zones:
         return {'available': False, 'reason': _TRAINING_VDOT_REASON}
     hr, lthr, _ = _training_hr(user_id, today)
@@ -9714,10 +9816,13 @@ def _training_preview(user_id, count, start, today):
         from_dow = today.weekday() if week == current else 0
         goal_zones = (info.get('goal') or {}).get('paces') if phase in ('sharpen', 'taper', 'race') else None
         built = training_engine.build_week(frame, zones, profile, distance, hr,
-                                            goal_zones, from_dow, race_day.weekday(), label)
+                                            goal_zones, from_dow, race_day.weekday(), label,
+                                            **plan_styles.engine_options(style, frame))
         monday = plan_calendar.plan_monday(week)
         sessions = [{**s, 'date': (monday + timedelta(days=s['dow'])).isoformat()}
                     for s in built['sessions']]
+        if skeleton and week != current:
+            sessions = [_skeleton_session(s) for s in sessions]
         selected.append({
             'week': week, 'isoWeek': plan_calendar.iso_week_label(week), 'monday': monday.isoformat(),
             'phase': phase, 'phaseLabel': frame['phaseLabel'], 'aim': frame['aim'],
@@ -9745,23 +9850,63 @@ def _training_preview(user_id, count, start, today):
         'available': True,
         'race': {'date': race_day.isoformat(), 'distance': distance, 'label': label,
                  'daysLeft': (race_day - today).days, 'goalSeconds': target.get('seconds')},
-        'vdot': info.get('vdot'), 'lthr': lthr,
+        'vdot': adapted['vdot'] if adapted else info.get('vdot'), 'lthr': lthr,
+        'adapt': adapted,
+        'style': plan_styles.catalogue(style, athlete['experience']),
         'profile': {'experience': profile['experience'], 'days': profile['preferredDays'],
                     'longRunDay': profile['longRunDay'], 'sessionsPerWeek': profile['sessionsPerWeek']},
-        'from': start, 'weeks': selected,
+        'from': start, 'skeleton': skeleton, 'weeks': selected,
     }
+
+
+def _style_option(data):
+    value = data.get('style') or None
+    if value is not None and not plan_styles.valid(value):
+        raise ValueError('style måste vara ett av: ' + ', '.join(plan_styles.ORDER) + '.')
+    return value
 
 
 @app.get('/api/training-plan/preview')
 def training_plan_preview():
     try:
         count, start = _training_options(request.args)
+        style = _style_option(request.args)
     except ValueError as exc:
         return _api_error('invalid_training_options', str(exc), 400)
     try:
-        return jsonify(_training_preview(uid(), count, start, datetime.now(LOCAL_TZ).date()))
+        return jsonify(_training_preview(uid(), count, start, datetime.now(LOCAL_TZ).date(), style))
     except Exception as exc:
         return _server_error(exc, 'training_plan.preview_failed', message='Planen kunde inte räknas.')
+
+
+@app.get('/api/training-plan/skeleton')
+def training_plan_skeleton():
+    """Varje vecka fram till loppet: fas, km och passen, men tempon bara för
+    veckan man är i. De kommande veckornas tempon sätts när de börjar, utifrån
+    formen då och hur passen innan gick (pace_adapt)."""
+    try:
+        style = _style_option(request.args)
+    except ValueError as exc:
+        return _api_error('invalid_training_options', str(exc), 400)
+    try:
+        return jsonify(_training_preview(uid(), 120, 'current', datetime.now(LOCAL_TZ).date(),
+                                         style, skeleton=True))
+    except Exception as exc:
+        return _server_error(exc, 'training_plan.skeleton_failed', message='Planen kunde inte räknas.')
+
+
+@app.put('/api/plan-style')
+def plan_style_save():
+    data = request.get_json(silent=True) or {}
+    try:
+        style = _style_option(data)
+    except ValueError as exc:
+        return _api_error('invalid_plan_style', str(exc), 400)
+    try:
+        set_cache(plan_styles.CACHE_KEY, {'style': style}, uid())
+        return jsonify(plan_styles.catalogue(style, _training_profile(uid())['experience']))
+    except Exception as exc:
+        return _server_error(exc, 'plan_style.save_failed', message='Upplägget kunde inte sparas.')
 
 
 @app.post('/api/training-plan/apply')
@@ -9769,11 +9914,15 @@ def training_plan_apply():
     data = request.get_json(silent=True)
     try:
         count, start = _training_options({} if data is None else data)
+        style = _style_option({} if data is None else data)
     except ValueError as exc:
         return _api_error('invalid_training_options', str(exc), 400)
     try:
         user_id, today = uid(), datetime.now(LOCAL_TZ).date()
-        preview = _training_preview(user_id, count, start, today)
+        if style:
+            # Upplägget man lägger in planen med blir det som gäller framåt.
+            set_cache(plan_styles.CACHE_KEY, {'style': style}, user_id)
+        preview = _training_preview(user_id, count, start, today, style)
         if not preview['available']:
             return jsonify(preview), 400
         current = plan_calendar.plan_week(today)

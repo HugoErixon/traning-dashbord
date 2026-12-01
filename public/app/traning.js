@@ -78,6 +78,56 @@
     R: appText('Snabbhet och löpekonomi'),
   };
 
+  // Upplägget (plan_styles på servern): samma mål och faser, olika sätt att fylla veckan.
+  let styleInfo = null;
+  let styleBusy = false;
+
+  function renderStyles(info) {
+    const root = $('tr-style');
+    if (!root) return;
+    if (!info?.styles?.length) { root.hidden = true; return; }
+    styleInfo = info;
+    const active = info.selected;
+    root.hidden = false;
+    root.innerHTML = appMarkup`<div class="tr-style-head">
+        <span class="tr-ctrl-label">Upplägg</span>
+        <span class="tr-style-note">${esc(active ? '' : appText('Inget valt: veckan byggs efter din löparprofil'))}</span>
+      </div>
+      <div class="tr-style-grid" role="radiogroup" aria-label="Upplägg">${info.styles.map(st =>
+        `<button type="button" class="tr-style-opt${st.key === active ? ' is-active' : ''}" role="radio"
+           aria-checked="${st.key === active}" data-tr-style="${esc(st.key)}"${styleBusy ? ' disabled' : ''}>
+           <strong>${esc(st.label)}${!active && st.key === info.suggested ? appMarkup` <em>Förslag</em>` : ''}</strong>
+           <small>${esc(st.short)}</small>
+         </button>`).join('')}</div>
+      ${active ? `<p class="tr-style-text">${esc(info.styles.find(st => st.key === active)?.text || '')}</p>` : ''}`;
+  }
+
+  async function chooseStyle(key) {
+    if (styleBusy || key === styleInfo?.selected) return;
+    styleBusy = true;
+    renderStyles({ ...styleInfo, selected: key });
+    try {
+      const data = await requestJson('/api/plan-style', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ style: key }),
+      });
+      styleBusy = false;
+      renderStyles(data);
+      window.invalidatePlanRoom?.();
+      await fetchPreview();
+    } catch (err) {
+      styleBusy = false;
+      renderStyles(styleInfo);
+      setPlanStatus(appText`Upplägget kunde inte sparas: ${err.message}`, 'bad');
+    }
+  }
+
+  // Varför veckans tempon är som de är: formen nu plus steget från senaste passen.
+  function adaptLine(a) {
+    if (!a) return '';
+    const step = a.step ? appText` (formen nu ${num(a.base, 1)}, ${a.step > 0 ? '+' : '−'}${num(Math.abs(a.step), 1)})` : '';
+    return appMarkup`<p class="tr-adapt"><strong>Tempona: VDOT ${num(a.vdot, 1)}</strong>${esc(step)}. ${esc(a.reason)}</p>`;
+  }
+
   let planWeeks = 1;
   let planFrom = 'next';
   let activeWeekIdx = 0;
@@ -220,7 +270,7 @@
         ).join('')}</ul>`
       : '';
 
-    root.innerHTML = appMarkup`${tabsHtml}
+    root.innerHTML = appMarkup`${adaptLine(data.adapt)}${tabsHtml}
       <div class="tr-week-head">
         <strong>Vecka ${esc(w.isoWeek || w.week)} · ${esc(w.phaseLabel || w.phase || '')}</strong>
         <span>${esc(shortDate(w.monday))}${w.recovery ? appText(' · Avlastning') : ''}</span>
@@ -247,6 +297,7 @@
       const data = await requestJson(`/api/training-plan/preview?weeks=${planWeeks}&from=${encodeURIComponent(planFrom)}`);
       lastPreview = data;
       activeWeekIdx = 0;
+      if (data?.style) renderStyles(data.style);
       renderPreview(data);
       return data;
     } catch (err) {
@@ -280,6 +331,7 @@
         body: JSON.stringify({ weeks: planWeeks, from: planFrom }),
       });
       setPlanStatus(appText`Inlagt: ${num(res.applied)} pass (${num(res.removed)} ersatta).`, 'good');
+      window.invalidatePlanRoom?.();
       if (typeof loadPlan === 'function') {
         await loadPlan();
         if (typeof loadSeasonPlan === 'function') loadSeasonPlan();
@@ -315,6 +367,11 @@
         planFrom = fromBtn.dataset.trFrom === 'current' ? 'current' : 'next';
         syncControlChips();
         fetchPreview();
+        return;
+      }
+      const styleBtn = e.target.closest('[data-tr-style]');
+      if (styleBtn) {
+        chooseStyle(styleBtn.dataset.trStyle);
         return;
       }
       const weekTab = e.target.closest('[data-tr-week-idx]');

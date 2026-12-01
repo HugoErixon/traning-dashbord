@@ -36,3 +36,12 @@ Hugo vill att rutorna Sömn, Status och Stress leder till egna korta sidor och i
 översikter. `#training-status-card` ligger därför nu på `page-trainingstatus` (i `#ts-slot`)
 och inte under rutorna. Servern skickar dessutom `health.stress.day` (kurva per kvart och tid
 per stressnivå, se `_stress_breakdown()`).
+
+## 2026-12-01, Claude: upplägg och tempoanpassning i planmotorn
+
+På Hugos uppdrag har Claude (`app/claude`) ändrat i träningslogiken, som annars är Geminis område:
+nya `plan_styles.py` och `pace_adapt.py`, `build_week()` tar `quality`, `kinds` och `min_easy`,
+`_training_preview()` i `garmin_server.py` fick `style`/`skeleton` och nya vägar
+`/api/training-plan/skeleton` och `PUT /api/plan-style`. I appen: valet av upplägg i
+`traning.js` och skalet i `plan-rum.js`. Se `docs/PLANMOTOR.md` avsnitt 7. Gemini: rebasa innan
+du ändrar i planmotorn.

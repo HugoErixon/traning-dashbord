@@ -383,8 +383,12 @@ def place_quality(days, long_day, count):
 
 
 def build_week(frame, zones, profile=None, distance='half', lthr=None, goal_zones=None,
-               from_dow=0, race_dow=6, race_label=None):
+               from_dow=0, race_dow=6, race_label=None, quality=None, kinds=None, min_easy=None):
     """Alla pass i en vecka. `frame` är en vecka från season_plan.build().
+
+    `quality` och `kinds` kommer från ett valt upplägg (plan_styles): antal
+    kvalitetspass och vilka, och `min_easy` det kortaste lugna passet. Utan dem
+    styr löparprofilens nivå.
 
     Returnerar {'sessions': [...], 'summary': {...}, 'checks': [...]}.
     Dagar före `from_dow` planeras inte (pågående vecka)."""
@@ -402,7 +406,7 @@ def build_week(frame, zones, profile=None, distance='half', lthr=None, goal_zone
         if long_day not in days:
             days = sorted(set(days + [long_day]))
 
-    n_quality = QUALITY_BY_LEVEL.get(level, 2)
+    n_quality = quality if quality is not None else QUALITY_BY_LEVEL.get(level, 2)
     if len(days) <= 3:
         n_quality = min(n_quality, 1)
     elif len(days) == 4:
@@ -418,7 +422,7 @@ def build_week(frame, zones, profile=None, distance='half', lthr=None, goal_zone
     # Vissa önskade dagkombinationer rymmer inte tre åtskilda kvalitetsdagar.
     while len(days) >= 5 and any(b - a < 2 for a, b in zip(q_days, q_days[1:])):
         q_days = place_quality(days, long_day, len(q_days) - 1)
-    kinds = PHASE_QUALITY.get(distance, PHASE_QUALITY['half']).get(phase, ['subt_short'])
+    kinds = kinds or PHASE_QUALITY.get(distance, PHASE_QUALITY['half']).get(phase, ['subt_short'])
     idx = frame.get('indexInPhase', frame['week'])
     sessions = []
 
@@ -477,7 +481,8 @@ def build_week(frame, zones, profile=None, distance='half', lthr=None, goal_zone
     taken = {s['dow'] for s in sessions}
     easy_days = [d for d in days if d not in taken]
     remaining = max(0.0, target - used_km)
-    min_easy = MIN_EASY_KM_SHORT if level in ('competitive', 'experienced') else MIN_EASY_KM
+    if min_easy is None:
+        min_easy = MIN_EASY_KM_SHORT if level in ('competitive', 'experienced') else MIN_EASY_KM
     if easy_days:
         if remaining < len(easy_days) * min_easy:
             # Behåll löpfrekvensen: korta först lugna delar av kvalitetspassen.

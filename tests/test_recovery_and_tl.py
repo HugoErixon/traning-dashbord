@@ -89,3 +89,33 @@ class RecoveryModelTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class CnsHistoryTests(unittest.TestCase):
+    def _rows(self, days=40):
+        start = date(2026, 11, 30) - timedelta(days=days - 1)
+        return [{'date': (start + timedelta(days=i)).isoformat(), 'hrv_avg': 60 + (i % 5),
+                 'resting_hr': 46 + (i % 3), 'sleep_hours': 7.5} for i in range(days)]
+
+    def test_each_day_matches_the_live_model(self):
+        rows = self._rows()
+        loads = {'2026-11-29': 150.0, '2026-11-20': 80.0}
+        out = recovery_model.cns_history(rows, loads, ['2026-11-29', '2026-11-30'])
+        prior = [r for r in rows if '2026-10-28' <= r['date'] < '2026-11-29']
+        day = next(r for r in rows if r['date'] == '2026-11-29')
+        sleep = recovery_model.compute_sleep_score(sleep_hours=7.5, hrv_avg=day['hrv_avg'],
+                                                   resting_hr=day['resting_hr'], prior_health=prior)
+        live = recovery_model.compute_cns(hrv_avg=day['hrv_avg'], resting_hr=day['resting_hr'],
+                                          sleep_score=sleep, prior_health=prior, today_tl=150.0,
+                                          chronic_tl=80.0 / 28.0, sleep_hours=7.5)
+        self.assertEqual(out[0]['score'], live['score'])
+        self.assertEqual(out[0]['morning'], live['morningScore'])
+        self.assertGreater(out[0]['penalty'], 0)
+        self.assertEqual(out[1]['penalty'], 0)
+        self.assertEqual(out[1]['score'], out[1]['morning'])
+
+    def test_day_without_a_night_is_a_gap(self):
+        rows = [r for r in self._rows() if r['date'] != '2026-11-30']
+        out = recovery_model.cns_history(rows, {}, ['2026-11-30'])
+        self.assertIsNone(out[0]['score'])
+        self.assertIsNone(out[0]['morning'])
