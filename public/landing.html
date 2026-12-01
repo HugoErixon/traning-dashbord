@@ -1,24 +1,11 @@
 <!doctype html>
-<html lang="sv">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Trainyze samlar Garmin, sömn, HRV och din träningsplan på ett ställe – och ger dig ett tydligt svar på vad kroppen klarar idag.">
-  <meta name="theme-color" content="#F2F6FC" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0A1220" media="(prefers-color-scheme: dark)">
-  <script>
-    /* Samma lägesval som i appen. Utan det här mötte den som valt dagläge en
-       mörk landningssida och en ljus app i samma besök. */
-    (function () {
-      try {
-        var saved = localStorage.getItem('trainyze:theme');
-        if (saved === 'light' || saved === 'dark') {
-          document.documentElement.setAttribute('data-theme', saved);
-        }
-      } catch (e) { /* privat läge: följ systemet i stället */ }
-    })();
-  </script>
-  <title>Trainyze – all din träningsdata, ett tydligt svar</title>
+  <meta name="description" content="Trainyze connects your runs, sleep, HRV, physiological stress, and strength into one clear daily answer — completely independent of watch brand.">
+  <meta name="theme-color" content="#0A1220">
+  <title>Trainyze — All your training data, one clear answer</title>
   <link rel="icon" href="/favicon.ico" sizes="48x48">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -31,24 +18,26 @@
   <script src="ambient-fibers.js?v=__ASSETV__" defer></script>
 </head>
 <body class="landing-body">
+  <div class="lp-scroll-bar" id="lp-scroll-bar" aria-hidden="true"></div>
   <canvas id="ambient-fibers" class="ambient-fibers" aria-hidden="true"></canvas>
 
   <header class="lp-nav" id="lp-nav">
     <div class="lp-nav-inner">
-      <a class="lp-brand" href="/" aria-label="Trainyze startsida">
+      <a class="lp-brand" href="/" aria-label="Trainyze home">
         <span class="lp-brand-mark" aria-hidden="true">
           <svg width="19" height="19" viewBox="0 0 64 64" fill="none" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="4.6"><rect x="6.59" y="17.47" width="50.82" height="29.06" rx="14.53"/><rect x="22.59" y="28.54" width="18.82" height="6.91" rx="3.46"/></g></svg>
         </span>
         <span class="lp-brand-name">Trainyze</span>
       </a>
-      <nav class="lp-nav-links" aria-label="Sidnavigation">
-        <a href="#funktioner">Funktioner</a>
-        <a href="#sa-funkar-det">Så funkar det</a>
-        <a href="#coachen">AI-coachen</a>
+      <nav class="lp-nav-links" aria-label="Page navigation">
+        <a href="#features">Daily Physiology</a>
+        <a href="#performance">Performance</a>
+        <a href="#how-it-works">How it works</a>
+        <a href="#beta">Open Beta</a>
       </nav>
       <div class="lp-nav-actions">
-        <a class="lp-nav-login" href="/index.html">Logga in</a>
-        <a class="lp-btn lp-btn-primary lp-btn-sm" href="/index.html?auth=register">Kom igång</a>
+        <a class="lp-nav-login" href="/app/">Sign in</a>
+        <a class="lp-btn lp-btn-ghost lp-btn-sm" href="#features">Explore</a>
       </div>
     </div>
   </header>
@@ -58,36 +47,36 @@
     <section class="lp-hero">
       <div class="lp-shell lp-hero-grid">
         <div class="lp-hero-copy lp-reveal">
-          <span class="lp-kicker">Personlig tränings&shy;dashboard</span>
-          <h1 class="lp-h1">All din träningsdata.<br><em>Ett tydligt svar.</em></h1>
+          <span class="lp-kicker">Watch-independent running intelligence</span>
+          <h1 class="lp-h1">All your training data.<br><em>One clear answer.</em></h1>
           <p class="lp-lead">
-            Trainyze hämtar din träning, sömn och återhämtning från Garmin, väger ihop den
-            mot din plan – och säger vad kroppen faktiskt klarar idag. Inte fler siffror att
-            tolka själv. Bara riktning.
+            Trainyze pulls raw heart rate, sleep stages, HRV, running laps, and strength logs from
+            the watch you already wear — computing its own transparent physiology models to tell you
+            what your body can handle today and how fast you can race.
           </p>
           <div class="lp-actions">
-            <a class="lp-btn lp-btn-primary" href="/index.html?auth=register">
-              Skapa konto
-              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8h9m0 0L8.5 4.5M12 8l-3.5 3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <a class="lp-btn lp-btn-primary" href="#features">
+              Explore the features
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 3v9m0 0l3.5-3.5M8 12L4.5 8.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </a>
-            <a class="lp-btn lp-btn-ghost" href="/index.html">Logga in</a>
+            <a class="lp-btn lp-btn-ghost" href="#how-it-works">How it works</a>
           </div>
           <ul class="lp-trust">
-            <li><span class="lp-check" aria-hidden="true"></span>Synkar automatiskt med Garmin</li>
-            <li><span class="lp-check" aria-hidden="true"></span>Gratis konto</li>
-            <li><span class="lp-check" aria-hidden="true"></span>Din data stannar hos dig</li>
+            <li><span class="lp-check" aria-hidden="true"></span>Garmin, Strava, Apple Watch, Coros &amp; more</li>
+            <li><span class="lp-check" aria-hidden="true"></span>Built mobile-first for iOS &amp; Android</li>
+            <li><span class="lp-check" aria-hidden="true"></span>Your data stays private</li>
           </ul>
         </div>
 
-        <div class="lp-hero-visual lp-reveal" aria-label="Exempelvy av dashboarden">
-          <div class="lp-mock">
+        <div class="lp-hero-visual lp-reveal" aria-label="Live mobile dashboard preview">
+          <div class="lp-mock" id="lp-hero-mock">
             <div class="lp-mock-top">
-              <span class="lp-mock-day">Tisdag 4 aug</span>
-              <span class="lp-mock-live">SYNKAD</span>
+              <span class="lp-mock-day">Morning Briefing · Mobile App</span>
+              <span class="lp-mock-live">LIVE MODELS</span>
             </div>
 
             <div class="lp-mock-hero">
-              <div class="lp-ring" data-ring="78">
+              <div class="lp-ring" data-ring="82">
                 <svg viewBox="0 0 96 96" width="118" height="118" aria-hidden="true">
                   <defs>
                     <linearGradient id="lp-ring-grad" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -99,42 +88,48 @@
                   <circle class="lp-ring-value" cx="48" cy="48" r="41" fill="none" stroke="url(#lp-ring-grad)" stroke-width="7" stroke-linecap="round" transform="rotate(-90 48 48)"/>
                 </svg>
                 <div class="lp-ring-label">
-                  <strong data-count="78">0</strong>
-                  <span>BEREDSKAP</span>
+                  <strong data-count="82">0</strong>
+                  <span>CNS READY</span>
                 </div>
               </div>
               <div class="lp-mock-verdict">
-                <span class="lp-pill lp-pill-good">Redo för kvalitet</span>
-                <strong>Kör intervallpasset</strong>
-                <p>HRV över veckosnittet och sömnen höll. Kroppen tål belastningen idag.</p>
+                <span class="lp-pill lp-pill-good">Ready for quality</span>
+                <strong>Run the threshold session</strong>
+                <p>Nightly HRV is +6% above your 28-day baseline, deep sleep held steady, and yesterday's physiological stress stayed low.</p>
               </div>
             </div>
 
-            <div class="lp-mock-tiles">
+            <div class="lp-mock-tiles lp-mock-tiles-4">
               <div class="lp-tile">
-                <span class="lp-tile-label">Sömn</span>
+                <span class="lp-tile-label">Sleep</span>
                 <span class="lp-tile-val" data-count="87">0</span>
-                <span class="lp-tile-sub">7 h 42 min</span>
+                <span class="lp-tile-sub">7h 48m · 21% deep</span>
                 <span class="lp-bar"><i style="--w:87%"></i></span>
               </div>
               <div class="lp-tile">
-                <span class="lp-tile-label">HRV natt</span>
-                <span class="lp-tile-val lp-up">+6%</span>
-                <span class="lp-tile-sub">mot snittet</span>
-                <span class="lp-bar"><i style="--w:71%"></i></span>
+                <span class="lp-tile-label">Stress (24h)</span>
+                <span class="lp-tile-val lp-up" data-count="26">0</span>
+                <span class="lp-tile-sub">Low · 5h 40m rest</span>
+                <span class="lp-bar"><i style="--w:26%"></i></span>
               </div>
               <div class="lp-tile">
-                <span class="lp-tile-label">Belastning</span>
-                <span class="lp-tile-val">1.08</span>
-                <span class="lp-tile-sub">ACWR balans</span>
-                <span class="lp-bar"><i class="lp-bar-amber" style="--w:54%"></i></span>
+                <span class="lp-tile-label">HRV Night</span>
+                <span class="lp-tile-val lp-up">+6%</span>
+                <span class="lp-tile-sub">68 ms vs baseline</span>
+                <span class="lp-bar"><i style="--w:74%"></i></span>
+              </div>
+              <div class="lp-tile">
+                <span class="lp-tile-label">Training Status</span>
+                <span class="lp-tile-val">−4 TSB</span>
+                <span class="lp-tile-sub">Productive · 82% easy</span>
+                <span class="lp-bar"><i class="lp-bar-amber" style="--w:64%"></i></span>
               </div>
             </div>
 
             <div class="lp-mock-trend">
               <div class="lp-mock-trend-head">
-                <span>Form senaste 6 veckorna</span>
-                <span class="lp-up">VO₂max 59</span>
+                <span>Half Marathon Predictor · 42d lap model</span>
+                <span class="lp-up">1:24:18 (−0:24)</span>
               </div>
               <svg class="lp-spark" viewBox="0 0 320 56" preserveAspectRatio="none" aria-hidden="true">
                 <defs>
@@ -151,206 +146,327 @@
 
           <div class="lp-float lp-float-a" aria-hidden="true">
             <span class="lp-float-dot"></span>
-            <div><strong>Pass flyttat</strong><span>Tröskel → torsdag</span></div>
+            <div><strong>Strength A → B</strong><span>Auto-rotated after today's lift</span></div>
           </div>
           <div class="lp-float lp-float-b" aria-hidden="true">
             <span class="lp-float-icon">↑</span>
-            <div><strong>+2.4 VO₂max</strong><span>senaste 8 v</span></div>
+            <div><strong>7,840 Endurance</strong><span>Expert · +195 over 4 wks</span></div>
           </div>
         </div>
       </div>
 
       <div class="lp-shell">
         <div class="lp-integrations lp-reveal">
-          <span class="lp-integrations-label">Bygger på data du redan samlar</span>
+          <span class="lp-integrations-label">Works with the gear you already train with</span>
           <ul>
             <li>Garmin Connect</li>
-            <li>Sömn &amp; HRV</li>
-            <li>Google Calendar</li>
-            <li>Styrkelogg</li>
-            <li>VO₂max &amp; tröskel</li>
+            <li>Strava</li>
+            <li>Intervals.icu</li>
+            <li>Apple Watch</li>
+            <li>Coros</li>
+            <li>Polar &amp; Suunto</li>
+            <li>Samsung Health</li>
           </ul>
         </div>
       </div>
     </section>
 
-    <!-- ─────────── BENTO / FUNKTIONER ─────────── -->
-    <section class="lp-section" id="funktioner">
+    <!-- ─────────── DAILY PHYSIOLOGY (BENTO) ─────────── -->
+    <section class="lp-section" id="features">
       <div class="lp-shell">
         <div class="lp-section-head lp-reveal">
-          <span class="lp-kicker">Funktioner</span>
-          <h2>Allt som avgör nästa pass –<br>samlat på ett ställe</h2>
-          <p>Trainyze läser samman återhämtning, belastning och kalender så att du slipper göra bedömningen i huvudet varje morgon.</p>
+          <span class="lp-kicker">Daily Physiology</span>
+          <h2>Every signal behind recovery, stress &amp; load — explained</h2>
+          <p>Instead of proprietary black-box scores that lock you into one watch vendor, Trainyze builds every metric from raw physiological signals calibrated to your own 28-day baseline.</p>
         </div>
 
         <div class="lp-bento">
+          <!-- 1. CNS & Readiness (wide) -->
           <article class="lp-card lp-card-wide lp-reveal">
             <div class="lp-card-body">
-              <span class="lp-card-tag">Återhämtning</span>
-              <h3>Ett beredskapstal i stället för magkänsla</h3>
-              <p>En sammanvägd beredskapssiffra av HRV, sömnkvalitet, Garmins readiness och stress – med tydlig färgkod för om dagen tål kvalitet, normalt pass eller vila.</p>
+              <span class="lp-card-tag">CNS &amp; Readiness</span>
+              <h3>Know what your nervous system can absorb today</h3>
+              <p>Combines overnight HRV deviation, resting heart rate, sleep duration, deep &amp; REM sleep architecture, and yesterday's acute training load into a single 0–100 CNS &amp; readiness score — with clear green, amber, and red thresholds.</p>
             </div>
             <div class="lp-card-viz lp-viz-cns" aria-hidden="true">
-              <div class="lp-legend"><span class="lp-dot lp-dot-good"></span>Grön ≥ 70 · kör hårt</div>
-              <div class="lp-legend"><span class="lp-dot lp-dot-warn"></span>Gul 45–69 · normalt</div>
-              <div class="lp-legend"><span class="lp-dot lp-dot-bad"></span>Röd &lt; 45 · vila</div>
-              <div class="lp-meter"><i style="--w:78%"></i><span class="lp-meter-knob" style="--w:78%"></span></div>
+              <div class="lp-legend"><span class="lp-dot lp-dot-good"></span>Green ≥ 70 · Push quality &amp; intervals</div>
+              <div class="lp-legend"><span class="lp-dot lp-dot-warn"></span>Amber 45–69 · Steady aerobic volume</div>
+              <div class="lp-legend"><span class="lp-dot lp-dot-bad"></span>Red &lt; 45 · Prioritize recovery</div>
+              <div class="lp-meter"><i style="--w:82%"></i><span class="lp-meter-knob" style="--w:82%"></span></div>
             </div>
           </article>
 
+          <!-- 2. Sleep & HRV -->
           <article class="lp-card lp-reveal">
             <div class="lp-card-body">
-              <span class="lp-card-tag">Planering</span>
-              <h3>Ett schema som rör sig med dig</h3>
-              <p>Missade du gårdagens pass? Planen skrivs om automatiskt utifrån belastning, kalender och form.</p>
-            </div>
-            <div class="lp-card-viz lp-viz-week" aria-hidden="true">
-              <span class="lp-day lp-day-done">M</span>
-              <span class="lp-day lp-day-done">T</span>
-              <span class="lp-day lp-day-moved">O</span>
-              <span class="lp-day lp-day-today">T</span>
-              <span class="lp-day">F</span>
-              <span class="lp-day">L</span>
-              <span class="lp-day lp-day-rest">S</span>
-            </div>
-          </article>
-
-          <article class="lp-card lp-reveal">
-            <div class="lp-card-body">
-              <span class="lp-card-tag">Sömn &amp; HRV</span>
-              <h3>Se trenden, inte bruset</h3>
-              <p>Djupsömn, REM och nattlig HRV följs över tid med riktning och förändringstakt per vecka.</p>
+              <span class="lp-card-tag">Sleep &amp; Nightly HRV</span>
+              <h3>Follow the 7-day trend, not single-night noise</h3>
+              <p>Deep sleep, REM, awakenings, resting pulse, and HRV are tracked as 7-day rolling averages against your 28-day baseline so one restless night never triggers a false alarm.</p>
             </div>
             <div class="lp-card-viz lp-viz-bars" aria-hidden="true">
-              <i style="--h:42%"></i><i style="--h:58%"></i><i style="--h:36%"></i>
-              <i style="--h:70%"></i><i style="--h:64%"></i><i style="--h:82%"></i><i style="--h:76%"></i>
+              <i style="--h:46%"></i><i style="--h:58%"></i><i style="--h:42%"></i>
+              <i style="--h:72%"></i><i style="--h:68%"></i><i style="--h:84%"></i><i style="--h:80%"></i>
             </div>
           </article>
 
+          <!-- 3. 24/7 Physiological Stress (wide) -->
+          <article class="lp-card lp-card-wide lp-reveal">
+            <div class="lp-card-body">
+              <span class="lp-card-tag">24/7 Physiological Stress</span>
+              <h3>All-day stress that separates movement from real strain</h3>
+              <p>Maps your physiological stress every 15 minutes from heart rate elevation above sleeping RHR and overnight HRV. Active workouts and brisk walking steps are automatically masked out — so running errands or climbing stairs never inflates your stress score.</p>
+            </div>
+            <div class="lp-card-viz lp-viz-stress" aria-hidden="true">
+              <div class="lp-stress-head">
+                <span>Intraday Stress · 26 avg</span>
+                <span class="lp-stress-mask-tag">Workout masked</span>
+              </div>
+              <svg class="lp-stress-svg" viewBox="0 0 280 58" preserveAspectRatio="none">
+                <line x1="0" y1="43" x2="280" y2="43" stroke="rgba(120,170,235,0.14)" stroke-dasharray="3 3"/>
+                <path class="lp-spark-line" d="M0,48 L24,49 L48,47 L72,45 L96,34 L120,30 L138,36" fill="none" style="stroke:var(--green)" stroke-width="2.2" stroke-linecap="round"/>
+                <rect x="142" y="8" width="32" height="44" rx="5" fill="rgba(107,165,255,0.10)" stroke="rgba(107,165,255,0.25)" stroke-dasharray="2 2"/>
+                <path class="lp-spark-line" d="M178,24 L202,31 L228,35 L254,41 L280,44" fill="none" style="stroke:var(--accent)" stroke-width="2.2" stroke-linecap="round"/>
+              </svg>
+              <div class="lp-stress-stack">
+                <i class="s-rest" style="--flex:44"></i>
+                <i class="s-low" style="--flex:38"></i>
+                <i class="s-med" style="--flex:13"></i>
+                <i class="s-high" style="--flex:5"></i>
+              </div>
+              <div class="lp-stress-cats">
+                <span><b class="c-rest"></b>Rest 44%</span>
+                <span><b class="c-low"></b>Low 38%</span>
+                <span><b class="c-med"></b>Med 13%</span>
+                <span><b class="c-high"></b>High 5%</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- 4. Training Load & Status -->
           <article class="lp-card lp-reveal">
             <div class="lp-card-body">
-              <span class="lp-card-tag">Belastning</span>
-              <h3>Håll dig under skaderisken</h3>
-              <p>ACWR visar akut mot kronisk belastning så att uppbyggnaden sker i takt kroppen hinner med.</p>
+              <span class="lp-card-tag">Training Load &amp; Status</span>
+              <h3>Universal TRIMP load, ATL/CTL &amp; 80/20 balance</h3>
+              <p>Every session gets a watch-independent Training Load from duration and heart rate reserve — feeding your 42-day Fitness (CTL), 7-day Fatigue (ATL), Form (TSB), and rule-based Training Status.</p>
             </div>
             <div class="lp-card-viz lp-viz-gauge" aria-hidden="true">
               <div class="lp-gauge">
                 <span class="lp-gauge-zone lp-zone-low"></span>
                 <span class="lp-gauge-zone lp-zone-ok"></span>
                 <span class="lp-gauge-zone lp-zone-high"></span>
-                <span class="lp-gauge-needle" style="--p:52%"></span>
+                <span class="lp-gauge-needle" style="--p:56%"></span>
               </div>
-              <span class="lp-gauge-caption">1.08 · optimal zon</span>
+              <span class="lp-gauge-caption">Productive · 82% easy / 18% quality</span>
             </div>
           </article>
 
+          <!-- 5. Nutrition & Daily Burn -->
           <article class="lp-card lp-reveal">
             <div class="lp-card-body">
-              <span class="lp-card-tag">Styrka</span>
-              <h3>Logga passet medan du kör</h3>
-              <p>Set, reps och vikt direkt i mobilen – loggen kopplas ihop med rätt Garmin-pass automatiskt.</p>
+              <span class="lp-card-tag">Nutrition &amp; Energy</span>
+              <h3>See your daily calorie burn across weeks &amp; months</h3>
+              <p>Interactive 7-day and 30-day stacked bar charts break down BMR versus active training burn with full time navigation, so your fueling keeps pace with heavy mileage blocks.</p>
             </div>
-            <div class="lp-card-viz lp-viz-lift" aria-hidden="true">
-              <div class="lp-lift-row"><span>Knäböj</span><b>4 × 6</b><em>92,5 kg</em></div>
-              <div class="lp-lift-row"><span>Marklyft</span><b>3 × 5</b><em>120 kg</em></div>
-              <div class="lp-lift-row lp-lift-pr"><span>Bänkpress</span><b>5 × 5</b><em>72,5 kg</em></div>
+            <div class="lp-card-viz lp-viz-kcal" aria-hidden="true">
+              <div class="lp-kcal-bars">
+                <span><b style="--bh:52%"></b><em style="--ah:22%"></em></span>
+                <span><b style="--bh:52%"></b><em style="--ah:34%"></em></span>
+                <span><b style="--bh:52%"></b><em style="--ah:12%"></em></span>
+                <span><b style="--bh:52%"></b><em style="--ah:40%"></em></span>
+                <span><b style="--bh:52%"></b><em style="--ah:26%"></em></span>
+                <span><b style="--bh:52%"></b><em style="--ah:46%"></em></span>
+                <span><b style="--bh:52%"></b><em style="--ah:30%"></em></span>
+              </div>
+              <span class="lp-gauge-caption">2,940 kcal avg/day · BMR + Active</span>
+            </div>
+          </article>
+
+          <!-- 6. Niggles & Body Check-ins -->
+          <article class="lp-card lp-reveal">
+            <div class="lp-card-body">
+              <span class="lp-card-tag">Niggle Protection</span>
+              <h3>Catch small aches before they become injuries</h3>
+              <p>Log calf, Achilles, knee, hip, or hamstring niggles on a 0–10 scale. Active niggles automatically adapt your strength exercises and flag risk alongside high load.</p>
+            </div>
+            <div class="lp-card-viz lp-viz-week" aria-hidden="true">
+              <span class="lp-day lp-day-done">M</span>
+              <span class="lp-day lp-day-done">T</span>
+              <span class="lp-day lp-day-moved">W</span>
+              <span class="lp-day lp-day-today">T</span>
+              <span class="lp-day">F</span>
+              <span class="lp-day">S</span>
+              <span class="lp-day lp-day-rest">S</span>
             </div>
           </article>
         </div>
       </div>
     </section>
 
-    <!-- ─────────── AI-COACHEN ─────────── -->
-    <section class="lp-section lp-section-coach" id="coachen">
-      <div class="lp-shell lp-coach-grid">
-        <div class="lp-coach-copy lp-reveal">
-          <span class="lp-kicker">AI-coachen</span>
-          <h2>Aktuell data och en coach när du behöver den</h2>
-          <p class="lp-lead lp-lead-sm">
-            Trainyze synkar Garmin regelbundet och matchar planerade pass mot vad du
-            faktiskt gjorde. När du ber coachen justera planen väger den in återhämtning,
-            belastning och kalender innan den föreslår ändringar för veckan framåt.
-          </p>
-          <ul class="lp-checklist">
-            <li>Väger in sömn, HRV, belastning och kalender</li>
-            <li>Flyttar aldrig ett kvalitetspass till en redan tung dag</li>
-            <li>Motiverar varje ändring i klartext</li>
-            <li>Fråga coachen direkt – den ser hela din historik</li>
-          </ul>
-          <a class="lp-btn lp-btn-primary" href="/index.html?auth=register">
-            Testa själv
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8h9m0 0L8.5 4.5M12 8l-3.5 3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </a>
+    <!-- ─────────── PERFORMANCE ENGINE (RACE PREDICTOR, ENDURANCE, STRENGTH) ─────────── -->
+    <section class="lp-section lp-section-coach" id="performance">
+      <div class="lp-shell">
+        <div class="lp-section-head lp-reveal">
+          <span class="lp-kicker">Performance &amp; Strength</span>
+          <h2>Built for runners chasing real race goals</h2>
+          <p>From 5K speed to marathon durability — Trainyze links your running economy, aerobic endurance, season phases, and gym progression into one system.</p>
         </div>
 
-        <div class="lp-coach-visual lp-reveal" aria-hidden="true">
-          <div class="lp-chat">
-            <div class="lp-chat-head">
-              <span class="lp-chat-avatar">T</span>
-              <div><strong>Trainyze coach</strong><span>justerade planen 07:31</span></div>
+        <div class="lp-perf-grid">
+          <!-- Race Predictor Card -->
+          <article class="lp-card lp-reveal">
+            <div class="lp-card-body">
+              <span class="lp-card-tag">Honest Race Predictor</span>
+              <h3>Predicted from your real laps — never wishful thinking</h3>
+              <p>Fits a 42-day weighted speed-to-heart-rate line across steady laps (≥ 6 min) and interval reps (scored by end-of-rep HR), read at 97% of threshold HR with grade-adjusted pace.</p>
             </div>
-            <div class="lp-bubble lp-bubble-in">
-              <p>Djupsömnen låg på 8% i natt och HRV är 11% under ditt snitt. Jag flyttar tröskelpasset från idag till torsdag och lägger ett lugnt Z2 istället.</p>
-              <span class="lp-bubble-meta">Belastning kvar i veckan: 34 km</span>
+            <div class="lp-card-viz lp-viz-preds" aria-hidden="true">
+              <div class="lp-pred-row"><span>5K</span><b>18:52</b><small>3:46/km</small><em class="lp-up">−0:07</em></div>
+              <div class="lp-pred-row"><span>10K</span><b>39:08</b><small>3:55/km</small><em class="lp-up">−0:14</em></div>
+              <div class="lp-pred-row lp-pred-goal"><span>Half Marathon <i>GOAL</i></span><b>1:24:18</b><small>3:59/km</small><em class="lp-up">−0:24</em></div>
+              <div class="lp-pred-row"><span>Marathon</span><b>2:56:40</b><small>4:11/km</small><em class="lp-up">−0:51</em></div>
             </div>
-            <div class="lp-bubble lp-bubble-out"><p>Hinner jag ändå med långpasset på söndag?</p></div>
-            <div class="lp-bubble lp-bubble-in">
-              <p>Ja. Med torsdagens flytt landar veckan på 1.12 i ACWR – inom din trygga zon. Söndagens 18 km ligger kvar.</p>
+          </article>
+
+          <!-- VO2max, Threshold & Endurance Score -->
+          <article class="lp-card lp-reveal">
+            <div class="lp-card-body">
+              <span class="lp-card-tag">Aerobic Profile &amp; Endurance Score</span>
+              <h3>Own VO₂max, Threshold Pace &amp; Multi-Sport Endurance</h3>
+              <p>Calculates effective VO₂max, Daniels training zones, threshold pace, and a 2,000–12,000 Endurance Score weighing 90-day multi-sport volume, long sessions ≥ 60 min, and 12-week consistency.</p>
             </div>
-          </div>
+            <div class="lp-card-viz lp-viz-endurance" aria-hidden="true">
+              <div class="lp-es-top">
+                <div>
+                  <strong data-count="7840" data-comma="1">0</strong>
+                  <span>ENDURANCE SCORE</span>
+                </div>
+                <span class="lp-pill lp-pill-good">Expert · +195</span>
+              </div>
+              <div class="lp-es-ladder">
+                <i class="e1"></i><i class="e2"></i><i class="e3"></i><i class="e4"></i><i class="e5"></i><i class="e6"></i><i class="e7"></i>
+                <span class="lp-meter-knob" style="--w:68%"></span>
+              </div>
+              <div class="lp-es-meta">
+                <span>VO₂max <b>56.4</b></span>
+                <span>Threshold <b>3:54/km</b></span>
+                <span>12/12 active wks</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Runner-Specific Strength -->
+          <article class="lp-card lp-reveal" id="strength">
+            <div class="lp-card-body">
+              <span class="lp-card-tag">Strength for Runners</span>
+              <h3>Alternating A/B sessions that scale with your season</h3>
+              <p>Heavy compound + calf/single-leg work in base training, fewer sets in race-specific weeks, and automatic A → B rotation as soon as today's workout is logged — with RIR-driven weight progression.</p>
+            </div>
+            <div class="lp-card-viz lp-viz-lift" aria-hidden="true">
+              <div class="lp-lift-row"><span>Back Squat</span><b>4 × 5</b><em>95 kg</em></div>
+              <div class="lp-lift-row"><span>Romanian Deadlift</span><b>3 × 8</b><em>85 kg</em></div>
+              <div class="lp-lift-row lp-lift-pr"><span>Standing Calf Raise</span><b>3 × 12</b><em>65 kg · PR</em></div>
+            </div>
+          </article>
         </div>
       </div>
     </section>
 
-    <!-- ─────────── SÅ FUNKAR DET ─────────── -->
-    <section class="lp-section" id="sa-funkar-det">
+    <!-- ─────────── HOW IT WORKS ─────────── -->
+    <section class="lp-section" id="how-it-works">
       <div class="lp-shell">
         <div class="lp-section-head lp-reveal">
-          <span class="lp-kicker">Så funkar det</span>
-          <h2>Igång på under fem minuter</h2>
-          <p>Ingen ny klocka, inget nytt bälte. Trainyze bygger vidare på det du redan tränar med.</p>
+          <span class="lp-kicker">How it works</span>
+          <h2>Up and running in under three minutes</h2>
+          <p>No new watch, no proprietary pod. Trainyze turns the data you already record into clear daily guidance right on your phone.</p>
         </div>
         <ol class="lp-steps">
           <li class="lp-step lp-reveal">
             <span class="lp-step-no">01</span>
-            <h3>Skapa ditt konto</h3>
-            <p>Registrera med e-post och bekräfta via länken du får i inkorgen.</p>
+            <h3>Open on your phone</h3>
+            <p>Add Trainyze directly to your iPhone or Android home screen for a fast, standalone mobile app experience.</p>
           </li>
           <li class="lp-step lp-reveal">
             <span class="lp-step-no">02</span>
-            <h3>Koppla Garmin</h3>
-            <p>Logga in en gång, så hämtas aktiviteter, sömn och hälsodata automatiskt varje dag.</p>
+            <h3>Connect your tracker</h3>
+            <p>Link Garmin Connect, Strava, or Intervals.icu (for Apple Watch, Coros, Polar &amp; Suunto), or import Samsung Health.</p>
           </li>
           <li class="lp-step lp-reveal">
             <span class="lp-step-no">03</span>
-            <h3>Sätt ditt mål</h3>
-            <p>Berätta vad du siktar på och när – Trainyze bygger en plan hela vägen fram.</p>
+            <h3>Set your race target</h3>
+            <p>Choose your target race and date — Trainyze structures your season phases, weekly volume, and pace zones automatically.</p>
           </li>
           <li class="lp-step lp-reveal">
             <span class="lp-step-no">04</span>
-            <h3>Följ dagens beslut</h3>
-            <p>Se dagens rekommendation och be coachen justera planen när livet ändras.</p>
+            <h3>Train with clarity</h3>
+            <p>Check morning readiness and 24h stress, log strength sets mid-session, and watch your race prediction progress week by week.</p>
           </li>
         </ol>
       </div>
     </section>
 
-    <!-- ─────────── CTA ─────────── -->
-    <section class="lp-section lp-section-cta">
+    <!-- ─────────── OPEN BETA SIGNUP (FURTHER DOWN) ─────────── -->
+    <section class="lp-section lp-section-cta" id="beta">
       <div class="lp-shell">
-        <div class="lp-cta lp-reveal">
+        <div class="lp-cta lp-cta-beta lp-reveal">
           <div class="lp-cta-glow" aria-hidden="true"></div>
-          <span class="lp-kicker">Kom igång</span>
-          <h2>Sluta gissa vad kroppen orkar</h2>
-          <p>Skapa ett konto, koppla Garmin och låt datan du redan samlar börja säga något.</p>
-          <div class="lp-actions lp-actions-center">
-            <a class="lp-btn lp-btn-primary lp-btn-lg" href="/index.html?auth=register">
-              Skapa konto
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8h9m0 0L8.5 4.5M12 8l-3.5 3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </a>
-            <a class="lp-btn lp-btn-ghost lp-btn-lg" href="/index.html">Jag har redan konto</a>
+          <div class="lp-beta-grid">
+            <div class="lp-beta-copy">
+              <span class="lp-kicker">Open Beta · Limited Spots</span>
+              <h2>Apply to test the Trainyze mobile beta</h2>
+              <p>We are inviting runners and endurance athletes to test Trainyze completely free during the beta period. Tell us what watch you run with and what you're training toward — invites go out on a rolling basis.</p>
+              <div class="lp-beta-contact">
+                <span>Questions, ideas, or want to reach out directly?</span>
+                <a href="mailto:beta@trainyze.com">beta@trainyze.com</a>
+              </div>
+            </div>
+
+            <form class="lp-beta-form" id="lp-beta-form">
+              <div class="lp-form-row">
+                <label class="lp-field">
+                  <span>Name</span>
+                  <input type="text" name="name" required maxlength="80" autocomplete="name" placeholder="Your name">
+                </label>
+                <label class="lp-field">
+                  <span>Email</span>
+                  <input type="email" name="email" required maxlength="160" autocomplete="email" placeholder="you@example.com">
+                </label>
+              </div>
+              <div class="lp-form-row">
+                <label class="lp-field">
+                  <span>Watch / tracker</span>
+                  <select name="watch" required>
+                    <option value="Garmin">Garmin</option>
+                    <option value="Apple Watch">Apple Watch</option>
+                    <option value="Coros">Coros</option>
+                    <option value="Polar">Polar</option>
+                    <option value="Suunto">Suunto</option>
+                    <option value="Samsung Health">Samsung Health</option>
+                    <option value="Other / Strava">Other / via Strava</option>
+                  </select>
+                </label>
+                <label class="lp-field">
+                  <span>Primary goal</span>
+                  <select name="goal">
+                    <option value="Half Marathon">Half Marathon</option>
+                    <option value="Marathon">Marathon</option>
+                    <option value="10K">10K</option>
+                    <option value="5K">5K</option>
+                    <option value="General fitness">General running &amp; health</option>
+                  </select>
+                </label>
+              </div>
+              <label class="lp-field">
+                <span>About your training (optional)</span>
+                <textarea name="note" rows="2" maxlength="400" placeholder="E.g. running 4x/week + strength, aiming for a spring half marathon..."></textarea>
+              </label>
+              <button type="submit" class="lp-btn lp-btn-primary lp-btn-full" id="lp-beta-submit">
+                Apply for beta access
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8h9m0 0L8.5 4.5M12 8l-3.5 3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+              <span class="lp-cta-note" id="lp-beta-note">Free during beta · No spam, ever.</span>
+              <div class="lp-beta-done" id="lp-beta-done" hidden></div>
+            </form>
           </div>
-          <span class="lp-cta-note">Registrering sker med e-postverifiering.</span>
         </div>
       </div>
     </section>
@@ -365,18 +481,20 @@
           </span>
           <span class="lp-brand-name">Trainyze</span>
         </a>
-        <p>Personlig tränings- och hälsodashboard som gör din Garmin-data begriplig.</p>
+        <p>Watch-independent running, physiological stress, recovery, and strength intelligence.</p>
       </div>
-      <nav class="lp-footer-links" aria-label="Sidfotsnavigation">
-        <a href="#funktioner">Funktioner</a>
-        <a href="#sa-funkar-det">Så funkar det</a>
-        <a href="#coachen">AI-coachen</a>
-        <a href="/index.html">Logga in</a>
+      <nav class="lp-footer-links" aria-label="Footer navigation">
+        <a href="#features">Daily Physiology</a>
+        <a href="#performance">Performance</a>
+        <a href="#how-it-works">How it works</a>
+        <a href="#beta">Open Beta</a>
+        <a href="mailto:beta@trainyze.com">beta@trainyze.com</a>
+        <a href="/app/">Sign in →</a>
       </nav>
     </div>
     <div class="lp-shell lp-footer-bottom">
       <span>© 2026 Trainyze</span>
-      <span>Byggd för egen träning – och delad med några vänner.</span>
+      <span>Built by runners, for runners.</span>
     </div>
   </footer>
 
