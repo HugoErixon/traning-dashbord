@@ -178,6 +178,8 @@ class MobileAppTests(unittest.TestCase):
         html = (ROOT / 'public' / 'app' / 'index.html').read_text(encoding='utf-8')
         app_js = (ROOT / 'public' / 'app' / 'app.js').read_text(encoding='utf-8')
         self.assertIn('id="page-morning"', html)
+        self.assertIn('id="mo-entry-health"', html[html.index('id="page-health-tab"'):html.index('id="health-cards"')])
+        self.assertIn('id="mo-entry-home"', html[html.index('id="st-tiles"'):html.index('id="st-pass"')])
         self.assertIn("morning: 'home'", app_js)
         self.assertLess(html.index('kropp.js?v='), html.index('morgon.js?v='))
 

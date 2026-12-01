@@ -17,6 +17,9 @@
   let loadFailed = false;
   let opening = false;
   let loading = null;
+  let completedDay = null;
+  let dailyRequest = null;
+  let openingDaily = null;
 
   const QUESTIONS = {
     energy: ['Hur är energin?', [[2, 'Slut'], [4, 'Låg'], [6, 'Okej'], [8, 'Bra'], [10, 'Topp']]],
@@ -35,6 +38,33 @@
         appText('Incheckningen kunde inte sparas. Försök igen.'));
     }
     return response.json();
+  }
+
+  function placeEntry(date) {
+    const complete = completedDay === date;
+    const slot = $(complete ? 'mo-entry-health' : 'mo-entry-home');
+    const card = $('mo-entry-card');
+    if (card.parentElement === slot) return;
+    card.querySelector('.mo-entry-icon').textContent = complete ? '✓' : '☀';
+    $('mo-entry-detail').textContent = appText(complete ? 'Dagens svar sparade' : 'Hur känns kroppen idag?');
+    $('mo-entry-status').textContent = '';
+    slot.append(card);
+  }
+
+  function loadDaily(date) {
+    if (dailyRequest?.date === date) return dailyRequest.promise;
+    const promise = getJson('/api/today').then(payload => {
+      if (payload?.date !== date) return null;
+      if (date === dayKey() && Object.keys(payload.checkin || {}).length) {
+        completedDay = date;
+        placeEntry(date);
+      }
+      return payload;
+    }).finally(() => {
+      if (dailyRequest?.promise === promise) dailyRequest = null;
+    });
+    dailyRequest = { date, promise };
+    return promise;
   }
 
   function syncedSleep(data, date) {
@@ -227,11 +257,11 @@
     renderStep();
     const { week, dow } = getISOWeekInfo();
     loading = Promise.allSettled([
-      getJson('/api/today'), fetch('/api/plan').then(res => res.ok ? res.json() : null),
+      openingDaily ?? loadDaily(date), fetch('/api/plan').then(res => res.ok ? res.json() : null),
       syncedSleep(health, date) ? health : getJson('/api/health'), getJson('/api/niggles'),
     ]).then(([daily, plan, sleep, niggles]) => {
       if (sleep.value) health = sleep.value;
-      today = daily.value?.date === date ? daily.value : null;
+      today = daily.value || null;
       sessions = plan.value?.sessions?.filter(s => s.week === week && s.dow === dow &&
         s.status === 'planned' && s.type !== 'rest') ?? null;
       areas = niggles.value?.areas || [];
@@ -270,6 +300,8 @@
       });
       if (result.ok !== true) throw new Error(appText('Incheckningen kunde inte sparas. Försök igen.'));
       checkin = result.checkin || payload;
+      completedDay = day;
+      placeEntry(dayKey());
       const area = areas.find(item => (item.sourceLabel || item.label) === payload.pain_area);
       let niggleFailed = false;
       if (payload.pain > 0 && area) {
@@ -331,22 +363,31 @@
   function canOpen(date, explicit) {
     if (sessionExpired || document.hidden || !currentUsername || date !== dayKey()) return false;
     if (explicit) return true;
-    return !alreadyShown(date) && $('page-home').classList.contains('active') &&
+    return completedDay !== date && !alreadyShown(date) && $('page-home').classList.contains('active') &&
       !document.querySelector('dialog[open], #goal-modal, .activity-overlay.is-open');
   }
 
-  async function openAfterSync(explicit = false, status = null) {
+  function onOpen(explicit = false) {
+    const date = dayKey();
+    placeEntry(date);
+    const daily = authReady.then(() => loadDaily(date)).catch(() => null);
+    openAfterSync(explicit, null, daily);
+  }
+
+  async function openAfterSync(explicit = false, status = null, daily = null) {
     const date = dayKey();
     if (opening || !canOpen(date, explicit)) return;
     opening = true;
     try {
       const fresh = await getJson('/api/health');
-      if (!canOpen(date, explicit)) return;
       if (!syncedSleep(fresh, date)) {
         if (status) status.textContent = appText('Väntar på nattens sömn');
         return;
       }
+      const dailyPayload = daily ? await daily : null;
+      if (!canOpen(date, explicit)) return;
       if (status) status.textContent = '';
+      openingDaily = dailyPayload;
       health = fresh;
       markShown(date);
       goto('morning');
@@ -355,6 +396,7 @@
       if (status) status.textContent = appText('Sömndata kunde inte hämtas. Försök igen.');
       // Nästa öppning gör ett nytt försök. Ett fel får aldrig täcka Start.
     } finally {
+      openingDaily = null;
       opening = false;
     }
   }
@@ -378,8 +420,8 @@
       url.searchParams.delete('vy');
       history.replaceState(null, '', url);
     }
-    openAfterSync(explicit);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) openAfterSync(); });
-    window.addEventListener('pageshow', event => { if (event.persisted) openAfterSync(); });
+    onOpen(explicit);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) onOpen(); });
+    window.addEventListener('pageshow', event => { if (event.persisted) onOpen(); });
   });
 })();

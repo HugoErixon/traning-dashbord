@@ -152,45 +152,31 @@
 }
 .mo-actions { display: flex; gap: 8px; }
 .mo-primary, .mo-secondary, .mo-later, .mo-entry {
-  min-height: 44px;
-  border: 1px solid transparent;
-  border-radius: 11px;
-  padding: 8px 13px;
-  font: 700 14px/1.25 var(--font-sans);
-  cursor: pointer;
-}
-.mo-primary { flex: 1; color: #292016; background: var(--mo-sun); }
-.mo-primary span { margin-left: 5px; }
-.mo-primary:disabled { opacity: .55; cursor: wait; }
-.mo-secondary { color: var(--text); background: var(--bg3); border-color: var(--border); }
-.mo-later { color: var(--muted2); background: transparent; }
-.mo-checkin .mo-status { margin: 9px 0 0; color: var(--amber); }
-.mo-entry-status { margin: 6px 2px 0; color: var(--muted2); font-size: 13px; }
-.mo-status:empty { display: none; }
-.mo-check {
-  display: grid;
-  place-items: center;
-  width: 37px;
-  aspect-ratio: 1;
-  margin-bottom: 10px;
-  border-radius: 50%;
-  background: var(--mo-sun);
-  color: #292016;
-  font-size: 19px;
-}
-.mo-entry {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   width: 100%;
-  margin-top: 12px;
+  margin-top: 10px;
+  padding: 9px 11px;
   background: var(--bg2);
   border-color: var(--border);
   color: var(--text);
   text-align: left;
 }
-.mo-entry span:first-child { color: var(--amber); }
-.mo-entry span:last-child { margin-left: auto; color: var(--muted2); font-size: 20px; }
+.mo-entry-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: color-mix(in srgb, #f7bd78 18%, var(--bg2));
+  color: var(--amber);
+  font-size: 19px;
+}
+.mo-entry-copy { display: grid; gap: 2px; }
+.mo-entry-copy small { color: var(--muted2); font-weight: 500; }
+.mo-entry-arrow { margin-left: auto; color: var(--muted2); font-size: 20px; }
+#mo-entry-health .mo-entry { margin: 0 0 12px; }
 @media (prefers-reduced-motion: reduce) {
   #page-morning.active .mo-hero.is-synced :is(.mo-sun, .mo-intro),
   #page-morning.active .mo-hero.is-synced ~ :is(.mo-plan, .mo-checkin),
