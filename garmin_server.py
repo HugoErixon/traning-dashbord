@@ -5571,22 +5571,63 @@ def health_cns_history():
     rhr_vals = [float(r['resting_hr']) for r in rows if r.get('resting_hr')]
     rhr_base = sum(rhr_vals) / len(rhr_vals) if rhr_vals else 50.0
     max_hr = load_model.estimate_max_hr(acts)
-    loads = {}
+    today_str = today.isoformat()
+    loads, today_workouts = {}, []
     for act in acts:
         d_str = str(act.get('date') or '')[:10]
-        if d_str:
-            loads[d_str] = loads.get(d_str, 0.0) + load_model.compute_activity_load(
-                act.get('raw') or {}, rhr_base=rhr_base, max_hr=max_hr)
+        if not d_str:
+            continue
+        raw = act.get('raw') or {}
+        load = load_model.compute_activity_load(raw, rhr_base=rhr_base, max_hr=max_hr)
+        loads[d_str] = loads.get(d_str, 0.0) + load
+        start = _local_ms(raw.get('startTimeLocal'))
+        if d_str == today_str and start is not None:
+            today_workouts.append({'start': start, 'end': start + int(float(raw.get('duration') or 0) * 1000),
+                                   'load': load, 'name': raw.get('activityName') or ''})
 
     values = recovery_model.cns_history(rows, loads, dates)
     cached = get_cache('health', user_id)
-    live = (cached[0].get('cns') or {}) if cached and isinstance(cached[0], dict) else {}
+    health = cached[0] if cached and isinstance(cached[0], dict) else {}
+    live = health.get('cns') or {}
     if live.get('source') == 'trainyze' and live.get('score') is not None and values:
         values[-1].update(score=live['score'], morning=live.get('morningScore'),
                           penalty=live.get('workoutPenalty') or 0, load=live.get('todayLoad') or 0)
     scores = [v['score'] for v in values if v['score'] is not None]
     avg = round(sum(scores) / len(scores)) if scores else None
-    return jsonify({'days': days, 'avg': avg, 'values': values, 'source': 'trainyze'})
+
+    # Dygnet: morgonens tal från uppvaknandet, ett steg ned efter varje pass.
+    lo28 = (today - timedelta(days=28)).isoformat()
+    hist_tl = sum(v for k, v in loads.items() if lo28 <= k < today_str)
+    morning = values[-1]['morning'] if values else None
+    steps = recovery_model.cns_intraday(morning, today_workouts, hist_tl / 28.0 if hist_tl > 0 else None)
+    if steps and values and values[-1]['score'] is not None:
+        # Sista steget ska landa på talet överst, även om live-TL räknats lite annorlunda.
+        steps[-1].update(score=values[-1]['score'], penalty=values[-1]['penalty'])
+    sleep = health.get('sleep') or {}
+    wake = _gmt_ms(sleep.get('endGMT')) if sleep.get('sourceDate', today_str) == today_str else None
+    day = {'date': today_str, 'morning': morning, 'score': values[-1]['score'] if values else None,
+           'wake': wake, 'now': int(time.time() * 1000), 'steps': steps}
+    return jsonify({'days': days, 'avg': avg, 'values': values, 'today': day, 'source': 'trainyze'})
+
+
+def _local_ms(value):
+    """Garmins lokala tid ('YYYY-MM-DD HH:MM:SS') som epoch-ms i Stockholmstid."""
+    text = str(value or '').replace('T', ' ')[:19]
+    try:
+        return int(datetime.strptime(text, '%Y-%m-%d %H:%M:%S').replace(tzinfo=LOCAL_TZ).timestamp() * 1000)
+    except ValueError:
+        return None
+
+
+def _gmt_ms(value):
+    """Garmins GMT-tid, som epoch-ms eller som text, till epoch-ms."""
+    if isinstance(value, (int, float)):
+        return int(value)
+    text = str(value or '').replace('T', ' ')[:19]
+    try:
+        return int(datetime.strptime(text, '%Y-%m-%d %H:%M:%S').replace(tzinfo=timezone.utc).timestamp() * 1000)
+    except ValueError:
+        return None
 
 
 @app.get('/api/calories/history')

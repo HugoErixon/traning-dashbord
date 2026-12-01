@@ -119,3 +119,18 @@ class CnsHistoryTests(unittest.TestCase):
         out = recovery_model.cns_history(rows, {}, ['2026-11-30'])
         self.assertIsNone(out[0]['score'])
         self.assertIsNone(out[0]['morning'])
+
+
+class CnsIntradayTests(unittest.TestCase):
+    def test_steps_add_up_to_the_days_penalty(self):
+        workouts = [{'start': 1000, 'end': 2000, 'load': 60, 'name': 'Jogg'},
+                    {'start': 5000, 'end': 9000, 'load': 120, 'name': 'Intervaller'}]
+        steps = recovery_model.cns_intraday(85, workouts, chronic_tl=70)
+        self.assertEqual([s['name'] for s in steps], ['Jogg', 'Intervaller'])
+        self.assertGreater(steps[0]['score'], steps[1]['score'])
+        day = recovery_model.compute_cns(hrv_avg=None, sleep_score=85, today_tl=180, chronic_tl=70)
+        self.assertEqual(steps[-1]['penalty'], day['workoutPenalty'])
+        self.assertEqual(steps[-1]['score'], 85 - day['workoutPenalty'])
+
+    def test_no_morning_means_no_curve(self):
+        self.assertEqual(recovery_model.cns_intraday(None, [{'end': 1, 'load': 50}]), [])

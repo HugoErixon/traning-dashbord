@@ -190,6 +190,9 @@ class StressHistoryEndpointTests(unittest.TestCase):
         self.assertEqual(body['values'][-1]['morning'], 80)
         self.assertEqual(body['values'][-1]['penalty'], 22)
         self.assertIsNone(body['values'][0]['score'])
+        self.assertEqual(body['today']['date'], date.today().isoformat())
+        self.assertEqual(body['today']['morning'], 80)
+        self.assertEqual(body['today']['score'], 58)
 
 if __name__ == '__main__':
     unittest.main()

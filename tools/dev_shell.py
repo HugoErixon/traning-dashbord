@@ -202,9 +202,22 @@ def mock_cns_history(days=30):
             loads[d.isoformat()] = 60
     dates = [(today - timedelta(days=i)).isoformat() for i in range(days - 1, -1, -1)]
     values = recovery_model.cns_history(rows, loads, dates)
-    values[-1].update(score=mock_today()['readiness'], morning=mock_today()['readiness'], penalty=0, load=0)
+    # Dagens förlopp: vaknade 06:40, ett lugnt pass i morse och ett intervallpass kl 17.
+    midnight = int(time.mktime(today.timetuple())) * 1000
+    hour = 3600 * 1000
+    morning = 88
+    steps = recovery_model.cns_intraday(morning, [
+        {'start': midnight + 7 * hour, 'end': midnight + 7 * hour + 40 * 60000, 'load': 45, 'name': 'Lugnt morgonjogg'},
+        {'start': midnight + 17 * hour, 'end': midnight + 18 * hour + 5 * 60000, 'load': 120, 'name': 'Intervaller 5 × 1 km'},
+    ], chronic_tl=70)
+    now = int(time.time() * 1000)
+    done = [s for s in steps if s['time'] <= now]
+    score = done[-1]['score'] if done else morning
+    values[-1].update(score=score, morning=morning, penalty=morning - score)
+    today_block = {'date': today.isoformat(), 'morning': morning, 'score': score, 'now': now,
+                   'wake': midnight + int(6.67 * hour), 'steps': steps}
     scores = [v['score'] for v in values if v['score'] is not None]
-    return {'days': days, 'avg': round(sum(scores) / len(scores)), 'values': values, 'source': 'trainyze'}
+    return {'today': today_block, 'days': days, 'avg': round(sum(scores) / len(scores)), 'values': values, 'source': 'trainyze'}
 
 
 def mock_activities():
