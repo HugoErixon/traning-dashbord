@@ -45,3 +45,13 @@ nya `plan_styles.py` och `pace_adapt.py`, `build_week()` tar `quality`, `kinds` 
 `/api/training-plan/skeleton` och `PUT /api/plan-style`. I appen: valet av upplägg i
 `traning.js` och skalet i `plan-rum.js`. Se `docs/PLANMOTOR.md` avsnitt 7. Gemini: rebasa innan
 du ändrar i planmotorn.
+
+## 2026-12-01, Codex: animerad morgoncheckning
+
+Den befintliga morgonvyn i `morgon.js` och `morgon.css` öppnas från Start eller
+morgonnotisen, och automatiskt en gång per dag och konto när appen öppnas på
+Start. Alla tre ingångarna väntar på sömn från dagens datum utan reservdata.
+Genvägen ligger under de fyra korten på Start och flyttas till Hälsa när dagens svar sparats. Incheckningen använder fortfarande
+`/api/adaptive-plan/checkin` och kan sparas i simulatorns demoläge.
+Gryningens väder hämtas från Open-Meteo med ungefärlig plats efter tillåtelse
+i webbläsaren. Vädret laddas separat från sömn- och planflödet.

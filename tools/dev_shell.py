@@ -43,6 +43,7 @@ from urllib.parse import parse_qsl, urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+import adaptive_plan
 import pace_adapt
 import plan_adjust
 import plan_calendar
@@ -103,6 +104,8 @@ def plan_week_dow(d):
 MOCK_MOVES = {}
 # Borttagna pass i mockläget, så att de håller sig borta efter omladdning.
 MOCK_DELETED = set()
+MOCK_CHECKINS = adaptive_plan.AdaptivePlanStore()
+MOCK_USER_ID = 2
 
 
 def mock_plan():
@@ -152,7 +155,7 @@ def mock_today():
         'reasons': ['HRV inom baslinjen', 'Sömn 7 h 42 min', 'ACWR 1,05'],
         'signals': [], 'warnings': [], 'confidence': 'high', 'dataQuality': 'good',
         'session': session, 'proposedChange': None, 'readiness': 74,
-        'checkin': {}, 'decisionId': 'mock', 'lastEvaluatedAt': time.time(),
+        'checkin': MOCK_CHECKINS.get_checkin(MOCK_USER_ID, today), 'decisionId': 'mock', 'lastEvaluatedAt': time.time(),
         'coachBriefing': {
             'purpose': 'Höja tröskeln och vänja benen vid 10 km-fart.',
             'execution': 'Jämna intervaller – sista ska kännas som den första. Stanna hellre en rep tidigare än att tappa form.',
@@ -319,7 +322,7 @@ def mock_season():
 
 MOCK_GET = {
     '/api/season-plan': mock_season,
-    '/api/session': lambda: {'authenticated': True, 'username': 'demo', 'userId': 2, 'isAdmin': False,
+    '/api/session': lambda: {'authenticated': True, 'username': 'demo', 'userId': MOCK_USER_ID, 'isAdmin': False,
                              'garminConnected': True, 'stravaConfigured': False, 'stravaConnected': False,
                              'stravaAthlete': None, 'csrfToken': 'dev',
                              'premium': {'active': True, 'source': 'beta', 'features': ['plan_edit']}},
@@ -452,6 +455,15 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(length) or b'{}') if length else {}
         except ValueError:
             body = {}
+        if path == '/api/adaptive-plan/checkin' and self.command == 'POST':
+            try:
+                checkin = MOCK_CHECKINS.save_checkin(MOCK_USER_ID, date.today(), body)
+            except (TypeError, ValueError) as exc:
+                return self._json({'error': str(exc)}, status=400)
+            decision = adaptive_plan.evaluate({
+                'session': mock_today()['session'], 'checkin': checkin,
+            })
+            return self._json({'ok': True, 'checkin': checkin, 'decision': decision})
         if path == '/api/vdot' and self.command == 'PUT':
             try:
                 raw = body.get('vdot')

@@ -197,10 +197,18 @@ class MobileAppTests(unittest.TestCase):
         self.assertIn("register('/app/sw.js', { scope: APP_SW_SCOPE })", app_js)
         self.assertIn("client: 'app'", app_js)
 
+    def test_only_mobile_app_can_request_geolocation(self):
+        for path, directive in (('/app/', 'geolocation=(self)'), ('/', 'geolocation=()')):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertIn(directive, response.headers['Permissions-Policy'])
+
     def test_morning_view_is_reachable_from_start(self):
         html = (ROOT / 'public' / 'app' / 'index.html').read_text(encoding='utf-8')
         app_js = (ROOT / 'public' / 'app' / 'app.js').read_text(encoding='utf-8')
         self.assertIn('id="page-morning"', html)
+        self.assertIn('id="mo-entry-health"', html[html.index('id="page-health-tab"'):html.index('id="health-cards"')])
+        self.assertIn('id="mo-entry-home"', html[html.index('id="st-tiles"'):html.index('id="st-pass"')])
         self.assertIn("morning: 'home'", app_js)
         self.assertLess(html.index('kropp.js?v='), html.index('morgon.js?v='))
 

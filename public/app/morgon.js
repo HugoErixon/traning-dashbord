@@ -1,249 +1,427 @@
-// Morgonsammanfattningen i mobilappen (sidan #page-morning).
-//
-// Morgonnotisen skickas av servern när nattens sömn har synkat
-// (maybe_send_morning_report) och öppnar /app/?vy=morgon. Sidan visar natten,
-// låter användaren checka in och visar dagens pass, omräknat efter
-// incheckningen. Allt är regelbaserat: beslutet kommer från samma
-// /api/today-utvärdering som Idag, och incheckningen sparas till
-// /api/adaptive-plan/checkin som den utvärderingen redan läser.
+// Morgonvyn delar incheckning och träningsbesked med den adaptiva planen.
 (() => {
   const $ = id => document.getElementById(id);
   const esc = value => escapeHtml(String(value ?? ''));
-  const todayIso = () => new Date().toLocaleDateString('sv-SE');
-  const num = (value, digits = 0) => value == null ? '–'
-    : Number(value).toLocaleString(appLocale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
-  const clock = stamp => (stamp && stamp.length >= 16 ? stamp.slice(11, 16) : null);
-  const hm = hours => {
-    if (hours == null) return '–';
-    const total = Math.round(hours * 60);
-    return `${Math.floor(total / 60)} h ${String(total % 60).padStart(2, '0')} min`;
+  const dayKey = () => localDateKey(new Date());
+  const shownKey = () => `trainyze:morning-shown:${currentUsername}`;
+  const page = $('page-morning');
+  let shownDay;
+  let day;
+  let health;
+  let today;
+  let sessions;
+  let areas = [];
+  let checkin = {};
+  let step = 'loading';
+  let saving = false;
+  let loadFailed = false;
+  let opening = false;
+  let loading = null;
+  let completedDay = null;
+  let dailyRequest = null;
+  let openingDaily = null;
+
+  const QUESTIONS = {
+    energy: ['Hur är energin?', [[2, 'Slut'], [4, 'Låg'], [6, 'Okej'], [8, 'Bra'], [10, 'Topp']]],
+    soreness: ['Träningsvärk eller stelhet', [[0, 'Ingen'], [3, 'Lite'], [6, 'Märkbar'], [9, 'Mycket']]],
+    stress: ['Hur mycket stress känner du?', [[2, 'Låg'], [5, 'Normal'], [8, 'Hög']]],
+    pain: ['Smärta eller skada', [[0, 'Ingen'], [3, 'Lätt'], [6, 'Tydlig'], [8, 'Stark']]],
+    illness: ['Sjuk?', [[false, 'Nej'], [true, 'Ja']]],
+    available_minutes: ['Tid för träning i dag', [[null, 'Planerat'], [30, '30 min'], [45, '45 min'], [60, '60 min'], [90, '90 min']]],
   };
 
-  async function getJson(url, options) {
-    const res = await fetch(url, options);
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || appText('Kunde inte hämtas.'));
-    return data;
-  }
-
-  // Svarsalternativen översätts till incheckningens skalor
-  // (adaptive_plan.normalize_checkin): energi och stress 1–10, ömhet och smärta 0–10.
-  const QUESTIONS = [
-    { key: 'energy', label: appText('Energi'), options: [[2, appText('Slut')], [4, appText('Låg')], [6, appText('Okej')], [8, appText('Bra')], [10, appText('Topp')]] },
-    { key: 'soreness', label: appText('Träningsvärk / stelhet'), options: [[0, appText('Ingen')], [3, appText('Lite')], [6, appText('Märkbar')], [9, appText('Mycket')]] },
-    { key: 'stress', label: 'Stress', options: [[2, appText('Låg')], [5, 'Normal'], [8, appText('Hög')]] },
-    { key: 'illness', label: appText('Sjuk?'), options: [[false, appText('Nej')], [true, appText('Ja')]] },
-    { key: 'pain', label: appText('Smärta eller skada'), options: [[0, appText('Ingen')], [3, appText('Lätt')], [6, appText('Tydlig')], [8, appText('Stark')]] },
-    { key: 'available_minutes', label: appText('Tid för träning i dag'), options: [[null, appText('Planerat')], [30, '30 min'], [45, '45'], [60, '60'], [90, '90']] },
-  ];
-
-  let checkin = {};
-  let niggleAreas = [];
-  let activeNiggles = [];
-  let dirty = false;
-
-  async function loadMorning() {
-    const now = new Date();
-    $('mo-date').textContent = now.toLocaleDateString(appLocale, { weekday: 'long', day: 'numeric', month: 'long' });
-    const hour = now.getHours();
-    $('mo-greeting').textContent = hour < 10 ? appText('God morgon') : hour < 18 ? appText('Hej') : appText('God kväll');
-    const [today, sleep, niggles] = await Promise.allSettled([
-      getJson('/api/today'), getJson('/api/sleep?days=21'), getJson('/api/niggles'),
-    ]);
-    const t = today.status === 'fulfilled' ? today.value : null;
-    niggleAreas = niggles.status === 'fulfilled' ? niggles.value.areas || [] : [];
-    activeNiggles = niggles.status === 'fulfilled' ? niggles.value.active || [] : [];
-    renderSleep(sleep.status === 'fulfilled' ? sleep.value : null);
-    if (!dirty) {
-      checkin = { ...(t?.checkin || {}) };
-      renderCheckin();
+  async function getJson(url, options = {}) {
+    const response = await fetch(url, { cache: 'no-store', ...options });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.code === 'dev_readonly' ? appText('Betan är skrivskyddad i den här simulatorn.') :
+        appText('Incheckningen kunde inte sparas. Försök igen.'));
     }
-    renderPlan(t);
-    renderLead(t, sleep.status === 'fulfilled' ? sleep.value : null);
+    return response.json();
   }
 
-  // Natten till i dag, men bara om den har sömn: synken kan skapa dagens rad
-  // i historiken innan klockan har lämnat ifrån sig natten.
-  function lastNight(data) {
-    const night = (data?.nights || [])[0];
-    return night && night.date === todayIso() && night.sleep_hours != null ? night : null;
+  function placeEntry(date) {
+    const complete = completedDay === date;
+    const slot = $(complete ? 'mo-entry-health' : 'mo-entry-home');
+    const card = $('mo-entry-card');
+    if (card.parentElement === slot) return;
+    card.querySelector('.mo-entry-icon').textContent = complete ? '✓' : '☀';
+    $('mo-entry-detail').textContent = appText(complete ? 'Dagens svar sparade' : 'Hur känns kroppen idag?');
+    $('mo-entry-status').textContent = '';
+    slot.append(card);
   }
 
-  function latestNight(data) {
-    return (data?.nights || []).find(n => n.sleep_hours != null) || null;
+  function loadDaily(date) {
+    if (dailyRequest?.date === date) return dailyRequest.promise;
+    const promise = getJson('/api/today').then(payload => {
+      if (payload?.date !== date) return null;
+      if (date === dayKey() && Object.keys(payload.checkin || {}).length) {
+        completedDay = date;
+        placeEntry(date);
+      }
+      return payload;
+    }).finally(() => {
+      if (dailyRequest?.promise === promise) dailyRequest = null;
+    });
+    dailyRequest = { date, promise };
+    return promise;
   }
 
-  function renderLead(t, sleep) {
-    const night = lastNight(sleep);
-    const bits = [];
-    if (night) bits.push(appText`Du sov ${hm(night.sleep_hours)}`);
-    else bits.push(appText('Nattens sömn har inte synkat från klockan än'));
-    if (t?.readiness != null) bits.push(`beredskap ${t.readiness}`);
-    const has = Object.values(t?.checkin || {}).some(v => v !== null && v !== '' && v !== false);
-    $('mo-lead').textContent = bits.join(', ') + '. ' + (has ? appText('Du har checkat in i dag.') : appText('Checka in så anpassas dagens pass efter hur du mår.'));
+  function syncedSleep(data, date) {
+    const sleep = data?.sleep;
+    const sourceDate = sleep?.sourceDate || data?.sourceDate || data?.date;
+    return !data?.fallback && !sleep?.fallback && sourceDate === date && Number(sleep?.totalSec) > 0;
   }
 
-  function renderSleep(data) {
-    const body = $('mo-sleep-body');
-    const night = lastNight(data);
-    const note = $('mo-sleep-note');
-    if (!night) {
-      const prev = latestNight(data);
-      note.textContent = '';
-      body.innerHTML = appMarkup`<p class="sl-empty">Natten har inte synkat än. Öppna Garmin Connect på telefonen så kommer den inom en kvart.${
-        prev ? appText` Senaste natten (${esc(new Date(prev.date + 'T12:00:00').toLocaleDateString(appLocale, { day: 'numeric', month: 'short' }))}): ${esc(hm(prev.sleep_hours))}, sömnpoäng ${esc(prev.sleep_score ?? '–')}.` : ''}</p>`;
+  function renderHeader() {
+    const now = new Date();
+    const date = $('mo-date');
+    date.dateTime = day;
+    date.textContent = now.toLocaleDateString(appLocale, { weekday: 'long', day: 'numeric', month: 'long' });
+    $('mo-greeting').textContent = appText(now.getHours() < 12 ? 'God morgon' : 'Din dag');
+    const synced = syncedSleep(health, day);
+    page.querySelector('.mo-hero').classList.toggle('is-synced', synced);
+    if (!synced) {
+      $('mo-sleep').textContent = appText('Väntar på nattens sömn');
       return;
     }
-    const trends = data.summary?.trends || {};
-    const avgH = trends.sleep_hours?.average;
-    const avgScore = trends.sleep_score?.average;
-    const start = clock(night.sleep_start), end = clock(night.sleep_end);
-    note.textContent = start && end ? `${start}–${end}` : '';
-    const diff = avgH != null ? night.sleep_hours - avgH : null;
-    const vs = diff == null ? '' : Math.abs(diff) < 0.25 ? appText('som vanligt')
-      : `${diff > 0 ? '+' : '−'}${hm(Math.abs(diff))} mot ditt snitt`;
-    const tonight = data.tonight?.night?.bedtime;
-    const facts = [
-      [appText('Sömnpoäng'), night.sleep_score ?? '–', avgScore != null ? `snitt ${num(avgScore)}` : ''],
-      [appText('Djupsömn'), night.deep_pct != null ? `${night.deep_pct} %` : '–', appText('mål 15–25 %')],
-      ['REM', night.rem_pct != null ? `${night.rem_pct} %` : '–', appText('mål 20–25 %')],
-      ['HRV', night.hrv_avg != null ? `${night.hrv_avg} ms` : '–', ''],
-      [appText('Vilopuls'), night.resting_hr != null ? `${night.resting_hr} bpm` : '–', ''],
-      ['Body Battery', night.body_battery ?? '–', ''],
-    ];
-    body.innerHTML = `<div class="mo-sleep-top"><strong>${esc(hm(night.sleep_hours))}</strong><span>${esc(vs)}</span></div>
-      <div class="mo-facts">${facts.map(([label, value, sub]) =>
-        `<div><span>${esc(label)}</span><strong>${esc(value)}</strong>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`).join('')}</div>
-      ${tonight ? appMarkup`<p class="mo-tonight">I kväll: lägg dig runt <strong>${esc(tonight)}</strong> för att få din sömn.</p>` : ''}`;
+    const minutes = Math.round(health.sleep.totalSec / 60);
+    $('mo-sleep').textContent = appText`${Math.floor(minutes / 60)} h ${minutes % 60} min sömn i natt`;
   }
 
-  function renderCheckin() {
-    const form = $('mo-checkin-form');
-    if (!form) return;
-    const rows = QUESTIONS.map(q => `<div class="mo-q">
-        <span class="mo-q-label">${esc(q.label)}</span>
-        <div class="mo-q-options">${q.options.map(([value, text]) =>
-          `<button type="button" class="bd-chip${checkin[q.key] === value || (value === null && checkin[q.key] == null && q.key === 'available_minutes') ? ' is-active' : ''}" data-morgon="pick" data-key="${q.key}" data-value="${esc(JSON.stringify(value))}">${esc(text)}</button>`).join('')}</div>
-      </div>`);
-    const symptoms = checkin.illness ? appMarkup`<label class="mo-text">Symtom<input type="text" maxlength="300" data-morgon-field="illness_symptoms" value="${esc(checkin.illness_symptoms || '')}" placeholder="t.ex. feber, halsont, förkyld"></label>` : '';
-    const area = checkin.pain > 0 ? appMarkup`<label class="mo-text">Var?<select data-morgon-field="pain_area"><option value="">Välj område</option>${
-      niggleAreas.map(a => `<option value="${esc(a.key)}"${[a.key, a.sourceLabel || a.label].includes(checkin.pain_area) ? ' selected' : ''}>${esc(a.label)}</option>`).join('')}</select>
-      <small>Sparas också som en känning, så att styrkeprogrammet tar hänsyn.</small></label>` : '';
-    const niggles = activeNiggles.length
-      ? appMarkup`<p class="mo-niggles">Aktiva känningar: ${activeNiggles.map(n => `${esc(n.label)} ${esc(n.severity)}/10`).join(', ')} · <button type="button" class="ov-link" data-action="goto" data-page="niggles">Uppdatera</button></p>`
-      : '';
-    form.innerHTML = rows.slice(0, 4).join('') + symptoms + rows[4] + area + niggles + rows[5]
-      + appMarkup`<label class="mo-text">Något mer?<input type="text" maxlength="1000" data-morgon-field="note" value="${esc(checkin.note || '')}" placeholder="t.ex. sov dåligt, lång arbetsdag"></label>`;
-    $('mo-checkin-note').textContent = Object.keys(checkin).length ? appText('Ändra om något har ändrats') : '';
+  function renderPlan() {
+    const root = $('mo-plan-body');
+    if (!today && sessions == null) {
+      root.textContent = appText(loadFailed ? 'Dagens plan kunde inte hämtas.' : 'Laddar…');
+      return;
+    }
+    const plan = sessions ?? (today?.session ? [today.session] : []);
+    root.innerHTML = plan.length ? plan.map(session => {
+      const meta = [
+        session.km > 0 ? `${Number(session.km).toLocaleString(appLocale)} km` : '',
+        session.estimated_minutes ? `≈ ${session.estimated_minutes} min` : '',
+      ].filter(Boolean).join(' · ');
+      return `<div class="mo-session"><strong>${esc(session.displayTitle || session.title || appText('Dagens pass'))}</strong>${meta ? `<small>${esc(meta)}</small>` : ''}</div>`;
+    }).join('') : appMarkup('<strong class="mo-rest">Ingen träning planerad</strong>');
+    if (step === 'done' && today?.headline && plan.length) {
+      root.insertAdjacentHTML('beforeend', `<p class="mo-verdict">${esc(today.headline)}</p>`);
+    }
   }
 
-  const ACTION_TONE = { keep: 'good', no_session: 'neutral', reduce: 'watch', reschedule: 'watch', rest: 'bad' };
-  const ACTION_LABEL = { keep: appText('Enligt plan'), no_session: appText('Vilodag'), reduce: appText('Lättare'), reschedule: appText('Flytta'), rest: appText('Vila') };
-
-  function renderPlan(t) {
-    const body = $('mo-plan-body');
-    const pill = $('mo-plan-pill');
-    if (!t) { body.innerHTML = appMarkup('<p class="sl-empty">Dagens plan kunde inte hämtas.</p>'); return; }
-    pill.textContent = ACTION_LABEL[t.action] || '';
-    pill.dataset.tone = ACTION_TONE[t.action] || '';
-    const s = t.session;
-    const brief = t.coachBriefing || {};
-    const change = t.proposedChange;
-    const changeText = !change ? '' : change.action === 'reduce'
-      ? appText`Förslag: kör ${change.km ? num(change.km, 1) + ' km' : appText('kortare')} och lugnt i stället.`
-      : change.action === 'reschedule' ? appText`Förslag: flytta passet till ${esc(change.suggestedDate || appText('i morgon'))}.`
-      : change.action === 'rest' ? appText('Förslag: stryk dagens pass.') : '';
-    const meta = s ? [s.km ? `${num(s.km, s.km % 1 ? 1 : 0)} km` : '', s.estimated_minutes ? `ca ${s.estimated_minutes} min` : '']
-      .filter(Boolean).join(' · ') : '';
-    body.innerHTML = `
-      ${s ? `<div class="mo-session"><strong>${esc(s.displayTitle || s.title || appText('Dagens pass'))}</strong>${meta ? `<span>${esc(meta)}</span>` : ''}</div>` : ''}
-      <p class="mo-verdict"><strong>${esc(t.headline || t.summary || '')}</strong> ${esc(t.detail || '')}</p>
-      ${changeText ? `<p class="mo-change">${changeText}</p>` : ''}
-      ${(t.warnings || []).map(w => `<p class="mo-warning">${esc(w)}</p>`).join('')}
-      ${s && brief.execution ? appMarkup`<dl class="mo-brief">
-        ${brief.purpose ? appMarkup`<dt>Syfte</dt><dd>${esc(brief.purpose)}</dd>` : ''}
-        <dt>Utförande</dt><dd>${esc(brief.execution)}</dd>
-        ${brief.rpe ? appMarkup`<dt>Ansträngning</dt><dd>${esc(brief.rpe)}</dd>` : ''}
-      </dl>` : ''}
-      ${(t.reasons || []).length ? `<ul class="mo-reasons">${t.reasons.slice(0, 3).map(r => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}`;
+  function question(key) {
+    const [label, options] = QUESTIONS[key];
+    return `<fieldset class="mo-question"><legend>${esc(appText(label))}</legend>
+      <div class="mo-options">${options.map(([value, name]) =>
+        `<label class="mo-option"><input type="radio" name="${key}" value="${JSON.stringify(value)}"${(checkin[key] === value || (value === null && checkin[key] == null)) ? ' checked' : ''}>
+          <span>${esc(appText(name))}</span></label>`
+      ).join('')}</div></fieldset>`;
   }
 
-  async function saveCheckin() {
-    const msg = $('mo-checkin-msg');
-    const form = $('mo-checkin-form');
-    form.querySelectorAll('[data-morgon-field]').forEach(el => { checkin[el.dataset.morgonField] = el.value.trim(); });
-    const area = niggleAreas.find(a => a.key === checkin.pain_area);
-    const payload = {
-      energy: checkin.energy ?? null, soreness: checkin.soreness ?? null, stress: checkin.stress ?? null,
-      pain: checkin.pain ?? null, available_minutes: checkin.available_minutes ?? null,
-      illness: checkin.illness === true, illness_symptoms: checkin.illness ? checkin.illness_symptoms || '' : '',
-      pain_area: checkin.pain > 0
-        ? (area?.sourceLabel || area?.label || checkin.pain_area || '')
-        : '',
-      note: checkin.note || '',
-    };
-    msg.textContent = appText('Sparar…');
+  function details() {
+    const areaOptions = areas.map(area => {
+      const value = area.sourceLabel || area.label;
+      return `<option value="${esc(value)}"${value === checkin.pain_area ? ' selected' : ''}>${esc(area.label)}</option>`;
+    }).join('');
+    const painField = areas.length
+      ? appMarkup`<select name="pain_area"><option value="">Välj område</option>${areaOptions}</select>`
+      : `<input name="pain_area" maxlength="100" value="${esc(checkin.pain_area)}">`;
+    return appMarkup`<details class="mo-details">
+      <summary>Smärta, sjukdom eller anteckning</summary>
+      ${question('pain')}
+      <label class="mo-field" id="mo-pain-area"${checkin.pain > 0 ? '' : ' hidden'}>Var känns det?${painField}</label>
+      ${question('illness')}
+      <label class="mo-field" id="mo-symptoms"${checkin.illness ? '' : ' hidden'}>Symtom
+        <input name="illness_symptoms" maxlength="300" value="${esc(checkin.illness_symptoms)}">
+      </label>
+      ${question('available_minutes')}
+      <label class="mo-field">Anteckning<textarea name="note" rows="2" maxlength="1000">${esc(checkin.note)}</textarea></label>
+    </details>`;
+  }
+
+  function renderStep(focus = false) {
+    $('mo-progress').hidden = !['body', 'mind'].includes(step);
+    $('mo-progress').dataset.step = step;
+    $('mo-status').textContent = '';
+    const root = $('mo-step');
+    root.dataset.stage = step;
+    if (step === 'loading') {
+      root.innerHTML = appMarkup('<h3 id="mo-step-title">Morgoncheckning</h3><p>Laddar…</p>');
+    } else if (step === 'error') {
+      root.innerHTML = appMarkup`<h3 id="mo-step-title" tabindex="-1">Incheckningen kunde inte hämtas.</h3>
+        <button class="mo-primary" type="button" data-mo="retry">Försök igen</button>`;
+    } else if (step === 'body') {
+      root.innerHTML = appMarkup`<h3 id="mo-step-title" tabindex="-1">Hur känns kroppen?</h3>
+        ${question('energy')}${question('soreness')}
+        <div class="mo-actions"><button class="mo-primary" type="button" data-mo="next">Fortsätt <span aria-hidden="true">→</span></button></div>`;
+    } else if (step === 'mind') {
+      root.innerHTML = appMarkup`<h3 id="mo-step-title" tabindex="-1">Hur mår du idag?</h3>
+        ${question('stress')}${details()}
+        <div class="mo-actions">
+          <button class="mo-secondary" type="button" data-mo="back">Tillbaka</button>
+          <button class="mo-primary" type="button" data-mo="save">Spara incheckningen</button>
+        </div>`;
+    } else {
+      root.innerHTML = appMarkup`<div class="mo-check" aria-hidden="true">✓</div>
+        <h3 id="mo-step-title" tabindex="-1">Du har checkat in</h3>
+        <p>Dina svar är sparade för idag.</p>
+        <button class="mo-secondary" type="button" data-mo="edit">Ändra mina svar</button>`;
+    }
+    if (focus) $('mo-step-title').focus({ preventScroll: true });
+  }
+
+  const weatherButton = $('mo-weather-enable');
+  const weatherStatus = $('mo-weather-status');
+  const hero = page.querySelector('.mo-hero');
+  let weatherLoading = false;
+  let weatherLoadedAt = 0;
+  let locationAllowed = false;
+
+  function weatherScene({ weather_code: code, is_day: daylight }) {
+    if (code === 0 || code === 1) return daylight === 0 ? ['night', 'Klart'] : ['sun', 'Soligt'];
+    if (code === 2) return daylight === 0 ? ['cloud', 'Växlande molnighet'] : ['partly', 'Växlande molnighet'];
+    if (code === 3) return ['cloud', 'Mulet'];
+    if (code === 45 || code === 48) return ['fog', 'Dimma'];
+    if ((code >= 71 && code <= 77) || code === 85 || code === 86) return ['snow', 'Snö'];
+    if (code >= 95 && code <= 99) return ['rain', 'Åska'];
+    if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return ['rain', 'Regn'];
+    return null;
+  }
+
+  async function loadWeather(requestLocation = false) {
+    if (weatherLoading || Date.now() - weatherLoadedAt < 10 * 60_000 || !navigator.geolocation) return;
+    weatherLoading = true;
     try {
-      await getJson('/api/adaptive-plan/checkin', {
+      if (!requestLocation && !locationAllowed) {
+        const permission = await navigator.permissions?.query({ name: 'geolocation' }).catch(() => null);
+        if (permission?.state !== 'granted') return;
+      }
+      weatherButton.disabled = true;
+      weatherStatus.textContent = appText('Hämtar väder…');
+      const position = await new Promise((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 6000, maximumAge: 5 * 60_000 });
+      });
+      locationAllowed = true;
+      const params = new URLSearchParams({
+        latitude: position.coords.latitude.toFixed(2),
+        longitude: position.coords.longitude.toFixed(2),
+        current: 'weather_code,is_day,temperature_2m',
+        forecast_days: '1',
+      });
+      const response = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`, {
+        cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(6000),
+      });
+      if (!response.ok) throw new Error();
+      const { current } = await response.json();
+      const scene = current && weatherScene(current);
+      if (!scene) throw new Error();
+      const [style, label] = scene;
+      hero.dataset.weather = style;
+      const temp = current.temperature_2m;
+      weatherStatus.textContent = Number.isFinite(temp) ?
+        `${appText(label)} · ${Math.round(temp).toLocaleString(appLocale)} °C` : appText(label);
+      weatherButton.hidden = true;
+      weatherLoadedAt = Date.now();
+    } catch (error) {
+      delete hero.dataset.weather;
+      weatherButton.hidden = false;
+      weatherStatus.textContent = appText([1, 2, 3].includes(error.code) ?
+        'Platsen kunde inte hämtas.' : 'Vädret kunde inte hämtas.');
+    } finally {
+      weatherButton.disabled = false;
+      weatherLoading = false;
+    }
+  }
+
+  weatherButton.hidden = !navigator.geolocation;
+  weatherButton.addEventListener('click', () => loadWeather(true));
+
+  function loadMorning() {
+    loadWeather();
+    const date = dayKey();
+    if (loading) return loading;
+    if (day === date && !loadFailed && step !== 'loading') {
+      renderHeader();
+      return;
+    }
+    if (day !== date) {
+      day = date;
+      today = null;
+      sessions = null;
+      areas = [];
+      checkin = {};
+    }
+    step = 'loading';
+    loadFailed = false;
+    renderHeader();
+    renderPlan();
+    renderStep();
+    const { week, dow } = getISOWeekInfo();
+    loading = Promise.allSettled([
+      openingDaily ?? loadDaily(date), fetch('/api/plan').then(res => res.ok ? res.json() : null),
+      syncedSleep(health, date) ? health : getJson('/api/health'), getJson('/api/niggles'),
+    ]).then(([daily, plan, sleep, niggles]) => {
+      if (sleep.value) health = sleep.value;
+      today = daily.value || null;
+      sessions = plan.value?.sessions?.filter(s => s.week === week && s.dow === dow &&
+        s.status === 'planned' && s.type !== 'rest') ?? null;
+      areas = niggles.value?.areas || [];
+      checkin = { ...today?.checkin };
+      loadFailed = !today;
+      step = loadFailed ? 'error' : Object.keys(checkin).length ? 'done' : 'body';
+      renderHeader();
+      renderPlan();
+      renderStep();
+    }).finally(() => { loading = null; });
+    return loading;
+  }
+
+  async function save(button) {
+    if (saving || day !== dayKey()) {
+      if (!saving) loadMorning();
+      return;
+    }
+    if (!['energy', 'soreness', 'stress', 'pain', 'illness', 'available_minutes', 'note'].some(key =>
+      checkin[key] != null && checkin[key] !== '')) {
+      $('mo-status').textContent = appText('Välj minst ett svar för att spara.');
+      return;
+    }
+    saving = true;
+    const controls = [...page.querySelectorAll('#mo-step input, #mo-step select, #mo-step textarea, #mo-step button')];
+    controls.forEach(control => { control.disabled = true; });
+    $('mo-status').textContent = appText('Sparar…');
+    try {
+      const payload = {
+        ...checkin,
+        pain_area: checkin.pain > 0 ? checkin.pain_area || '' : '',
+        illness_symptoms: checkin.illness ? checkin.illness_symptoms || '' : '',
+      };
+      const result = await getJson('/api/adaptive-plan/checkin', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
       });
-      // En smärta med område blir också en känning, som styrkeprogrammet läser.
-      if (checkin.pain > 0 && niggleAreas.some(a => a.key === checkin.pain_area)) {
-        await getJson('/api/niggles', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ area: checkin.pain_area, severity: checkin.pain, note: appText('Från morgonincheckningen') }),
-        });
+      if (result.ok !== true) throw new Error(appText('Incheckningen kunde inte sparas. Försök igen.'));
+      checkin = result.checkin || payload;
+      completedDay = day;
+      placeEntry(dayKey());
+      const area = areas.find(item => (item.sourceLabel || item.label) === payload.pain_area);
+      let niggleFailed = false;
+      if (payload.pain > 0 && area) {
+        try {
+          await getJson('/api/niggles', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ area: area.key, severity: payload.pain, note: appText('Från morgonincheckningen') }),
+          });
+        } catch {
+          niggleFailed = true;
+        }
       }
-      dirty = false;
-      msg.textContent = appText('Sparat. Dagens plan är omräknad.');
-      await loadMorning();
+      if (result.decision) today = { ...today, ...result.decision };
+      step = 'done';
+      renderPlan();
+      renderStep(page.classList.contains('active'));
+      if (niggleFailed) $('mo-status').textContent = appText('Incheckningen sparades. Känningen kunde inte loggas.');
     } catch (error) {
-      msg.textContent = error.message;
+      $('mo-status').textContent = error instanceof TypeError ?
+        appText('Incheckningen kunde inte sparas. Försök igen.') : error.message;
+      controls.forEach(control => { control.disabled = false; });
+      if (page.classList.contains('active')) button.focus({ preventScroll: true });
+    } finally {
+      saving = false;
     }
   }
 
-  document.addEventListener('click', event => {
-    const trigger = event.target.closest('[data-morgon]');
-    if (!trigger) return;
-    if (trigger.dataset.morgon === 'pick') {
-      const key = trigger.dataset.key;
-      const value = JSON.parse(trigger.dataset.value);
-      checkin[key] = checkin[key] === value && key !== 'available_minutes' ? null : value;
-      dirty = true;
-      $('mo-checkin-msg').textContent = appText('Inte sparat');
-      renderCheckin();
-    } else if (trigger.dataset.morgon === 'save') {
-      saveCheckin();
+  page.addEventListener('click', event => {
+    const button = event.target.closest('[data-mo]');
+    if (!button) return;
+    switch (button.dataset.mo) {
+      case 'next': step = 'mind'; break;
+      case 'back':
+      case 'edit': step = 'body'; break;
+      case 'retry': loadMorning(); return;
+      case 'save': save(button); return;
+      default: return;
     }
+    renderStep(true);
   });
 
-  // Fritextfälten skrivs in direkt så att de överlever en omritning.
-  document.addEventListener('input', event => {
-    const field = event.target.dataset?.morgonField;
-    if (!field) return;
-    checkin[field] = event.target.value;
-    dirty = true;
-    $('mo-checkin-msg').textContent = appText('Inte sparat');
+  page.addEventListener('input', ({ target }) => {
+    if (!target.name) return;
+    checkin[target.name] = target.type === 'radio' ? JSON.parse(target.value) : target.value;
+    if (target.name === 'pain') $('mo-pain-area').hidden = !(checkin.pain > 0);
+    if (target.name === 'illness') $('mo-symptoms').hidden = !checkin.illness;
   });
 
-  // ─── Öppna rätt vy från en notis ──────────────────────────────
-  function openFromUrl(href) {
-    const url = new URL(href, location.origin);
-    const view = url.searchParams.get('vy');
-    if (view === 'morgon') { goto('morning'); return true; }
-    return false;
+  function alreadyShown(date) {
+    try { return shownDay === date || localStorage.getItem(shownKey()) === date; }
+    catch { return shownDay === date; }
   }
 
+  function markShown(date) {
+    shownDay = date;
+    try { localStorage.setItem(shownKey(), date); } catch { /* private browsing */ }
+  }
 
-  // Appen var redan öppen: service workern skickar länken hit.
+  function canOpen(date, explicit) {
+    if (sessionExpired || document.hidden || !currentUsername || date !== dayKey()) return false;
+    if (explicit) return true;
+    return completedDay !== date && !alreadyShown(date) && $('page-home').classList.contains('active') &&
+      !document.querySelector('dialog[open], #goal-modal, .activity-overlay.is-open');
+  }
+
+  function onOpen(explicit = false) {
+    const date = dayKey();
+    placeEntry(date);
+    const daily = authReady.then(() => loadDaily(date)).catch(() => null);
+    openAfterSync(explicit, null, daily);
+  }
+
+  async function openAfterSync(explicit = false, status = null, daily = null) {
+    const date = dayKey();
+    if (opening || !canOpen(date, explicit)) return;
+    opening = true;
+    try {
+      const fresh = await getJson('/api/health');
+      if (!syncedSleep(fresh, date)) {
+        if (status) status.textContent = appText('Väntar på nattens sömn');
+        return;
+      }
+      const dailyPayload = daily ? await daily : null;
+      if (!canOpen(date, explicit)) return;
+      if (status) status.textContent = '';
+      openingDaily = dailyPayload;
+      health = fresh;
+      markShown(date);
+      goto('morning');
+      $('mo-greeting').focus({ preventScroll: true });
+    } catch {
+      if (status) status.textContent = appText('Sömndata kunde inte hämtas. Försök igen.');
+      // Nästa öppning gör ett nytt försök. Ett fel får aldrig täcka Start.
+    } finally {
+      openingDaily = null;
+      opening = false;
+    }
+  }
+
+  function isMorningLink(href) {
+    return new URL(href, location.origin).searchParams.get('vy') === 'morgon';
+  }
+
   navigator.serviceWorker?.addEventListener('message', event => {
     if (event.data?.type !== 'open-url') return;
-    if (!openFromUrl(event.data.url)) location.href = event.data.url;
+    if (isMorningLink(event.data.url)) authReady.then(() => openAfterSync(true));
+    else location.href = event.data.url;
   });
 
+  $('mo-entry').addEventListener('click', () => openAfterSync(true, $('mo-entry-status')));
   window.loadMorning = loadMorning;
-
-  // Appen startades från notisen: /app/?vy=morgon. Körs sist så att
-  // loadMorning finns när goto() anropar den.
-  if (openFromUrl(location.href)) history.replaceState(null, '', location.pathname);
+  authReady.then(() => {
+    const url = new URL(location.href);
+    const explicit = isMorningLink(url.href);
+    if (explicit) {
+      url.searchParams.delete('vy');
+      history.replaceState(null, '', url);
+    }
+    onOpen(explicit);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) onOpen(); });
+    window.addEventListener('pageshow', event => { if (event.persisted) onOpen(); });
+  });
 })();
