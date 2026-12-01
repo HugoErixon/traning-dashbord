@@ -181,9 +181,11 @@
     <div class="page" id="page-strength-tab">
       <div class="page-header"><h2>Styrka</h2></div>
       <section class="sy-home" aria-label="Styrkan i korthet">
-        <div class="st-tiles" id="sy-tiles"></div>
-        <div class="st-pass" id="sy-next" role="button" tabindex="0" data-action="goto" data-page="stprogram" aria-label="Öppna veckans program"></div>
-        <button type="button" class="sy-log-btn" data-action="goto" data-page="strength">+ Logga ett styrkepass</button>
+        <div class="st-goal sy-dev" id="sy-dev" role="button" tabindex="0" data-action="goto" data-page="stprogress" aria-label="Öppna utvecklingen"><span class="st-pass-kicker">Styrkeutveckling</span><p class="sy-muted">Laddar…</p></div>
+        <div class="st-pass" id="sy-next" role="button" tabindex="0" data-action="goto" data-page="stpass" aria-label="Öppna nästa styrkepass"></div>
+        <h3 class="sy-section">Hur det går</h3>
+        <div class="sy-how" id="sy-how"></div>
+        <button type="button" class="sy-log-btn" data-action="goto" data-page="stpass">+ Logga ett styrkepass</button>
       </section>
     </div>
 
@@ -254,6 +256,31 @@
     </div>
 
     <!-- STYRKANS RUM (styrka.js, styrka.css): öppnas från rutorna på Styrka. -->
+    <div class="page sd-page" id="page-stpass">
+      <header class="sd-head"><span class="sd-kicker" id="sy-pass-kicker">Styrka</span><h2 id="sy-pass-title">Passet</h2></header>
+      <div id="sy-pass"></div>
+      <section class="st-log" id="st-log" aria-labelledby="st-log-title">
+        <div class="st-log-head">
+          <div>
+            <h3 class="st-log-title" id="st-log-title">Dagens pass</h3>
+            <p class="st-log-sub" id="st-log-sub">Laddar…</p>
+          </div>
+          <div class="st-rest" id="st-rest" role="timer" aria-live="off" hidden>
+            <span>Vila</span><strong id="st-rest-time">0:00</strong>
+          </div>
+        </div>
+        <div class="st-planned" id="st-planned" hidden></div>
+        <div class="st-exercises" id="st-exercises"></div>
+        <form class="st-add" id="st-add-form" autocomplete="off">
+          <label class="sr-only" for="st-add-name">Övning</label>
+          <input id="st-add-name" list="st-exercise-names" maxlength="80" placeholder="Lägg till övning, t.ex. Bänkpress" enterkeyhint="done">
+          <button type="submit" class="st-add-btn">Lägg till</button>
+          <datalist id="st-exercise-names"></datalist>
+        </form>
+        <div class="st-quick" id="st-quick" aria-label="Senaste övningar"></div>
+        <p class="st-msg" id="st-msg" role="status"></p>
+      </section>
+    </div>
     <div class="page sd-page" id="page-stprogram">
       <header class="sd-head"><span class="sd-kicker">Styrka</span><h2>Veckans program</h2><p>Passen och vikterna planmotorn föreslår för fasen du är i.</p></header>
       <div id="sy-program"><p class="sy-muted">Hämtar…</p></div>
@@ -1216,31 +1243,7 @@
       </div>
       <section class="st-program" id="st-program" aria-live="polite"><p class="st-log-sub">Laddar programmet…</p></section>
 
-      <div class="section-header">
-        <span class="section-header-label">Dagens pass</span>
-        <span class="section-header-note" id="st-today-note">Sparas direkt när du loggar ett set</span>
-      </div>
-      <section class="st-log" id="st-log" aria-labelledby="st-log-title">
-        <div class="st-log-head">
-          <div>
-            <h3 class="st-log-title" id="st-log-title">Dagens pass</h3>
-            <p class="st-log-sub" id="st-log-sub">Laddar…</p>
-          </div>
-          <div class="st-rest" id="st-rest" role="timer" aria-live="off" hidden>
-            <span>Vila</span><strong id="st-rest-time">0:00</strong>
-          </div>
-        </div>
-        <div class="st-planned" id="st-planned" hidden></div>
-        <div class="st-exercises" id="st-exercises"></div>
-        <form class="st-add" id="st-add-form" autocomplete="off">
-          <label class="sr-only" for="st-add-name">Övning</label>
-          <input id="st-add-name" list="st-exercise-names" maxlength="80" placeholder="Lägg till övning, t.ex. Bänkpress" enterkeyhint="done">
-          <button type="submit" class="st-add-btn">Lägg till</button>
-          <datalist id="st-exercise-names"></datalist>
-        </form>
-        <div class="st-quick" id="st-quick" aria-label="Senaste övningar"></div>
-        <p class="st-msg" id="st-msg" role="status"></p>
-      </section>
+      <button type="button" class="sd-more" data-action="goto" data-page="stpass"><span>Logga dagens pass</span><b>›</b></button>
 
       <div class="section-header">
         <span class="section-header-label">Utveckling</span>

@@ -1,13 +1,14 @@
-// Styrka-fliken i mobilappen: fyra rutor överst (samma st-* som startsidan),
-// nästa styrkepass och fyra rum:
-//   Veckan  → page-stprogram   veckans program (pass A/B med vikter och skäl)
-//   Senast  → page-stlog       de loggade passen
-//   Volym   → page-stprogress  volym per vecka och utvecklingen per övning
-//   Rekord  → page-strecords   rekord och bästa lyft per övning
+// Styrka-fliken i mobilappen: styrkeutvecklingen överst, nästa styrkepass,
+// "Hur det går" och rummen:
+//   Nästa pass → page-stpass       passet med övningarna och loggningen set för set
+//   Veckan     → page-stprogram    veckans program (pass A/B med vikter)
+//   Senast     → page-stlog        de loggade passen
+//   Volym      → page-stprogress   volym per vecka och utvecklingen per övning
+//   Rekord     → page-strecords    rekord och bästa lyft per övning
 //
-// Data: /api/strength/overview (loggade pass, e1RM, rekord), /api/strength/program
+// Data: /api/strength/overview (loggade pass, e1RM, rekord, styrkeindex), /api/strength/program
 // (veckans pass från planmotorn) och /api/season-plan (antal styrkepass i veckan).
-// Allt är regelbaserat. Loggningen sker på den gamla styrkesidan (goto('strength')).
+// Allt är regelbaserat. Själva loggningen (#st-log) ritas av app.js, på passidan.
 (() => {
   const $ = id => document.getElementById(id);
   const esc = value => escapeHtml(String(value ?? ''));
@@ -16,6 +17,7 @@
   const shortDate = iso => new Date(iso + 'T12:00').toLocaleDateString(appLocale, { day: 'numeric', month: 'short' });
   const weekday = iso => new Date(iso + 'T12:00').toLocaleDateString(appLocale, { weekday: 'short' });
   const daysBetween = (a, b) => Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 86400000);
+  const shortTitle = title => String(title || '').replace(/^(?:Styrka|Strength) [A-Z] · /, '');
   const LOAD = { heavy: appText('Tungt'), moderate: appText('Måttligt'), light: appText('Lätt'), maintenance: appText('Underhåll'), none: appText('Vila') };
 
   async function getJson(url) {
@@ -117,53 +119,121 @@
     return sessions[oldestIdx];
   }
 
-  // ─── Rutorna ──────────────────────────────────────────────────
+  // ─── Styrkeutvecklingen ───────────────────────────────────────
+  // Indexet räknas i servern (strength_overview.strength_index): medianen av
+  // hur mycket starkare varje lyft är än i periodens början.
 
-  function ring(share) {
-    const r = 26, c = 2 * Math.PI * r, f = Math.max(0, Math.min(1, share || 0));
-    return `<svg class="st-ring" viewBox="0 0 64 64" aria-hidden="true"><circle class="st-track" cx="32" cy="32" r="${r}"/>
-      <circle class="st-prog" cx="32" cy="32" r="${r}" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${(c * (1 - f)).toFixed(1)}"
-        transform="rotate(-90 32 32)"/></svg>`;
+  const DEV_PERIODS = [[90, appText('3 mån')], [180, appText('6 mån')]];
+  let devDays = 180;
+  const devCache = new Map();
+  const signed = (n, digits = 0) => !ok(n) ? '–' : (n > 0 ? '+' : n < 0 ? '−' : '±') + num(Math.abs(n), digits);
+  const changeTone = n => !ok(n) ? 'none' : n >= 2 ? 'good' : n <= -2 ? 'watch' : 'none';
+
+  function devChart(weeks) {
+    if (weeks.length < 2) return '';
+    const W = 320, H = 70, pad = 4;
+    const vals = weeks.map(w => w.change);
+    const lo = Math.min(-5, ...vals), hi = Math.max(5, ...vals);
+    const x = i => i / (weeks.length - 1) * W;
+    const y = v => pad + (1 - (v - lo) / (hi - lo)) * (H - 2 * pad);
+    const pts = weeks.map((w, i) => `${x(i).toFixed(1)},${y(w.change).toFixed(1)}`);
+    const last = weeks.length - 1;
+    return `<svg class="sy-dev-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+      <defs><linearGradient id="sy-dev-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0"/><stop offset="1"/></linearGradient></defs>
+      <line class="sy-dev-zero" x1="0" x2="${W}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}"/>
+      <path class="sy-dev-area" d="M${pts.join('L')}L${W} ${H}L0 ${H}Z"/>
+      <polyline class="sy-dev-line" points="${pts.join(' ')}"/>
+      <circle class="sy-dev-dot" cx="${x(last).toFixed(1)}" cy="${y(weeks[last].change).toFixed(1)}" r="3.5"/></svg>`;
   }
-  const icon = path => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"
+
+  function renderDev(index, today) {
+    const root = $('sy-dev');
+    if (!root) return;
+    const toggle = `<span class="sd-seg sy-dev-seg" role="group">${DEV_PERIODS.map(([days, label]) =>
+      `<button type="button" data-days="${days}" aria-pressed="${days === devDays}">${esc(label)}</button>`).join('')}</span>`;
+    const head = `<span class="sy-dev-head"><span class="st-pass-kicker">${esc(appText('Styrkeutveckling'))}</span>${toggle}</span>`;
+    if (!index) {
+      root.innerHTML = head + `<p class="st-goal-empty">${esc(appText('Logga samma övning med vikt minst två gånger, så syns utvecklingen här.'))}</p>`;
+    } else {
+      const period = DEV_PERIODS.find(([d]) => d === devDays)[1];
+      const change = Math.round(index.change);
+      const verdict = change >= 2 ? appText`starkare än för ${period} sedan` : change <= -2 ? appText`svagare än för ${period} sedan` : appText`som för ${period} sedan`;
+      const peak = index.peak && index.peak.change - index.change >= 3
+        ? `<span class="st-goal-trend" data-tone="watch">${esc(appText`Topp ${signed(Math.round(index.peak.change))} % v.${isoWeekNumber(new Date(index.peak.weekStart + 'T12:00'))}`)}</span>` : '';
+      const lifts = (index.keyLifts || []).map(l => {
+        const stale = daysBetween(l.date, today) > 30;
+        const trend = stale ? `<small>${esc(shortDate(l.date))}</small>`
+          : `<small data-tone="${changeTone(l.change)}">${ok(l.change) && Math.abs(l.change) >= 1 ? (l.change > 0 ? '↑ ' : '↓ ') + num(Math.abs(l.change)) + ' %' : '→'}</small>`;
+        return `<span class="sy-lift"><small>${esc(appText(l.exercise))}</small><b>${num(l.current)} <i>kg</i></b>${trend}</span>`;
+      }).join('');
+      root.innerHTML = `${head}
+        <span class="st-goal-row"><span class="st-goal-now">
+          <strong data-tone="${changeTone(change)}">${signed(change)} %</strong>
+          <small>${esc(verdict)} · ${esc(appText`${index.lifts} lyft`)}</small>${peak}
+        </span></span>
+        ${devChart(index.weeks || [])}
+        ${lifts ? `<span class="sy-lifts">${lifts}</span>` : ''}`;
+    }
+    root.querySelectorAll('.sy-dev-seg button').forEach(btn => btn.addEventListener('click', event => {
+      event.stopPropagation();
+      if (Number(btn.dataset.days) === devDays) return;
+      devDays = Number(btn.dataset.days);
+      loadDev(today);
+    }));
+  }
+
+  async function loadDev(today) {
+    try {
+      if (!devCache.has(devDays)) devCache.set(devDays, getJson(`/api/strength/overview?days=${devDays}`));
+      const data = await devCache.get(devDays);
+      renderDev(data.index, today || data.today);
+    } catch {
+      devCache.delete(devDays);
+      $('sy-dev').innerHTML = `<span class="st-pass-kicker">${esc(appText('Styrkeutveckling'))}</span><p class="st-goal-empty">${esc(appText('Styrkedatan kunde inte hämtas.'))}</p>`;
+    }
+  }
+
+  // ─── Hur det går ──────────────────────────────────────────────
+
+  const icon = path => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"
     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
-  const TROPHY = '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4"/><path d="M12 13v4M8 20h8"/>';
+  const ICONS = {
+    week: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+    last: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    volume: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+    records: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4"/><path d="M12 13v4M8 20h8"/>',
+  };
 
-  function tile({ key, label, tone, page, aria, visual, cap }) {
-    return `<button type="button" class="st-tile" data-tile="${key}" data-tone="${tone}" data-action="goto" data-page="${page}" aria-label="${esc(aria)}">
-        <span class="st-label">${esc(label)}</span><span class="st-visual">${visual}</span><span class="st-cap">${esc(cap)}</span></button>`;
+  function howRow({ key, page, label, value, note, tone }) {
+    return `<button type="button" class="sy-how-row" data-action="goto" data-page="${page}" data-tone="${tone || 'none'}">
+      <span class="sy-how-icon">${icon(ICONS[key])}</span>
+      <span class="sy-how-text"><small>${esc(label)}</small><b>${value}</b></span>
+      <span class="sy-how-note">${esc(note || '')}</span><span class="st-chev" aria-hidden="true">›</span></button>`;
   }
 
-  function renderTiles(d) {
+  function renderHow(d) {
     const done = d.thisWeek.length;
     const lastDate = d.overview.summary?.lastDate;
     const since = lastDate ? daysBetween(lastDate, d.today) : null;
     const weeks = d.overview.weeks || [];
     const vol4 = weeks.slice(-4).reduce((s, w) => s + (w.volume || 0), 0);
     const volPrev = weeks.slice(-8, -4).reduce((s, w) => s + (w.volume || 0), 0);
-    const records = d.overview.records || [];
-    const latestRecord = records.slice().sort((a, b) => b.date.localeCompare(a.date))[0];
-
-    $('sy-tiles').innerHTML = [
-      tile({ key: 'week', label: appText('Veckan'), page: 'stprogram', tone: done >= d.target ? 'good' : done ? 'calm' : 'none',
-        aria: appText`Styrka i veckan: ${done} av ${d.target} pass. Öppna programmet`,
-        visual: ring(d.target ? done / d.target : 0) + `<span class="st-num">${done}<small class="sy-of">/${d.target}</small></span>`,
-        cap: done >= d.target ? appText('Klart') : appText('pass') }),
-      tile({ key: 'last', label: appText('Senast'), page: 'stlog',
-        // Styrka 2 gånger i veckan: upp till 4 dagar emellan är i fas, över 8 är ett glapp.
+    const records = (d.overview.records || []).slice().sort((a, b) => b.date.localeCompare(a.date));
+    const dots = Array.from({ length: Math.max(d.target, done) }, (_, i) => `<i data-on="${i < done}"></i>`).join('');
+    $('sy-how').innerHTML = [
+      howRow({ key: 'week', page: 'stprogram', label: appText('Veckan'),
+        value: `${esc(appText`${done} av ${d.target} pass`)} <span class="sy-dots">${dots}</span>`,
+        tone: done >= d.target ? 'good' : done ? 'calm' : 'none', note: done >= d.target ? appText('Klart') : '' }),
+      howRow({ key: 'last', page: 'stlog', label: appText('Senaste passet'),
+        // Styrka två gånger i veckan: upp till 4 dagar emellan är i fas, över 8 är ett glapp.
         tone: since == null ? 'none' : since <= 4 ? 'good' : since <= 8 ? 'watch' : 'bad',
-        aria: since == null ? appText('Inga loggade styrkepass') : appText`Senaste styrkepasset för ${since} dagar sedan. Öppna passen`,
-        visual: `<span class="st-dot-ring"><span class="st-dot">${since ?? '–'}</span></span>`,
-        cap: since == null ? appText('Inget pass') : since === 0 ? appText('i dag') : since === 1 ? appText('dag sedan') : appText('dagar sedan') }),
-      tile({ key: 'volume', label: appText('Volym'), page: 'stprogress',
+        value: esc(since == null ? appText('Inget pass än') : since === 0 ? appText('I dag') : since === 1 ? appText('I går') : appText`${since} dagar sedan`) }),
+      howRow({ key: 'volume', page: 'stprogress', label: appText('Volym 4 veckor'),
         tone: !vol4 ? 'none' : vol4 >= volPrev ? 'good' : 'watch',
-        aria: appText`Volym fyra veckor: ${num(vol4 / 1000, 1)} ton. Öppna utvecklingen`,
-        visual: `<span class="st-status-ring sy-vol">${num(vol4 / 1000, 1)}<small>${appText('ton')}</small></span>`,
-        cap: volPrev ? `4 v · ${vol4 >= volPrev ? '↑' : '↓'} ${num(Math.abs(vol4 - volPrev) / 1000, 1)} t` : appText('4 veckor') }),
-      tile({ key: 'records', label: appText('Rekord'), page: 'strecords', tone: records.length ? 'good' : 'none',
-        aria: appText`${records.length} rekord senaste 90 dagarna. Öppna rekorden`,
-        visual: `<span class="st-status-ring sy-trophy">${icon(TROPHY)}<b>${records.length}</b></span>`,
-        cap: latestRecord ? appText(latestRecord.exercise) : appText('90 dagar') }),
+        value: esc(appText`${num(vol4 / 1000, 1)} ton`),
+        note: volPrev ? `${vol4 >= volPrev ? '↑' : '↓'} ${num(Math.abs(vol4 - volPrev) / 1000, 1)} t` : '' }),
+      howRow({ key: 'records', page: 'strecords', label: appText('Rekord 90 dagar'), tone: records.length ? 'good' : 'none',
+        value: esc(String(records.length)), note: records[0] ? appText(records[0].exercise) : '' }),
     ].join('');
   }
 
@@ -178,23 +248,24 @@
         <span class="st-pass-icon" data-tone="${doneWeek ? 'good' : 'quality'}">${icon(doneWeek ? '<path d="M5 12.5l4.5 4.5L19 7.5"/>'
           : '<path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/>')}</span>
         <span class="st-pass-text">
-          <strong>${esc(doneWeek ? appText`${d.thisWeek.length} av ${d.target} pass gjorda` : s?.title || appText('Inget program än'))}</strong>
-          <small>${esc(doneWeek ? appText('Nästa vecka fortsätter programmet') : [s ? appText`${s.exercises.length} övningar` : '', load, s?.focus].filter(Boolean).join(' · '))}</small>
+          <strong>${esc(doneWeek ? appText`${d.thisWeek.length} av ${d.target} pass gjorda` : shortTitle(s?.title) || appText('Inget program än'))}</strong>
+          <small>${esc(doneWeek ? appText('Vill du köra ett extra pass? Tryck här.') : [s ? appText`${s.exercises.length} övningar` : '', load].filter(Boolean).join(' · '))}</small>
         </span>
         <span class="st-chev" aria-hidden="true">›</span>
       </span>`;
   }
 
-  window.invalidateStrengthTab = () => { cache = null; cacheAt = 0; };
+  window.invalidateStrengthTab = () => { cache = null; cacheAt = 0; devCache.clear(); };
 
   window.loadStrengthTab = async () => {
-    if (!$('sy-tiles')) return;
+    if (!$('sy-how')) return;
+    loadDev();
     try {
       const d = await data();
-      renderTiles(d);
+      renderHow(d);
       renderNext(d);
     } catch {
-      $('sy-tiles').innerHTML = appMarkup('<p class="sy-muted">Styrkedatan kunde inte hämtas.</p>');
+      $('sy-how').innerHTML = appMarkup('<p class="sy-muted">Styrkedatan kunde inte hämtas.</p>');
     }
   };
 
@@ -211,14 +282,14 @@
     const hero = card('', appMarkup`<div class="sy-hero">
         <span class="sy-hero-big">${d.thisWeek.length}<small>/${d.target}</small></span>
         <span class="sy-hero-text"><b>pass gjorda i veckan</b><small>${esc([p.phase, LOAD[p.load]].filter(Boolean).join(' · '))}</small></span>
-      </div><p class="sy-note">${esc(p.note || '')}</p>
+      </div>
       ${p.niggleAreas?.length ? appMarkup`<p class="sy-note" data-tone="watch">Hänsyn till: ${esc(p.niggleAreas.join(', '))}</p>` : ''}`, 'sy-hero-card');
     const sessions = p.sessions.map(s => card('', `
         <header class="sy-session-head"><span class="sy-key">${esc(s.key)}</span>
-          <span><strong>${esc(s.title.replace(/^(?:Styrka|Strength) [A-Z] · /, ''))}</strong><small>${esc(s.focus)}</small></span>
+          <span><strong>${esc(shortTitle(s.title))}</strong></span>
           ${s === d.next && d.thisWeek.length < d.target ? appMarkup('<em class="sy-chip" data-tone="good">Nästa</em>') : ''}</header>
         <ul class="sy-ex">${s.exercises.map(e => `<li>
-            <span class="sy-ex-name"><b>${esc(appText(e.exercise))}</b><small>${esc(e.reason)}</small></span>
+            <span class="sy-ex-name"><b>${esc(appText(e.exercise))}</b></span>
             <span class="sy-ex-dose"><b>${e.sets}×${e.reps}</b><small>${ok(e.weight) ? num(e.weight, 1) + ' kg' : esc(CONF[e.confidence] || '')}</small></span>
           </li>`).join('')}</ul>`)).join('');
     $('sy-program').innerHTML = hero + sessions;
@@ -300,7 +371,63 @@
     ].join('');
   }
 
-  const ROOMS = { stprogram: ['sy-program', renderProgram], stlog: ['sy-log', renderLog],
+  // ─── Passidan ─────────────────────────────────────────────────
+  // Övningarna i det valda passet och en knapp som lägger in dem i loggningen
+  // (#st-log nedanför, ritad av app.js: data-action="st-start-program").
+  // När passet är igång fälls listan ihop, så att loggningskorten syns först.
+
+  let passKey = null;
+
+  function renderPass(d) {
+    const sessions = d.program?.sessions || [];
+    const root = $('sy-pass');
+    if (!sessions.length) {
+      $('sy-pass-kicker').textContent = appText('Styrka');
+      $('sy-pass-title').textContent = appText('Dagens pass');
+      root.innerHTML = '';
+      return;
+    }
+    const index = Math.max(0, sessions.findIndex(s => s.key === (passKey || d.next?.key)));
+    const s = sessions[index];
+    $('sy-pass-kicker').textContent = s === d.next ? appText('Nästa styrkepass') : appText('Styrkepass');
+    $('sy-pass-title').textContent = shortTitle(s.title);
+    const pick = sessions.length > 1 ? `<div class="sd-seg sy-pass-seg" role="group">${sessions.map(x =>
+      `<button type="button" data-key="${esc(x.key)}" aria-pressed="${x === s}">${esc(x.key === 'M' ? appText('Underhåll') : appText`Pass ${x.key}`)}</button>`).join('')}</div>` : '';
+    root.innerHTML = `${pick}
+      <section class="sd-card sy-card sy-pass-plan">
+        <ul class="sy-ex">${s.exercises.map(e => `<li>
+          <span class="sy-ex-name"><b>${esc(appText(e.exercise))}</b></span>
+          <span class="sy-ex-dose"><b>${e.sets}×${esc(e.reps)}</b><small>${ok(e.weight) ? num(e.weight, 1) + ' kg' : esc(CONF[e.confidence] || '')}</small></span>
+        </li>`).join('')}</ul>
+        <button type="button" class="sy-start" data-action="st-start-program" data-index="${index}">${esc(appText('Logga passet'))}</button>
+      </section>
+      <p class="sy-pass-live">${esc(appText('Passet är igång. Logga set för set nedan.'))}</p>`;
+    root.querySelectorAll('.sy-pass-seg button').forEach(btn => btn.addEventListener('click', () => {
+      passKey = btn.dataset.key;
+      renderPass(d);
+    }));
+    watchStarted();
+  }
+
+  // Passet räknas som igång när loggningen har minst en övning.
+  let observer = null;
+  function watchStarted() {
+    const list = $('st-exercises');
+    const root = $('sy-pass');
+    if (!list || !root) return;
+    const update = () => { root.dataset.started = String(Boolean(list.querySelector('.st-ex'))); };
+    update();
+    observer?.disconnect();
+    observer = new MutationObserver(update);
+    observer.observe(list, { childList: true });
+  }
+
+  // Den gamla styrkesidans "Kör pass A idag" lägger in passet; loggningen finns på passidan.
+  document.addEventListener('click', event => {
+    if (event.target.closest('#page-strength [data-action="st-start-program"]')) setTimeout(() => goto('stpass'), 0);
+  });
+
+  const ROOMS = { stpass: ['sy-pass', renderPass], stprogram: ['sy-program', renderProgram], stlog: ['sy-log', renderLog],
     stprogress: ['sy-progress', renderProgress], strecords: ['sy-records', renderRecords] };
 
   window.loadStrengthRoom = async id => {

@@ -1506,7 +1506,7 @@ document.addEventListener('keydown', event => {
     home: 'home', overview: 'home', morning: 'home',
     trainingstatus: 'home', stress: 'home', night: 'home', prognosis: 'home', cns: 'home',  // rutornas egna sidor (start-detalj.js, prognos.js)
     upcoming: 'running', physiology: 'running', intensity: 'running', analysis: 'running', planroom: 'running', calendar: 'running',
-    strength: 'strength-tab', stprogram: 'strength-tab', stlog: 'strength-tab', stprogress: 'strength-tab', strecords: 'strength-tab',
+    strength: 'strength-tab', stpass: 'strength-tab', stprogram: 'strength-tab', stlog: 'strength-tab', stprogress: 'strength-tab', strecords: 'strength-tab',
     health: 'health-tab', sleep: 'health-tab', niggles: 'health-tab', habits: 'health-tab',
     heart: 'health-tab', food: 'health-tab', recovery: 'health-tab', breath: 'health-tab',  // Hälsans rum (halsa-rum.js)
   };
@@ -1532,7 +1532,7 @@ document.addEventListener('keydown', event => {
     if (id === 'habits')   { loadJournal(); window.loadHabits?.(); }
     if (id === 'sleep')    { loadHealth(); loadSleepOverview(); setTimeout(() => { if (currentHealthData) renderSleepStageChart(currentHealthData.sleep?.levels || [], currentHealthData.sleep?.startGMT, currentHealthData.sleep?.endGMT); }, 50); }
     if (id === 'analysis') { loadAnalysis(); }
-    if (id === 'strength') loadStrengthPage();
+    if (id === 'strength' || id === 'stpass') loadStrengthPage();
     if (id === 'physiology') window.loadPhysiology?.();
     if (id === 'intensity')  window.loadIntensity?.();
     if (id === 'upcoming') { checkGcalStatus(); loadWeeklyReport(); loadSeasonPlan(); window.loadTraining?.(); }
@@ -1548,7 +1548,7 @@ document.addEventListener('keydown', event => {
     if (id.startsWith('prefs')) window.loadPrefs?.(id);
     if (id === 'me') window.loadMe?.();
     if (id === 'profile' || id.startsWith('pf')) window.loadProfileRoom?.(id);
-    if (id === 'stprogram' || id === 'stlog' || id === 'stprogress' || id === 'strecords') window.loadStrengthRoom?.(id);
+    if (id === 'stpass' || id === 'stprogram' || id === 'stlog' || id === 'stprogress' || id === 'strecords') window.loadStrengthRoom?.(id);
     if (id === 'heart' || id === 'food' || id === 'recovery' || id === 'breath') window.loadHealthRoom?.(id);
     if (id === 'morning') window.loadMorning?.();
     if (id === 'overview') { loadHealth(); loadOverview(); loadRacePrediction(); }
