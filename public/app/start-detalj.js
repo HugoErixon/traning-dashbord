@@ -663,7 +663,7 @@
         [appText('I morse'), num(today.morning), zoneOf(today.morning).tone, wake ? appText`vaknade ${clock(new Date(wake))}` : ''],
         [appText('Nu'), num(current), zoneOf(current).tone, clock(new Date(now))],
         [appText('Passens avdrag'), penalty > 0 ? `−${num(penalty)}` : '0', penalty >= 25 ? 'bad' : penalty > 0 ? 'watch' : 'good',
-          steps.length ? appText`${steps.length} pass` : appText('inga pass än')],
+          steps.length === 1 ? appText('1 pass') : steps.length ? appText`${steps.length} pass` : appText('inga pass än')],
       ])}
       ${svg(`${sessions}<path class="sd-cns-area" d="${area}"/>${ahead}<path class="sd-cns-line sd-cns-steps" d="${line}"/>${marks}${wakeDot}${nowDot}`)}
       <div class="sd-cns-ticks">${hours}</div>
