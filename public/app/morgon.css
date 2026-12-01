@@ -163,12 +163,16 @@
   color: var(--text);
   text-align: left;
 }
+.mo-entry {
+  padding: 10px 14px;
+  border-radius: 22px;
+}
 .mo-entry-icon {
   display: grid;
   place-items: center;
   flex: 0 0 34px;
   height: 34px;
-  border-radius: 9px;
+  border-radius: 50%;
   background: color-mix(in srgb, #f7bd78 18%, var(--bg2));
   color: var(--amber);
   font-size: 19px;
