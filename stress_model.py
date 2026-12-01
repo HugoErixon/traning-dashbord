@@ -32,6 +32,10 @@ def _num(val):
         return None
 
 
+def _clamp(val, lo, hi):
+    return max(lo, min(hi, val))
+
+
 def _mean_sd(values):
     if not values:
         return None, None
@@ -73,7 +77,7 @@ def compute_intraday_stress(
     hrv_sd_ln=None,
     morning_z=0.0,
     bucket_min=15,
-    step_threshold=600,
+    step_threshold=450,
 ):
     """Bygg 15-minuters stresskurva och fördelning per nivå från rå dygnspuls + rörelse."""
     bucket_ms_len = bucket_min * 60_000
@@ -134,7 +138,7 @@ def compute_intraday_stress(
             b_key = (ts_ms // bucket_ms_len) * bucket_ms_len
             hrv_by_bucket[b_key].append(val)
 
-    offset = 4.0 * max(-1.5, min(1.5, _num(morning_z) or 0.0))
+    offset = 2.5 * max(-1.5, min(1.5, _num(morning_z) or 0.0))
     minutes = {key: 0 for key, _ in STRESS_LEVELS}
     activity_min = 0
     curve = []
@@ -151,14 +155,19 @@ def compute_intraday_stress(
             curve.append([b_key, None])
             continue
 
-        hr_b = _percentile(sorted(vals), 0.30) if bucket_steps > 50 else statistics.median(vals)
+        hr_b = _percentile(sorted(vals), 0.25) if bucket_steps > 40 else statistics.median(vals)
         delta = hr_b - rhr
-        hr_score = max(5.0, 16.0 + 1.2 * delta) if delta <= 0 else (16.0 + 2.3 * delta)
+        if delta <= 0:
+            hr_score = max(5.0, 12.0 + 0.8 * delta)
+        elif delta <= 10.0:
+            hr_score = 12.0 + 1.2 * delta
+        else:
+            hr_score = 24.0 + 1.6 * (delta - 10.0)
 
         if b_key in hrv_by_bucket and hrv_base_ln is not None:
             hrv_b = statistics.median(hrv_by_bucket[b_key])
             sd_ln = max(_num(hrv_sd_ln) or 0.12, 0.12)
-            hrv_score = 30.0 + 14.0 * (hrv_base_ln - math.log(hrv_b)) / sd_ln
+            hrv_score = 20.0 + 11.0 * (hrv_base_ln - math.log(hrv_b)) / sd_ln
             raw_score = 0.5 * hr_score + 0.5 * hrv_score
         else:
             raw_score = hr_score
@@ -263,23 +272,23 @@ def compute_daily_stress_series(health_rows, activities):
 
         parts = []
         if hrv_val and hrv_val > 0 and hrv_base_ln is not None:
-            z_hrv = (hrv_base_ln - math.log(hrv_val)) / max(hrv_sd_ln, 0.06)
+            z_hrv = _clamp((hrv_base_ln - math.log(hrv_val)) / max(hrv_sd_ln, 0.08), -2.5, 3.0)
             parts.append((0.35, z_hrv))
 
         if rhr_val is not None and rhr_base is not None:
-            z_rhr = (rhr_val - rhr_base) / max(rhr_sd, 1.5)
+            z_rhr = _clamp((rhr_val - rhr_base) / max(rhr_sd, 2.0), -2.5, 3.0)
             parts.append((0.30, z_rhr))
 
         if sleep_val is not None and sleep_base is not None:
-            z_sleep = (sleep_base - sleep_val) / max(sleep_sd, 0.6)
+            z_sleep = _clamp((sleep_base - sleep_val) / max(sleep_sd, 0.6), -2.5, 3.0)
             parts.append((0.15, z_sleep))
 
         if len(trimp_hist) >= 7:
             t_mean, t_sd = _mean_sd(trimp_hist)
-            t_sd_eff = max(t_sd, 20.0)
+            t_sd_eff = max(t_sd, 25.0)
             z_today = (trimp_today - t_mean) / t_sd_eff
             z_yest = ((trimp_yest - t_mean) / t_sd_eff) if trimp_yest is not None else z_today
-            z_load = 0.65 * z_today + 0.35 * z_yest
+            z_load = _clamp(0.65 * z_today + 0.35 * z_yest, -2.5, 3.0)
             parts.append((0.20, z_load))
 
         score = None
@@ -287,7 +296,7 @@ def compute_daily_stress_series(health_rows, activities):
         if len(parts) >= 2:
             w_sum = sum(w for w, _ in parts)
             z_total = sum(w * z for w, z in parts) / w_sum
-            score = max(5, min(95, round(30 + 9 * z_total)))
+            score = max(5, min(95, round(26 + 7.5 * z_total)))
             values.append({'date': d_str, 'value': score})
 
         by_date[d_str] = {

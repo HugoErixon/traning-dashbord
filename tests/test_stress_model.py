@@ -52,8 +52,8 @@ class IntradayStressModelTests(unittest.TestCase):
         curve = res['day']['curve']
         self.assertEqual(len(curve), 4)
         self.assertLessEqual(curve[0][1], 25)       # vila
-        self.assertGreater(curve[1][1], 65)         # förhöjd stillasittande puls
-        self.assertIsNone(curve[2][1])              # steg > 600 -> aktivitet
+        self.assertGreater(curve[1][1], 50)         # förhöjd stillasittande puls
+        self.assertIsNone(curve[2][1])              # steg > 450 -> aktivitet
         self.assertIsNone(curve[3][1])              # träningsfönster -> aktivitet
         self.assertEqual(res['day']['activityMin'], 28)
         self.assertGreater(res['day']['minutes']['rest'], 0)
@@ -81,6 +81,16 @@ class IntradayStressModelTests(unittest.TestCase):
             hr_samples, rhr_base=50.0, hrv_readings=high_hrv, hrv_base_ln=4.1, hrv_sd_ln=0.15,
         )
         self.assertGreater(res_low['avg'], res_high['avg'])
+
+    def test_normal_awake_sitting_hr_stays_in_rest_or_low(self):
+        # Normal vaken vilopuls (+10 till +15 bpm över sovande RHR) ska inte ge hög stress.
+        hr_samples = []
+        for q, bpm in [(0, 60), (1, 65)]:
+            for m in range(0, 14, 2):
+                hr_samples.append([BASE_MS + (q * 15 + m) * MIN_MS, bpm])
+        res = stress_model.compute_intraday_stress(hr_samples, rhr_base=50.0)
+        self.assertLessEqual(res['avg'], 35)
+        self.assertTrue(all(pt[1] <= 35 for pt in res['day']['curve']))
 
 
 class DailyStressSeriesTests(unittest.TestCase):
@@ -112,6 +122,27 @@ class DailyStressSeriesTests(unittest.TestCase):
         self.assertIsNotNone(s_hard)
         self.assertIsNotNone(s_easy)
         self.assertGreater(s_hard, s_easy + 15)
+
+    def test_double_run_day_with_normal_morning_does_not_spike_to_70(self):
+        start = date(2026, 11, 1)
+        health = []
+        acts = []
+        for i in range(15):
+            d = (start + timedelta(days=i)).isoformat()
+            if i == 14:
+                # Normal morgon + två pass samma dag (likt dubbelpassdag)
+                health.append({'date': d, 'hrv_avg': 62, 'resting_hr': 50, 'sleep_hours': 7.5})
+                acts.append({'date': d, 'raw': {'duration': 2400, 'averageHR': 152, 'maxHR': 188}})
+                acts.append({'date': d, 'raw': {'duration': 4200, 'averageHR': 162, 'maxHR': 188}})
+            else:
+                health.append({'date': d, 'hrv_avg': 65, 'resting_hr': 49, 'sleep_hours': 7.5})
+                if i % 2 == 0:
+                    acts.append({'date': d, 'raw': {'duration': 2700, 'averageHR': 148, 'maxHR': 185}})
+
+        out = stress_model.compute_daily_stress_series(health, acts)
+        s_double = out['by_date'][(start + timedelta(days=14)).isoformat()]['score']
+        self.assertIsNotNone(s_double)
+        self.assertLess(s_double, 60)
 
 
 class StressHistoryEndpointTests(unittest.TestCase):
