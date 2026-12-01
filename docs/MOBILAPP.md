@@ -137,9 +137,12 @@ Koden ligger i `public/app/start.js` och `start.css`. Den gamla Idag-vyn finns k
   - **Sömn i natt** (`page-night`): poäng, tid och sovtider, sömnstadier mot mål (djup 15–25 %,
     REM 20–25 %), HRV, vilopuls och Body Battery mot 7 dagar, och de senaste 14 nätterna mot
     7,5 h.
-  - **Stress** (`page-stress`): dagssnitt och högsta mot ditt normala (medel ± 1 sd), dygnets
-    kurva per kvart och tid per nivå (`health.stress.day`, från `_stress_breakdown()` i servern),
-    30 dagars dagssnitt, Body Battery och skalan.
+  - **Stress** (`page-stress`): dagväljaren (‹ dag ›, upp till 30 dagar bakåt, som Sömn) styr hela
+    sidan. Dagssnitt och högsta mot ditt normala (medel ± 1 sd av dagarna före), och kortet med
+    lägena **24 h** (den dagens kurva per kvart och tid per nivå) och **7 d** (dagssnitten fram till
+    och med dagen, med ditt normala skuggat). I dag kommer från `health.stress.day`; en tidigare dag
+    från `GET /api/health/day/<dag>/stress`, som räknar dygnskurvan med samma `stress_model` ur den
+    dagens puls, steg och HRV från Garmin (utan Garmin bara dagssnittet). Body Battery bara i dag.
   - **Träningsstatus** (`page-trainingstatus`): Codex kort med signalerna och alla lägen förklarade.
 - **Mot målet** (`page-prognosis`, `prognos.js`): öppnas från prognoskortet. Prognosen stort med
   spann och förändring på 4 veckor, målet (kvar, per km, veckor), en mätare över hur stor del av

@@ -1,6 +1,6 @@
 """Tester för den klockoberoende stressmodellen (stress_model.py) och API-integrationen."""
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 import os
 import unittest
 from unittest import mock
@@ -193,6 +193,38 @@ class StressHistoryEndpointTests(unittest.TestCase):
         self.assertEqual(body['today']['date'], date.today().isoformat())
         self.assertEqual(body['today']['morning'], 80)
         self.assertEqual(body['today']['score'], 58)
+
+    def test_earlier_day_stress_falls_back_to_the_daily_score_without_garmin(self):
+        yesterday = (date.today() - timedelta(days=1)).isoformat()
+        fake_ctx = {'by_date': {yesterday: {'score': 33}}, 'values': []}
+        with mock.patch.object(garmin_server, '_trainyze_stress_context', return_value=(fake_ctx, [])), \
+             mock.patch.object(garmin_server, '_garmin_connected', return_value=False), \
+             mock.patch.object(garmin_server, 'get_cache', return_value=None):
+            resp = self.client.get(f'/api/health/day/{yesterday}/stress')
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.get_json()['stress']['avg'], 33)
+        self.assertIsNone(resp.get_json()['stress']['day'])
+
+    def test_earlier_day_stress_builds_the_curve_from_that_days_heart_rate(self):
+        day = date.today() - timedelta(days=2)
+        start = int(datetime.combine(day, datetime.min.time()).timestamp() * 1000)
+        hr = {'heartRateValues': [[start + i * 120_000, 55 + (i % 7)] for i in range(300)], 'restingHeartRate': 50}
+        client = mock.Mock()
+        client.get_heart_rates.return_value = hr
+        client.get_steps_data.return_value = []
+        client.get_hrv_data.return_value = {}
+        fake_ctx = {'by_date': {}, 'values': []}
+        with mock.patch.object(garmin_server, '_trainyze_stress_context', return_value=(fake_ctx, [])), \
+             mock.patch.object(garmin_server, '_garmin_connected', return_value=True), \
+             mock.patch.object(garmin_server, 'get_garmin', return_value=client), \
+             mock.patch.object(garmin_server, 'get_cache', return_value=None), \
+             mock.patch.object(garmin_server, 'set_cache') as saved:
+            resp = self.client.get(f'/api/health/day/{day.isoformat()}/stress')
+        self.assertEqual(resp.status_code, 200)
+        stress = resp.get_json()['stress']
+        self.assertTrue(stress['day']['curve'])
+        client.get_heart_rates.assert_called_once_with(day.isoformat())
+        saved.assert_called_once()
 
 if __name__ == '__main__':
     unittest.main()

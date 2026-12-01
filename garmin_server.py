@@ -5438,6 +5438,39 @@ def _score_historical_night(user_id, day, stored):
             'restingHR': {'value': night.get('resting_hr')}}
 
 
+def _historical_stress_day(user_id, day, cache_key):
+    """En tidigare dags stress med samma modell som dagens (stress_model).
+
+    Dygnskurvan räknas ur den dagens puls, steg och HRV från Garmin; utan Garmin
+    eller utan pulsdata blir det bara dagssnittet ur stresserien."""
+    stress_ctx, acts = _trainyze_stress_context(user_id, days=35)
+    day_ctx = stress_ctx['by_date'].get(day) or {}
+    stress = None
+    if _garmin_connected(uname()):
+        client = get_garmin(uname())
+        hr = safe_health_fetch('historical heart rates', {}, lambda: client.get_heart_rates(day))
+        steps = safe_health_fetch('historical steps', [], lambda: client.get_steps_data(day))
+        hrv = safe_health_fetch('historical hrv', {}, lambda: client.get_hrv_data(day))
+        hr = hr if isinstance(hr, dict) else {}
+        hrv = hrv if isinstance(hrv, dict) else {}
+        stress = stress_model.compute_intraday_stress(
+            hr.get('heartRateValues') or [],
+            step_buckets=steps if isinstance(steps, list) else [],
+            activity_windows=_activity_windows_for_day(acts, day),
+            rhr_base=day_ctx.get('rhr_base') or hr.get('restingHeartRate'),
+            hrv_readings=hrv.get('hrvReadings') or [],
+            hrv_base_ln=day_ctx.get('hrv_base_ln'),
+            hrv_sd_ln=day_ctx.get('hrv_sd_ln'),
+            morning_z=day_ctx.get('z_total') or 0.0,
+        )
+    if stress is None:
+        stress = {'avg': day_ctx.get('score'), 'max': None, 'day': None, 'source': 'trainyze_daily'}
+    result = {'stress': stress}
+    if stress.get('day'):
+        set_cache(cache_key, result, user_id)
+    return result
+
+
 @app.get('/api/health/day/<day>/<area>')
 def historical_health_day(day, area):
     today = datetime.now(LOCAL_TZ).date()
@@ -5447,7 +5480,7 @@ def historical_health_day(day, area):
         selected = None
     if (selected is None or selected.isoformat() != day
             or not today - timedelta(days=30) <= selected < today
-            or area not in ('night', 'food', 'breath')):
+            or area not in ('night', 'food', 'breath', 'stress')):
         return jsonify({}), 400
 
     user_id = uid()
@@ -5462,6 +5495,11 @@ def historical_health_day(day, area):
                 if stored:
                     set_cache(key, stored, user_id)
             return jsonify(_score_historical_night(user_id, selected, stored.get('sleep') or {}))
+        except Exception as exc:
+            return _server_error(exc, 'health.day_failed', message='Hälsodatan kunde inte hämtas.')
+    if area == 'stress':
+        try:
+            return jsonify(cached[0] if fresh else _historical_stress_day(user_id, day, key))
         except Exception as exc:
             return _server_error(exc, 'health.day_failed', message='Hälsodatan kunde inte hämtas.')
     if fresh:

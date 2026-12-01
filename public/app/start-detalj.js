@@ -69,65 +69,105 @@
     return appMarkup`<svg class="sd-chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Stress under dygnet">${grid}${bars}${ticks}</svg>`;
   }
 
-  function renderStress(health, history) {
-    const stress = health?.stress || {};
-    const avg = stress.avg != null && stress.avg >= 0 ? stress.avg : null;
-    const level = stressLevel(avg);
-    const values = history?.values || [];
-    const todayIso = localDateKey(new Date());
-    const base = baseline(values.filter(v => v.date !== todayIso).map(v => Number(v.value)));
-    $('sd-stress-date').textContent = new Date().toLocaleDateString(appLocale, { weekday: 'long', day: 'numeric', month: 'long' });
+  // Stressidan visar en vald dag (dagväljaren i halsa.js, upp till 30 dagar
+  // bakåt). Kortet "Över tid" har samma två lägen som CNS: 24 h är den dagens
+  // kurva och tid per nivå, 7 d är dagssnitten fram till och med dagen.
+  let stressMode = '24h';
+  const STRESS_ZONES = STRESS.map((l, i) => ({ from: i ? STRESS[i - 1].upper : 0, to: l.upper, tone: l.tone }));
 
+  function stressDayView(day) {
+    if (!day?.curve?.length) return `<p class="sd-empty">${esc(appText('Ingen dygnskurva för den här dagen.'))}</p>`;
+    const total = STRESS.reduce((s, l) => s + (day.minutes?.[l.key] || 0), 0) || 1;
+    return appMarkup`${stressCurve(day)}
+      <div class="sd-stack" aria-hidden="true">${STRESS.map(l => `<i data-tone="${l.tone}" style="flex:${day.minutes?.[l.key] || 0}"></i>`).join('')}</div>
+      <ul class="sd-legend">${STRESS.map(l => `<li><span class="sd-swatch" data-tone="${l.tone}"></span>${l.label}
+        <b>${hm(day.minutes?.[l.key] || 0)}</b><small>${Math.round((day.minutes?.[l.key] || 0) / total * 100)} %</small></li>`).join('')}
+        ${day.activityMin ? appMarkup`<li><span class="sd-swatch" data-tone="activity"></span>Aktivitet<b>${hm(day.activityMin)}</b><small>mäts inte</small></li>` : ''}</ul>`;
+  }
+
+  function stressWeekView(el, values, date, base) {
+    const days = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(date + 'T12:00:00');
+      d.setDate(d.getDate() - 6 + i);
+      const iso = localDateKey(d);
+      const hit = values.find(v => v.date === iso);
+      return { date: iso, value: hit && hit.value != null && hit.value >= 0 ? Number(hit.value) : null };
+    });
+    const known = days.filter(d => d.value != null);
+    if (known.length < 2) {
+      el.innerHTML += `<p class="sd-empty">${esc(appText('För få dagar med stressmätning än.'))}</p>`;
+      return;
+    }
+    const { y, svg, base: floor } = cnsFrame([0], { zones: STRESS_ZONES, ticks: [25, 50, 75], lo: 0, label: appText('Dagssnitt för stress') });
+    const step = plotW / 6;
+    const x = i => CHART.left + i * step;
+    const pts = days.map((d, i) => d.value == null ? null : [x(i), y(d.value)]).filter(Boolean);
+    const line = smoothPath(pts);
+    const band = base ? `<rect class="sd-band" x="${CHART.left}" width="${plotW + CHART.right}" y="${y(Math.min(100, base.hi)).toFixed(1)}" height="${(y(Math.max(0, base.lo)) - y(Math.min(100, base.hi))).toFixed(1)}"/>` : '';
+    const dots = days.map((d, i) => d.value == null ? '' : `<circle class="sd-cns-dot" data-tone="${stressLevel(d.value).tone}"
+      ${i === 6 ? 'data-today="true"' : ''} cx="${x(i).toFixed(1)}" cy="${y(d.value).toFixed(1)}" r="${i === 6 ? 5 : 4}"/>`).join('');
+    const weekday = iso => new Date(iso + 'T12:00:00').toLocaleDateString(appLocale, { weekday: 'short' }).replace('.', '');
+    const labels = days.map((d, i) => `<span style="left:${(i / 6 * 100).toFixed(2)}%">${esc(weekday(d.date))}</span>`).join('');
+    const mean = known.reduce((a, d) => a + d.value, 0) / known.length;
+    const calmest = known.reduce((a, d) => d.value < a.value ? d : a);
+    const hardest = known.reduce((a, d) => d.value > a.value ? d : a);
+    el.innerHTML += `${trio([
+        [appText('Snitt 7 dagar'), num(mean), stressLevel(mean).tone],
+        [appText('Lugnast'), num(calmest.value), stressLevel(calmest.value).tone, weekday(calmest.date)],
+        [appText('Mest stress'), num(hardest.value), stressLevel(hardest.value).tone, weekday(hardest.date)],
+      ])}
+      ${svg(`${band}<path class="sd-cns-area" d="${areaUnder(line, pts[0][0], pts.at(-1)[0], floor)}"/><path class="sd-cns-line" d="${line}"/>${dots}`)}
+      <div class="sd-cns-ticks">${labels}</div>
+      <p class="sd-hyp-info" id="sd-stress-info">${esc(appText('Tryck i grafen för att se en dag.'))}</p>
+      ${base ? `<ul class="sd-cns-key"><li><i class="sd-stress-key-band"></i>${esc(appText('Skuggat = ditt normala'))}</li></ul>` : ''}`;
+    bindPick(el, vx => {
+      const i = Math.round((vx - CHART.left) / step);
+      return { i, x: x(i) };
+    }, ({ i }) => {
+      const d = days[i];
+      const day = `<b>${esc(new Date(d.date + 'T12:00:00').toLocaleDateString(appLocale, { weekday: 'long', day: 'numeric', month: 'short' }))}</b>`;
+      if (d.value == null) return `${day} ${esc(appText('ingen mätning'))}`;
+      const level = stressLevel(d.value);
+      return `<span class="sd-swatch" data-tone="${level.tone}"></span>${day} ${esc(appText`snitt ${num(d.value)}`)} · ${esc(level.label)}`;
+    }, 'sd-stress-info');
+  }
+
+  function renderStress(health, history, date, isToday) {
+    const stress = health?.stress || {};
+    const values = history?.values || [];
+    const stored = values.find(v => v.date === date)?.value;
+    const avg = stress.avg != null && stress.avg >= 0 ? stress.avg : stored != null && stored >= 0 ? Number(stored) : null;
+    const level = stressLevel(avg);
+    const base = baseline(values.filter(v => v.date < date).map(v => Number(v.value)));
+    $('sd-stress-date').textContent = isToday ? appText('I dag') : appText('Tidigare dag');
     let compare = '';
     if (avg != null && base) {
       const where = avg < base.lo ? appText('Lägre än du brukar') : avg > base.hi ? appText('Högre än du brukar') : appText('Som du brukar');
       compare = appMarkup`<p class="sd-note">${where}. Ditt normala dagssnitt är ${num(base.lo)}–${num(base.hi)}.</p>`;
     }
     $('sd-stress-hero').innerHTML = avg == null
-      ? appMarkup('<p class="sd-empty">Ingen stressmätning från klockan i dag ännu.</p>')
+      ? appMarkup(isToday ? '<p class="sd-empty">Ingen stressmätning från klockan i dag ännu.</p>' : '<p class="sd-empty">Ingen stressmätning från klockan den här dagen.</p>')
       : appMarkup`<div class="sd-hero-row">
           <span class="sd-big-dot" data-tone="${level.tone}">${num(avg)}</span>
           <span class="sd-hero-text"><strong>${esc(level.label)} stress</strong>
             <small>Dagssnitt${stress.max != null ? appText` · högsta ${num(stress.max)}` : ''}</small></span>
         </div>${compare}`;
 
-    const day = stress.day;
-    const dayEl = $('sd-stress-day');
-    if (day && day.curve?.length) {
-      const total = STRESS.reduce((s, l) => s + (day.minutes?.[l.key] || 0), 0) || 1;
-      dayEl.hidden = false;
-      dayEl.innerHTML = appMarkup`<h3 class="sd-title">Under dygnet</h3>
-        ${stressCurve(day)}
-        <div class="sd-stack" aria-hidden="true">${STRESS.map(l => `<i data-tone="${l.tone}" style="flex:${day.minutes?.[l.key] || 0}"></i>`).join('')}</div>
-        <ul class="sd-legend">${STRESS.map(l => `<li><span class="sd-swatch" data-tone="${l.tone}"></span>${l.label}
-          <b>${hm(day.minutes?.[l.key] || 0)}</b><small>${Math.round((day.minutes?.[l.key] || 0) / total * 100)} %</small></li>`).join('')}
-          ${day.activityMin ? appMarkup`<li><span class="sd-swatch" data-tone="activity"></span>Aktivitet<b>${hm(day.activityMin)}</b><small>mäts inte</small></li>` : ''}</ul>`;
-    } else {
-      dayEl.hidden = true;
-    }
-
-    const recent = values.slice(-30);
-    const trendEl = $('sd-stress-trend');
-    if (recent.length >= 2) {
-      const w = 320, h = 90, gap = 2;
-      const bw = w / recent.length;
-      const y = v => h - (Math.min(v, 100) / 100) * (h - 4);
-      const band = base ? `<rect class="sd-band" x="0" width="${w}" y="${y(base.hi).toFixed(1)}" height="${(y(base.lo) - y(base.hi)).toFixed(1)}"/>` : '';
-      const bars = recent.map((v, i) => {
-        const value = Number(v.value), lvl = stressLevel(value);
-        return `<rect class="sd-bar" data-tone="${lvl ? lvl.tone : 'activity'}" data-today="${v.date === todayIso}"
-          x="${(i * bw + gap / 2).toFixed(1)}" y="${y(value).toFixed(1)}" width="${(bw - gap).toFixed(1)}" height="${(h - y(value)).toFixed(1)}"/>`;
-      }).join('');
-      trendEl.innerHTML = appMarkup`<h3 class="sd-title">Senaste ${recent.length} dagarna</h3>
-        <svg class="sd-chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Dagssnitt för stress">${band}${bars}</svg>
-        <div class="sd-axis-row"><span>${esc(shortDate(recent[0].date))}</span><span>${base ? appText('Skuggat = ditt normala') : ''}</span><span>${esc(shortDate(recent.at(-1).date))}</span></div>`;
-    } else {
-      trendEl.innerHTML = appMarkup('<h3 class="sd-title">Över tid</h3><p class="sd-empty">För få dagar med stressmätning än.</p>');
-    }
+    const el = $('sd-stress-day');
+    const toggle = `<div class="sd-seg" role="group">${CNS_MODES.map(([key, label]) =>
+      `<button type="button" data-mode="${key}" aria-pressed="${key === stressMode}">${label}</button>`).join('')}</div>`;
+    el.innerHTML = `<div class="sd-title-row"><h3 class="sd-title">${esc(stressMode === '24h' ? appText('Under dygnet') : appText('Över tid'))}</h3>${toggle}</div>`;
+    if (stressMode === '24h') el.innerHTML += stressDayView(stress.day);
+    else stressWeekView(el, values, date, base);
+    el.querySelectorAll('.sd-seg button').forEach(btn => btn.addEventListener('click', () => {
+      if (btn.dataset.mode === stressMode) return;
+      stressMode = btn.dataset.mode;
+      renderStress(health, history, date, isToday);
+    }));
 
     const bb = health?.bodyBattery || {};
     const bbEl = $('sd-stress-battery');
-    bbEl.hidden = bb.current == null && bb.charged == null;
+    bbEl.hidden = !isToday || (bb.current == null && bb.charged == null);
     if (!bbEl.hidden) {
       bbEl.innerHTML = appMarkup`<h3 class="sd-title">Body Battery</h3>
         <div class="sd-trio">
@@ -141,12 +181,20 @@
     $('sd-stress-scale').innerHTML = appMarkup`<h3 class="sd-title">Så läser du skalan</h3>
       <ul class="sd-scale-list">${STRESS.map((l, i) => `<li data-current="${level?.key === l.key}">
         <span class="sd-swatch" data-tone="${l.tone}"></span><b>${l.label}</b><small>${i ? STRESS[i - 1].upper + 1 : 0}–${l.upper}</small><p>${l.text}</p></li>`).join('')}</ul>`;
+    return avg != null || Boolean(stress.day?.curve?.length);
   }
 
-  async function loadStress() {
-    const [health, history] = await Promise.all([settle(getJson('/api/health')), settle(getJson('/api/health/stress-history?days=30'))]);
-    if (history?.values) history.values = history.values.map(v => ({ ...v, date: isoOf(v.date) }));
-    renderStress(health, history);
+  function loadStress() {
+    let history;
+    return window.healthDayPicker($('page-stress'), async (date, isToday, signal) => {
+      const [health, hist] = await Promise.all([
+        isToday ? settle(getJson('/api/health')) : settle(window.fetchHealthDay(date, 'stress', signal)),
+        history ??= settle(getJson('/api/health/stress-history?days=45')).then(h => h && ({
+          ...h, values: (h.values || []).map(v => ({ ...v, date: isoOf(v.date) })) })),
+      ]);
+      if (signal.aborted) return;
+      return renderStress(health, hist, date, isToday);
+    });
   }
 
   // ─── Sömn i natt ────────────────────────────────────────────
@@ -535,17 +583,17 @@
   const plotW = CHART.W - CHART.left - CHART.right;
 
   // Skala, zonband och rutnät, gemensamt för båda lägena.
-  function cnsFrame(nums) {
+  function cnsFrame(nums, { zones = CNS_ZONES, ticks: lines = [45, 70], lo: floor, label = appText('CNS över tid') } = {}) {
     const { W, H, left, top, bottom } = CHART;
-    const lo = Math.max(0, Math.min(30, Math.floor((Math.min(...nums) - 5) / 10) * 10));
+    const lo = floor ?? Math.max(0, Math.min(30, Math.floor((Math.min(...nums) - 5) / 10) * 10));
     const y = v => top + (1 - (v - lo) / (100 - lo)) * (H - top - bottom);
-    const bands = CNS_ZONES.filter(z => z.to > lo).map(z => {
+    const bands = zones.filter(z => z.to > lo).map(z => {
       const y1 = y(Math.min(100, z.to)), y2 = y(Math.max(lo, z.from));
       return `<rect class="sd-cns-band" data-tone="${z.tone}" x="${left}" y="${y1.toFixed(1)}" width="${W - left}" height="${(y2 - y1).toFixed(1)}"/>`;
     }).join('');
-    const ticks = [45, 70].filter(t => t > lo).map(t => `<line class="sd-grid" x1="${left}" x2="${W}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}"/>
+    const ticks = lines.filter(t => t > lo).map(t => `<line class="sd-grid" x1="${left}" x2="${W}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}"/>
       <text class="sd-axis" x="${left - 5}" y="${(y(t) + 3.5).toFixed(1)}" text-anchor="end">${t}</text>`).join('');
-    const svg = body => `<svg class="sd-cns-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(appText('CNS över tid'))}">
+    const svg = body => `<svg class="sd-cns-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">
       <defs><linearGradient id="sd-cns-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0"/><stop offset="1"/></linearGradient></defs>
       ${bands}${ticks}${body}<line class="sd-cns-cursor" x1="0" x2="0" y1="${top}" y2="${H - bottom}" hidden/></svg>`;
     return { y, svg, base: H - bottom };
@@ -554,7 +602,7 @@
   const areaUnder = (path, first, last, base) => path ? `${path}L${last.toFixed(1)} ${base}L${first.toFixed(1)} ${base}Z` : '';
 
   // Den lodräta markören och raden under grafen när man trycker eller drar.
-  function bindPick(el, toIndex, describe) {
+  function bindPick(el, toIndex, describe, infoId = 'sd-cns-info') {
     const svg = el.querySelector('.sd-cns-chart');
     const cursor = svg.querySelector('.sd-cns-cursor');
     const pick = event => {
@@ -565,7 +613,7 @@
       cursor.setAttribute('x1', hit.x.toFixed(1));
       cursor.setAttribute('x2', hit.x.toFixed(1));
       cursor.hidden = false;
-      $('sd-cns-info').innerHTML = describe(hit);
+      $(infoId).innerHTML = describe(hit);
     };
     svg.addEventListener('pointerdown', pick);
     svg.addEventListener('pointermove', event => { if (event.buttons || event.pointerType === 'touch') pick(event); });
