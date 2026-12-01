@@ -38,14 +38,19 @@ from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from http.cookies import SimpleCookie
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+import pace_adapt
 import plan_adjust
+import plan_calendar
+import plan_styles
 import runner_profile
+import season_plan
 import strength_overview
 import strength_program
+import training_engine
 import training_status
 import vdot
 from app_language import (
@@ -213,7 +218,81 @@ def mock_strength_program():
             'week': week, 'isoWeek': today.isocalendar().week, 'phase': 'Bas'}
 
 
+# Planbyggaren i mockläget: Hugos exempel, halvmaraton på 1:45 i maj, med den
+# riktiga planmotorn. Två kvalitetspass på måltempo ger tempoanpassningen något att visa.
+MOCK_RACE = {'date': date(2027, 5, 22), 'distance': 'half', 'seconds': 6300, 'label': 'Göteborgsvarvet'}
+MOCK_PLAN_STYLE = {'style': None}
+
+
+def mock_training(query, skeleton=False):
+    today = date.today()
+    current = plan_calendar.plan_week(today)
+    style = query.get('style') or MOCK_PLAN_STYLE['style']
+    if style and not plan_styles.valid(style):
+        return None
+    goal_vdot = vdot.goal_vdot(season_plan.RACE_KM['half'], MOCK_RACE['seconds'])
+    held = {'discipline': 'run', 'kind': 'threshold', 'repVerdict': 'on_target', 'flags': [],
+            'headline': 'Intervallerna på måltempo'}
+    rows = [{'date': today - timedelta(days=d), 'title': t, 'status': 'completed', 'execution': held}
+            for d, t in ((3, 'Tröskel 3 × 10 min'), (6, 'Intervaller 5 × 3 min'))]
+    adapted = pace_adapt.adapt(42.6, rows, today, goal_vdot)
+    zones, goal_zones = vdot.paces(adapted['vdot']), vdot.paces(goal_vdot)
+    frames = season_plan.build(MOCK_RACE['date'], 'half', 32, 12, current, zones=zones,
+                               goal_seconds=MOCK_RACE['seconds'], race_name=MOCK_RACE['label'])
+    athlete = {**MOCK_RUNNER_PROFILE, 'experience': 'recreational'}
+    profile = plan_styles.profile_for(style, athlete)
+    count = 120 if skeleton else int(query.get('weeks') or 1)
+    first = current + (0 if skeleton or query.get('from') == 'current' else 1)
+    counts, seen, weeks = {}, {}, []
+    for f in frames:
+        counts[f['phase']] = counts.get(f['phase'], 0) + 1
+    for f in frames:
+        index = seen.get(f['phase'], 0)
+        seen[f['phase']] = index + 1
+        if not first <= f['week'] < first + count:
+            continue
+        frame = {**f, 'indexInPhase': index}
+        built = training_engine.build_week(
+            frame, zones, profile, 'half', None,
+            goal_zones if f['phase'] in ('sharpen', 'taper', 'race') else None,
+            today.weekday() if f['week'] == current else 0, MOCK_RACE['date'].weekday(),
+            MOCK_RACE['label'], **plan_styles.engine_options(style, frame))
+        monday = plan_calendar.plan_monday(f['week'])
+        sessions = [{**x, 'date': (monday + timedelta(days=x['dow'])).isoformat()} for x in built['sessions']]
+        if skeleton and f['week'] != current:
+            sessions = [{k: x.get(k) for k in ('dow', 'day', 'date', 'kind', 'type', 'title', 'km', 'zone', 'slot')}
+                        for x in sessions]
+        weeks.append({**{k: f[k] for k in ('week', 'isoWeek', 'monday', 'phase', 'phaseLabel', 'aim',
+                                           'recovery', 'targetKm', 'longRunKm')},
+                      'indexInPhase': index, 'phaseWeeks': counts[f['phase']], 'phaseWeekNumber': index + 1,
+                      'sessions': sessions, 'summary': built['summary'], 'checks': built['checks'],
+                      'existing': {'planned': 0, 'kept': 0}})
+    return {'available': True,
+            'race': {'date': MOCK_RACE['date'].isoformat(), 'distance': 'half', 'label': MOCK_RACE['label'],
+                     'daysLeft': (MOCK_RACE['date'] - today).days, 'goalSeconds': MOCK_RACE['seconds']},
+            'vdot': adapted['vdot'], 'lthr': None, 'adapt': adapted,
+            'style': plan_styles.catalogue(style, athlete['experience']),
+            'profile': {'experience': 'recreational', 'days': profile['preferredDays'],
+                        'longRunDay': profile['longRunDay'], 'sessionsPerWeek': profile['sessionsPerWeek']},
+            'from': 'current' if skeleton else query.get('from', 'next'), 'skeleton': skeleton, 'weeks': weeks}
+
+
+def mock_season():
+    current = plan_calendar.plan_week(date.today())
+    weeks = season_plan.build(MOCK_RACE['date'], 'half', 32, 12, current, zones=vdot.paces(42.6),
+                              goal_seconds=MOCK_RACE['seconds'], race_name=MOCK_RACE['label'])
+    for w in weeks:
+        w.update(actualKm=0, actualLongKm=0, plannedKm=0, current=w['week'] == current, past=False,
+                 status=season_plan.week_status(w['targetKm'], 0, 0, False, w['week'] == current))
+    return {'available': True,
+            'race': {'date': MOCK_RACE['date'].isoformat(), 'distance': 'half', 'label': MOCK_RACE['label'],
+                     'goalSeconds': MOCK_RACE['seconds'], 'weeksLeft': weeks[-1]['week'] - current},
+            'baseKm': 32, 'baseLongKm': 12, 'peakKm': max(w['targetKm'] for w in weeks), 'peakOverride': None,
+            'vdot': 42.6, 'currentWeek': current, 'weeks': weeks}
+
+
 MOCK_GET = {
+    '/api/season-plan': mock_season,
     '/api/session': lambda: {'authenticated': True, 'username': 'demo', 'userId': 2, 'isAdmin': False,
                              'garminConnected': True, 'stravaConfigured': False, 'stravaConnected': False,
                              'stravaAthlete': None, 'csrfToken': 'dev',
@@ -357,6 +436,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({'message': 'VDOT måste vara mellan 25 och 85.'}, status=400)
             MOCK_VDOT = value
             return self._json(vdot.current(manual=MOCK_VDOT))
+        if path == '/api/plan-style':
+            style = body.get('style') or None
+            if style is not None and not plan_styles.valid(style):
+                return self._json({'error': 'Okänt upplägg.', 'code': 'invalid_plan_style'}, status=400)
+            MOCK_PLAN_STYLE['style'] = style
+            return self._json(plan_styles.catalogue(style, 'recreational'))
         if path == '/api/runner-profile':
             if self.command != 'PUT':
                 return self._json({'error': 'Method Not Allowed'}, status=405)
@@ -406,6 +491,12 @@ class Handler(BaseHTTPRequestHandler):
     do_PUT = do_PATCH = do_DELETE = do_POST
 
     def _mock(self, path):
+        if path in ('/api/training-plan/preview', '/api/training-plan/skeleton'):
+            query = dict(parse_qsl(urlparse(self.path).query))
+            data = mock_training(query, skeleton=path.endswith('skeleton'))
+            if data is None:
+                return self._json({'error': 'Okänt upplägg.', 'code': 'invalid_training_options'}, status=400)
+            return self._json(data)
         maker = MOCK_GET.get(path)
         return self._json(maker() if maker else {})
 

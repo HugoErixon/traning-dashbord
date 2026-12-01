@@ -177,6 +177,41 @@ class TrainingApiTests(unittest.TestCase):
         self.assertFalse(any(p[2] == first['dow'] and p[3] == first['type'] for p in inserts))
         self.assertEqual(body['applied'], len(inserts))
 
+    def test_skeleton_covers_every_week_with_paces_only_now(self):
+        self.login()
+        data = self.client.get('/api/training-plan/skeleton').get_json()
+        self.assertTrue(data['available'])
+        weeks = [w['week'] for w in data['weeks']]
+        self.assertEqual(weeks[0], 48)
+        self.assertEqual(weeks[-1], plan_calendar.plan_week(date(2027, 3, 7)))
+        self.assertIn('detail', data['weeks'][0]['sessions'][0])
+        later = data['weeks'][1]['sessions'][0]
+        self.assertNotIn('detail', later)
+        self.assertNotIn('structure', later)
+        self.assertIn('title', later)
+
+    def test_preview_with_style_and_saving_it(self):
+        token = self.login()
+        data = self.client.get('/api/training-plan/preview?weeks=1&style=daily').get_json()
+        self.assertEqual(data['style']['selected'], 'daily')
+        self.assertGreaterEqual(len(data['profile']['days']), 6)
+        self.assertEqual(self.client.get('/api/training-plan/preview?style=x').status_code, 400)
+        with patch.object(garmin_server, 'set_cache') as saved:
+            body = self.client.put('/api/plan-style', json={'style': 'few'},
+                                   headers={'X-CSRF-Token': token}).get_json()
+        saved.assert_called_once_with('plan-style:v1', {'style': 'few'}, 1)
+        self.assertEqual(body['selected'], 'few')
+
+    def test_preview_adapts_paces_to_recent_sessions(self):
+        self.login()
+        held = {'discipline': 'run', 'kind': 'threshold', 'repVerdict': 'on_target', 'flags': []}
+        self.results['FROM plan_sessions WHERE user_id=%s AND week BETWEEN'] = [
+            (48, 1, 'Tröskel', 'completed', held), (47, 3, 'Tröskel', 'completed', held)]
+        data = self.client.get('/api/training-plan/preview?weeks=1').get_json()
+        self.assertEqual(data['adapt']['base'], 55.2)
+        self.assertEqual(data['vdot'], 55.7)
+        self.assertEqual(len(data['adapt']['sessions']), 2)
+
     def test_physiology_has_equivalents_zones_and_goal_gap(self):
         self.login()
         data = self.client.get('/api/physiology').get_json()

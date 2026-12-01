@@ -85,10 +85,11 @@ DISPLAY_FIELDS = frozenset({
     'summary', 'verdictLabel', 'statusLabel', 'sourceLabel', 'phaseLabel',
     'focus', 'guidance', 'recommendation', 'subtitle', 'explanation', 'advice',
     'aim', 'purpose', 'reasons', 'warnings', 'execution', 'rpe', 'tips', 'fueling',
-    'interpretation', 'assumptions',
+    'interpretation', 'assumptions', 'short',
 })
 GENERATED_ROUTES = frozenset({
     '/api/training-library', '/api/training-plan/preview', '/api/strength/program',
+    '/api/training-plan/skeleton', '/api/plan-style',
     '/api/season-plan', '/api/season-plan/rebuild', '/api/physiology', '/api/fitness-metrics',
     '/api/weekly-report',
     '/api/today', '/api/adaptive-plan/today', '/api/adaptive-plan/checkin',
@@ -99,6 +100,7 @@ GENERATED_ROUTES = frozenset({
 })
 GENERATED_CONTENT = frozenset({
     '/api/training-library', '/api/training-plan/preview', '/api/strength/program',
+    '/api/training-plan/skeleton', '/api/plan-style',
     '/api/season-plan', '/api/season-plan/rebuild', '/api/weekly-report', '/api/physiology',
 })
 GENERATED_FIELDS = frozenset({'title', 'detail', 'text', 'note', 'notes', 'body', 'tip', 'why', 'rules'})
