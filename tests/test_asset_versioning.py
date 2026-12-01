@@ -40,7 +40,7 @@ class AssetVersionTests(unittest.TestCase):
         })
 
     def test_html_sources_carry_no_hand_written_version(self):
-        for name in ('index.html', 'landing.html', 'landing/index.html'):
+        for name in ('index.html', 'landing.html'):
             with self.subTest(name=name):
                 html = (ROOT / 'public' / name).read_text(encoding='utf-8')
                 stale = re.findall(r'\?v=(?!__ASSETV__)([^"\']+)', html)

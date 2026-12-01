@@ -1753,7 +1753,6 @@ def secure_response(response):
     elif request.path in (
         '/', '/index.html', '/landing.html', '/app.js', '/styles.css',
         '/landing.css', '/landing.js', '/ambient-fibers.js',
-        '/landing/landing.css', '/landing/landing.js',
         # Service workers: en cachad gammal version kan styra notiserna i ett dygn.
         '/sw.js', '/app/sw.js',
     ):
@@ -11386,7 +11385,6 @@ def _asset_version():
     """
     digest = hashlib.sha256()
     for name in ('app.js', 'styles.css', 'landing.css', 'landing.js', 'ambient-fibers.js',
-                 'landing/landing.css', 'landing/landing.js',
                  'app/app.js', 'app/styles.css', 'app/ambient-fibers.js',
                  'app/runner-profile.js', 'app/runner-profile.css',
                  'app/kropp.js', 'app/kropp.css', 'app/traning.js', 'app/traning.css', 'app/morgon.js', 'app/morgon.css',
@@ -11409,7 +11407,7 @@ def _render_page(filename):
 
 @app.get('/')
 def index():
-    return _render_page('landing/index.html')
+    return _render_page('landing.html')
 
 
 # Mobilappen (PWA) under /app/ utgår från exakt samma kod som webbsidan

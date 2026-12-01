@@ -65,13 +65,19 @@ class BetaLandingTests(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
         html = resp.get_data(as_text=True)
         self.assertNotIn('__ASSETV__', html)
-        self.assertIn('/landing/landing.css?v=', html)
-        self.assertIn('/landing/landing.js?v=', html)
+        self.assertIn('<html lang="en"', html)
+        self.assertIn('styles.css?v=', html)
+        self.assertIn('landing.css?v=', html)
+        self.assertIn('ambient-fibers.js?v=', html)
+        self.assertIn('landing.js?v=', html)
         self.assertIn('beta@trainyze.com', html)
         self.assertIn('lp-beta-form', html)
+        # Beta application must be further down the page, after hero and features.
+        self.assertLess(html.index('class="lp-hero"'), html.index('id="features"'))
+        self.assertLess(html.index('id="features"'), html.index('id="lp-beta-form"'))
         resp.close()
 
-        for path in ('/landing/landing.css', '/landing/landing.js', '/app/'):
+        for path in ('/styles.css', '/landing.css', '/ambient-fibers.js', '/landing.js', '/app/'):
             with self.subTest(path=path):
                 r = self.client.get(path)
                 self.assertEqual(r.status_code, 200)
