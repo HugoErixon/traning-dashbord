@@ -167,7 +167,7 @@ def mock_today():
 
 
 def mock_health():
-    return {
+    return {**mock_stress_day(date.today()), **{
         'date': date.today().isoformat(),
         'readiness': {'score': 71, 'level': 'HIGH', 'feedback': 'Redo'},
         'hrv': {'lastNightAvg': 62, 'weeklyAvg': 59, 'status': 'BALANCED', 'pct': 105,
@@ -177,10 +177,9 @@ def mock_health():
                   'deepPct': 19, 'remPct': 22, 'lightPct': 54, 'awakePct': 5,
                   'sourceDate': date.today().isoformat(), 'fallback': False},
         'bodyBattery': {'current': 78, 'max': 92, 'charged': 61, 'drained': 34},
-        'stress': {'avg': 24, 'max': 71},
         'respiration': {'avg': 14, 'sleepAvg': 13},
         'spo2': {'avg': 96, 'min': 91},
-    }
+    }}
 
 
 def mock_cns_history(days=30):
@@ -218,6 +217,41 @@ def mock_cns_history(days=30):
                    'wake': midnight + int(6.67 * hour), 'steps': steps}
     scores = [v['score'] for v in values if v['score'] is not None]
     return {'today': today_block, 'days': days, 'avg': round(sum(scores) / len(scores)), 'values': values, 'source': 'trainyze'}
+
+
+def mock_stress_day(day):
+    """Påhittat dygn med stress per kvart: lugn natt, toppar på dagen och ett pass."""
+    rng = random.Random(day.toordinal())
+    midnight = int(time.mktime(day.timetuple())) * 1000
+    now = int(time.time() * 1000)
+    curve, minutes, activity = [], {'rest': 0, 'low': 0, 'medium': 0, 'high': 0}, 0
+    workout = 17 if day.weekday() in (1, 3, 5) else None
+    for q in range(96):
+        ts = midnight + q * 15 * 60000
+        if ts > now:
+            break
+        hour = q / 4
+        if workout is not None and workout <= hour < workout + 1:
+            curve.append([ts, None])
+            activity += 15
+            continue
+        base = 12 if hour < 6.5 else 30 + 18 * math.sin((hour - 7) / 3) + rng.uniform(-10, 22)
+        value = max(1, min(99, round(base + (25 if rng.random() < 0.06 else 0))))
+        curve.append([ts, value])
+        key = 'rest' if value <= 25 else 'low' if value <= 50 else 'medium' if value <= 75 else 'high'
+        minutes[key] += 15
+    vals = [v for _, v in curve if v is not None]
+    if not vals:
+        return {}
+    return {'stress': {'avg': round(sum(vals) / len(vals)), 'max': max(vals), 'source': 'trainyze',
+                       'day': {'curve': curve, 'minutes': minutes, 'activityMin': activity}}}
+
+
+def mock_stress_history():
+    today = date.today()
+    days = [today - timedelta(days=i) for i in range(44, -1, -1)]
+    return {'days': 45, 'source': 'trainyze',
+            'values': [{'date': d.isoformat(), 'value': mock_stress_day(d).get('stress', {}).get('avg')} for d in days]}
 
 
 def mock_activities():
@@ -548,6 +582,10 @@ class Handler(BaseHTTPRequestHandler):
             if data is None:
                 return self._json({'error': 'Okänt upplägg.', 'code': 'invalid_training_options'}, status=400)
             return self._json(data)
+        if path.startswith('/api/health/day/') and path.endswith('/stress'):
+            return self._json(mock_stress_day(date.fromisoformat(path.split('/')[4])))
+        if path == '/api/health/stress-history':
+            return self._json(mock_stress_history())
         if path == '/api/health/cns-history':
             query = dict(parse_qsl(urlparse(self.path).query))
             return self._json(mock_cns_history(max(7, min(90, int(query.get('days') or 30)))))

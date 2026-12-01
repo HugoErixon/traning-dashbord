@@ -3185,5 +3185,12 @@
   "TL {0}": "TL {0}",
   "{0} om du inte tränar mer": "{0} if you don't train more",
   "efter": "after",
-  "1 pass": "1 workout"
+  "1 pass": "1 workout",
+  "Ingen dygnskurva för den här dagen.": "No daily curve for this day.",
+  "Snitt 7 dagar": "7-day average",
+  "Lugnast": "Calmest",
+  "Mest stress": "Most stress",
+  "snitt {0}": "average {0}",
+  "Tidigare dag": "Earlier day",
+  "Ingen stressmätning från klockan den här dagen.": "No stress reading from the watch on this day."
 }

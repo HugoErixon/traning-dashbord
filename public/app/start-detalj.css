@@ -185,3 +185,4 @@
 .sd-cns-session { fill: var(--accent); opacity: .14; }
 .sd-cns-key-session { height: 10px; border-radius: 2px; background: var(--accent); opacity: .3; }
 .sd-cns-key-ahead { height: 0; border-top: 1.5px dashed var(--muted); }
+.sd-stress-key-band { height: 10px; border-radius: 2px; background: var(--accent-dim); }
