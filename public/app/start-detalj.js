@@ -508,47 +508,36 @@
   }
 
   // ─── CNS över tid ───────────────────────────────────────────
-  // Linjen är morgonens CNS (hur utvilad du vaknade), zonerna ligger som band
-  // bakom. En passdag får ett streck ned till dagens slutliga tal, så att
-  // passets avdrag syns utan att kurvan blir en såg. Talen räknas av servern
-  // (/api/health/cns-history); här ritas de bara.
+  // Två lägen. 7 d: morgonens CNS dag för dag, och en passdag får ett streck ned
+  // till dagens slutliga tal. 24 h: dagens förlopp, morgonens tal från
+  // uppvaknandet och ett steg ned när varje pass är klart. Talen räknas av
+  // servern (/api/health/cns-history); här ritas de bara.
 
   const zoneOf = v => CNS_ZONES.find(z => v < z.to) || CNS_ZONES[2];
-  let cnsDays = 30;
+  const CNS_MODES = [['24h', '24 h'], ['7d', '7 d']];
+  let cnsMode = '7d';
+  let cnsHistory = null;
 
-  // Mjuk kurva genom punkterna (Catmull-Rom som Bézier), bruten vid hål.
-  function smoothPath(points) {
-    let d = '';
-    for (const run of points) {
-      if (!run.length) continue;
-      d += `M${run[0][0].toFixed(1)} ${run[0][1].toFixed(1)}`;
-      for (let i = 1; i < run.length; i++) {
-        const p0 = run[i - 2] || run[i - 1], p1 = run[i - 1], p2 = run[i], p3 = run[i + 1] || p2;
-        const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
-        const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
-        d += `C${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
-      }
+  // Mjuk kurva genom punkterna (Catmull-Rom som Bézier).
+  function smoothPath(run) {
+    if (!run.length) return '';
+    let d = `M${run[0][0].toFixed(1)} ${run[0][1].toFixed(1)}`;
+    for (let i = 1; i < run.length; i++) {
+      const p0 = run[i - 2] || run[i - 1], p1 = run[i - 1], p2 = run[i], p3 = run[i + 1] || p2;
+      const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+      const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+      d += `C${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
     }
     return d;
   }
 
-  // Glidande snitt över sju dagar (de dagar som har en mätning).
-  function rolling(values, n = 7) {
-    return values.map((v, i) => {
-      const win = values.slice(Math.max(0, i - n + 1), i + 1).map(w => w.morning).filter(m => m != null);
-      return v.morning == null || win.length < 3 ? null : win.reduce((a, b) => a + b, 0) / win.length;
-    });
-  }
+  const CHART = { W: 320, H: 150, left: 22, right: 10, top: 8, bottom: 6 };
+  const plotW = CHART.W - CHART.left - CHART.right;
 
-  const CHART = { W: 320, H: 150, left: 22, right: 8, top: 8, bottom: 6 };
-  const chartStep = n => (CHART.W - CHART.left - CHART.right) / Math.max(1, n - 1);
-
-  function cnsTrendChart(values) {
+  // Skala, zonband och rutnät, gemensamt för båda lägena.
+  function cnsFrame(nums) {
     const { W, H, left, top, bottom } = CHART;
-    const nums = values.flatMap(v => [v.morning, v.score]).filter(v => v != null);
     const lo = Math.max(0, Math.min(30, Math.floor((Math.min(...nums) - 5) / 10) * 10));
-    const step = chartStep(values.length);
-    const x = i => left + i * step;
     const y = v => top + (1 - (v - lo) / (100 - lo)) * (H - top - bottom);
     const bands = CNS_ZONES.filter(z => z.to > lo).map(z => {
       const y1 = y(Math.min(100, z.to)), y2 = y(Math.max(lo, z.from));
@@ -556,108 +545,166 @@
     }).join('');
     const ticks = [45, 70].filter(t => t > lo).map(t => `<line class="sd-grid" x1="${left}" x2="${W}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}"/>
       <text class="sd-axis" x="${left - 5}" y="${(y(t) + 3.5).toFixed(1)}" text-anchor="end">${t}</text>`).join('');
-    const runsOf = list => {
-      const runs = [[]];
-      list.forEach((v, i) => {
-        if (v == null) { if (runs.at(-1).length) runs.push([]); return; }
-        runs.at(-1).push([x(i), y(v)]);
-      });
-      return runs.filter(r => r.length);
-    };
-    const daily = runsOf(values.map(v => v.morning));
-    const dailyLine = daily.map(r => r.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('')).join('');
-    const avgRuns = runsOf(rolling(values));
-    const avgLine = smoothPath(avgRuns);
-    const area = avgRuns.filter(r => r.length > 1).map(r => smoothPath([r])
-      + `L${r.at(-1)[0].toFixed(1)} ${H - bottom}L${r[0][0].toFixed(1)} ${H - bottom}Z`).join('');
-    const dense = values.length > 45;
-    // På 90 dagar blir passens streck en skog; där räcker linjerna.
-    const stems = dense ? '' : values.map((v, i) => v.morning != null && v.score != null && v.penalty > 0
-      ? `<line class="sd-cns-stem" x1="${x(i).toFixed(1)}" x2="${x(i).toFixed(1)}" y1="${y(v.morning).toFixed(1)}" y2="${y(v.score).toFixed(1)}"/>
-         <circle class="sd-cns-after" data-tone="${zoneOf(v.score).tone}" cx="${x(i).toFixed(1)}" cy="${y(v.score).toFixed(1)}" r="2.4"/>` : '').join('');
-    const dots = values.map((v, i) => {
-      if (v.morning == null) return '';
-      const last = i === values.length - 1;
-      if (dense && !last) return '';
-      return `<circle class="sd-cns-dot" data-tone="${zoneOf(v.morning).tone}"${last ? ' data-today="true"' : ''}
-        cx="${x(i).toFixed(1)}" cy="${y(v.morning).toFixed(1)}" r="${last ? 4.5 : 2.6}"/>`;
-    }).join('');
-    return `<svg class="sd-cns-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(appText('CNS över tid'))}">
+    const svg = body => `<svg class="sd-cns-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(appText('CNS över tid'))}">
       <defs><linearGradient id="sd-cns-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0"/><stop offset="1"/></linearGradient></defs>
-      ${bands}${ticks}<path class="sd-cns-area" d="${area}"/><path class="sd-cns-daily" d="${dailyLine}"/>${stems}
-      <path class="sd-cns-line" d="${avgLine}"/>${dots}
-      <line class="sd-cns-cursor" x1="0" x2="0" y1="${top}" y2="${H - bottom}" hidden/></svg>`;
+      ${bands}${ticks}${body}<line class="sd-cns-cursor" x1="0" x2="0" y1="${top}" y2="${H - bottom}" hidden/></svg>`;
+    return { y, svg, base: H - bottom };
   }
 
-  function renderCnsTrend(history) {
-    const el = $('sd-cns-trend');
-    if (!el) return;
-    const values = (history?.values || []).map(v => ({ ...v, date: isoOf(v.date) }));
-    const toggle = `<div class="sd-seg" role="group">${[30, 90].map(d =>
-      `<button type="button" data-days="${d}" aria-pressed="${d === cnsDays}">${d} d</button>`).join('')}</div>`;
-    const head = `<div class="sd-title-row"><h3 class="sd-title">${esc(appText('Över tid'))}</h3>${toggle}</div>`;
-    const known = values.filter(v => v.morning != null);
-    if (known.length < 3) {
-      el.innerHTML = `${head}<p class="sd-empty">${esc(appText('För få nätter med HRV och sömn än för att rita en kurva.'))}</p>`;
-      bindCnsToggle(el);
-      return;
-    }
-    const mean = list => list.length ? list.reduce((a, b) => a + b, 0) / list.length : null;
-    const morning = known.map(v => v.morning);
-    const last7 = mean(values.slice(-7).filter(v => v.morning != null).map(v => v.morning));
-    const prev7 = mean(values.slice(-14, -7).filter(v => v.morning != null).map(v => v.morning));
-    const diff = last7 != null && prev7 != null ? Math.round(last7 - prev7) : null;
-    const ready = morning.filter(v => v >= 70).length;
-    const diffTone = diff == null ? 'none' : diff >= 2 ? 'good' : diff <= -2 ? 'bad' : 'watch';
-    const diffText = diff == null ? '–' : (diff > 0 ? '+' : diff < 0 ? '−' : '±') + num(Math.abs(diff));
-    el.innerHTML = `${head}
-      <div class="sd-trio sd-cns-trio">
-        <div><small>${esc(appText('Snitt på morgonen'))}</small><strong data-tone="${zoneOf(mean(morning)).tone}">${num(mean(morning))}</strong></div>
-        <div><small>${esc(appText('Senaste veckan'))}</small><strong data-tone="${diffTone}">${diffText}</strong><em>${esc(appText('mot veckan innan'))}</em></div>
-        <div><small>${esc(appText('Redo för kvalitet'))}</small><strong>${ready}<span> / ${known.length}</span></strong><em>${esc(appText('morgnar'))}</em></div>
-      </div>
-      ${cnsTrendChart(values)}
-      <div class="sd-axis-row sd-cns-axis"><span>${esc(shortDate(values[0].date))}</span><span>${esc(shortDate(values.at(-1).date))}</span></div>
-      <p class="sd-hyp-info" id="sd-cns-info">${esc(appText('Tryck i grafen för att se en dag.'))}</p>
-      <ul class="sd-cns-key">
-        <li><i class="sd-cns-key-line"></i>${esc(appText('Snitt 7 dagar'))}</li>
-        <li><i class="sd-cns-key-daily"></i>${esc(appText('Varje morgon'))}</li>
-        ${values.length > 45 ? '' : `<li><i class="sd-cns-key-stem"></i>${esc(appText('Efter pass'))}</li>`}</ul>`;
-    bindCnsToggle(el);
+  const areaUnder = (path, first, last, base) => path ? `${path}L${last.toFixed(1)} ${base}L${first.toFixed(1)} ${base}Z` : '';
 
+  // Den lodräta markören och raden under grafen när man trycker eller drar.
+  function bindPick(el, toIndex, describe) {
     const svg = el.querySelector('.sd-cns-chart');
     const cursor = svg.querySelector('.sd-cns-cursor');
-    const step = chartStep(values.length);
     const pick = event => {
       const box = svg.getBoundingClientRect();
       const vx = (event.clientX - box.left) / box.width * CHART.W;
-      const i = Math.max(0, Math.min(values.length - 1, Math.round((vx - CHART.left) / step)));
-      const v = values[i], cx = (CHART.left + i * step).toFixed(1);
-      cursor.setAttribute('x1', cx);
-      cursor.setAttribute('x2', cx);
+      const hit = toIndex(Math.max(CHART.left, Math.min(CHART.W - CHART.right, vx)));
+      if (!hit) return;
+      cursor.setAttribute('x1', hit.x.toFixed(1));
+      cursor.setAttribute('x2', hit.x.toFixed(1));
       cursor.hidden = false;
-      const day = esc(new Date(v.date + 'T12:00:00').toLocaleDateString(appLocale, { weekday: 'short', day: 'numeric', month: 'short' }));
-      const info = $('sd-cns-info');
-      if (v.morning == null) { info.innerHTML = `<b>${day}</b> ${esc(appText('ingen mätning'))}`; return; }
-      const swatch = `<span class="sd-swatch" data-tone="${zoneOf(v.morning).tone}"></span><b>${day}</b>`;
-      info.innerHTML = v.penalty > 0
-        ? `${swatch} ${esc(appText`morgon ${num(v.morning)} → ${num(v.score)} efter pass`)}`
-        : `${swatch} CNS ${num(v.morning)} · ${esc(zoneOf(v.morning).label)}`;
+      $('sd-cns-info').innerHTML = describe(hit);
     };
     svg.addEventListener('pointerdown', pick);
     svg.addEventListener('pointermove', event => { if (event.buttons || event.pointerType === 'touch') pick(event); });
   }
 
-  function bindCnsToggle(el) {
+  const trio = cells => `<div class="sd-trio sd-cns-trio">${cells.map(([label, value, tone, note]) =>
+    `<div><small>${esc(label)}</small><strong${tone ? ` data-tone="${tone}"` : ''}>${value}</strong>${note ? `<em>${esc(note)}</em>` : ''}</div>`).join('')}</div>`;
+  const signed = n => n == null ? '–' : (n > 0 ? '+' : n < 0 ? '−' : '±') + num(Math.abs(n));
+
+  // ── 7 d ──
+  function renderCnsWeek(el, all) {
+    const values = all.slice(-7);
+    const known = values.filter(v => v.morning != null);
+    if (known.length < 2) return `<p class="sd-empty">${esc(appText('För få nätter med HRV och sömn än för att rita en kurva.'))}</p>`;
+    const mean = list => list.length ? list.reduce((a, b) => a + b, 0) / list.length : null;
+    const avg = mean(known.map(v => v.morning));
+    const prev = mean(all.slice(-14, -7).filter(v => v.morning != null).map(v => v.morning));
+    const diff = prev == null ? null : Math.round(avg - prev);
+    const ready = known.filter(v => v.morning >= 70).length;
+
+    const { y, svg, base } = cnsFrame(values.flatMap(v => [v.morning, v.score]).filter(v => v != null));
+    const step = plotW / (values.length - 1);
+    const x = i => CHART.left + i * step;
+    const pts = values.map((v, i) => v.morning == null ? null : [x(i), y(v.morning)]).filter(Boolean);
+    const line = smoothPath(pts);
+    const stems = values.map((v, i) => v.morning != null && v.score != null && v.penalty > 0
+      ? `<line class="sd-cns-stem" x1="${x(i).toFixed(1)}" x2="${x(i).toFixed(1)}" y1="${y(v.morning).toFixed(1)}" y2="${y(v.score).toFixed(1)}"/>
+         <circle class="sd-cns-after" data-tone="${zoneOf(v.score).tone}" cx="${x(i).toFixed(1)}" cy="${y(v.score).toFixed(1)}" r="3"/>` : '').join('');
+    const dots = values.map((v, i) => v.morning == null ? '' : `<circle class="sd-cns-dot" data-tone="${zoneOf(v.morning).tone}"
+      ${i === values.length - 1 ? 'data-today="true"' : ''} cx="${x(i).toFixed(1)}" cy="${y(v.morning).toFixed(1)}" r="${i === values.length - 1 ? 5 : 4}"/>`).join('');
+    const weekday = iso => new Date(iso + 'T12:00:00').toLocaleDateString(appLocale, { weekday: 'short' }).replace('.', '');
+    const labels = values.map((v, i) => `<span style="left:${((x(i) - CHART.left) / plotW * 100).toFixed(2)}%">${esc(weekday(v.date))}</span>`).join('');
+
+    el.innerHTML += `${trio([
+        [appText('Snitt på morgonen'), num(avg), zoneOf(avg).tone],
+        [appText('Mot veckan innan'), signed(diff), diff == null ? 'none' : diff >= 2 ? 'good' : diff <= -2 ? 'bad' : 'watch'],
+        [appText('Redo för kvalitet'), `${ready}<span> / ${known.length}</span>`, '', appText('morgnar')],
+      ])}
+      ${svg(`<path class="sd-cns-area" d="${areaUnder(line, pts[0][0], pts.at(-1)[0], base)}"/><path class="sd-cns-line" d="${line}"/>${stems}${dots}`)}
+      <div class="sd-cns-ticks">${labels}</div>
+      <p class="sd-hyp-info" id="sd-cns-info">${esc(appText('Tryck i grafen för att se en dag.'))}</p>
+      <ul class="sd-cns-key"><li><i class="sd-cns-key-line"></i>${esc(appText('CNS på morgonen'))}</li>
+        <li><i class="sd-cns-key-stem"></i>${esc(appText('Efter dagens pass'))}</li></ul>`;
+
+    bindPick(el, vx => {
+      const i = Math.round((vx - CHART.left) / step);
+      return { i, x: x(i) };
+    }, ({ i }) => {
+      const v = values[i];
+      const day = `<b>${esc(new Date(v.date + 'T12:00:00').toLocaleDateString(appLocale, { weekday: 'long', day: 'numeric', month: 'short' }))}</b>`;
+      if (v.morning == null) return `${day} ${esc(appText('ingen mätning'))}`;
+      const swatch = `<span class="sd-swatch" data-tone="${zoneOf(v.morning).tone}"></span>`;
+      return v.penalty > 0
+        ? `${swatch}${day} ${esc(appText`morgon ${num(v.morning)} → ${num(v.score)} efter pass`)}`
+        : `${swatch}${day} CNS ${num(v.morning)} · ${esc(zoneOf(v.morning).label)}`;
+    });
+  }
+
+  // ── 24 h ──
+  function renderCnsDay(el, today) {
+    if (today?.morning == null) return `<p class="sd-empty">${esc(appText('Ingen CNS i dag ännu. Den räknas när nattens sömn och HRV har synkats.'))}</p>`;
+    const midnight = new Date(today.date + 'T00:00:00').getTime();
+    const end = midnight + 864e5;
+    const now = Math.min(end, Math.max(midnight, today.now || Date.now()));
+    const wake = today.wake && today.wake > midnight && today.wake < now ? today.wake : null;
+    const steps = (today.steps || []).filter(s => s.time <= now);
+    const scoreAt = t => steps.filter(s => s.time <= t).reduce((_, s) => s.score, today.morning);
+    const current = scoreAt(now);
+    const penalty = today.morning - current;
+
+    const { y, svg, base } = cnsFrame([today.morning, current, ...steps.map(s => s.score)]);
+    const x = t => CHART.left + (t - midnight) / 864e5 * plotW;
+    const from = wake || midnight;
+    // Trappa: vågrätt mellan passen, och under passet sluttar den ned till nästa nivå.
+    let line = `M${x(from).toFixed(1)} ${y(today.morning).toFixed(1)}`;
+    let level = today.morning;
+    for (const s of steps) {
+      const start = Math.max(from, Math.min(s.time, s.start || s.time));
+      line += `H${x(start).toFixed(1)}L${x(s.time).toFixed(1)} ${y(s.score).toFixed(1)}`;
+      level = s.score;
+    }
+    line += `H${x(now).toFixed(1)}`;
+    const area = `${line}V${base}H${x(from).toFixed(1)}Z`;
+    const ahead = now < end ? `<path class="sd-cns-ahead" d="M${x(now).toFixed(1)} ${y(level).toFixed(1)}H${x(end).toFixed(1)}"/>` : '';
+    const sessions = (today.steps || []).map(s => {
+      const x0 = x(Math.max(midnight, s.start || s.time)), x1 = x(Math.min(end, s.time));
+      return `<rect class="sd-cns-session" x="${x0.toFixed(1)}" y="${CHART.top}" width="${Math.max(2, x1 - x0).toFixed(1)}" height="${(base - CHART.top).toFixed(1)}" rx="2"/>`;
+    }).join('');
+    const marks = steps.map(s => `<circle class="sd-cns-after" data-tone="${zoneOf(s.score).tone}" cx="${x(s.time).toFixed(1)}" cy="${y(s.score).toFixed(1)}" r="3"/>`).join('');
+    const wakeDot = wake ? `<circle class="sd-cns-dot" data-tone="${zoneOf(today.morning).tone}" cx="${x(wake).toFixed(1)}" cy="${y(today.morning).toFixed(1)}" r="4"/>` : '';
+    const nowDot = `<circle class="sd-cns-dot" data-today="true" data-tone="${zoneOf(current).tone}" cx="${x(now).toFixed(1)}" cy="${y(current).toFixed(1)}" r="5"/>`;
+    const hours = [0, 6, 12, 18, 24].map(h => `<span style="left:${(h / 24 * 100).toFixed(2)}%">${String(h).padStart(2, '0')}</span>`).join('');
+
+    el.innerHTML += `${trio([
+        [appText('I morse'), num(today.morning), zoneOf(today.morning).tone, wake ? appText`vaknade ${clock(new Date(wake))}` : ''],
+        [appText('Nu'), num(current), zoneOf(current).tone, clock(new Date(now))],
+        [appText('Passens avdrag'), penalty > 0 ? `−${num(penalty)}` : '0', penalty >= 25 ? 'bad' : penalty > 0 ? 'watch' : 'good',
+          steps.length ? appText`${steps.length} pass` : appText('inga pass än')],
+      ])}
+      ${svg(`${sessions}<path class="sd-cns-area" d="${area}"/>${ahead}<path class="sd-cns-line sd-cns-steps" d="${line}"/>${marks}${wakeDot}${nowDot}`)}
+      <div class="sd-cns-ticks">${hours}</div>
+      <p class="sd-hyp-info" id="sd-cns-info">${esc(appText('Tryck i grafen för att se ett klockslag.'))}</p>
+      <ul class="sd-cns-key"><li><i class="sd-cns-key-line"></i>CNS</li>
+        <li><i class="sd-cns-key-session"></i>${esc(appText('Pass'))}</li>
+        <li><i class="sd-cns-key-ahead"></i>${esc(appText('Utan fler pass'))}</li></ul>`;
+
+    bindPick(el, vx => {
+      const t = midnight + (vx - CHART.left) / plotW * 864e5;
+      return { t, x: vx };
+    }, ({ t }) => {
+      const when = `<b>${clock(new Date(t))}</b>`;
+      const session = (today.steps || []).find(s => t >= (s.start || s.time) && t <= s.time);
+      if (session) return `${when} ${esc(session.name || appText('Pass'))} · ${esc(appText`TL ${num(session.load)}`)} · CNS ${num(session.score)} ${esc(appText('efter'))}`;
+      if (t > now) return `${when} ${esc(appText`${num(level)} om du inte tränar mer`)}`;
+      if (wake && t < wake) return `${when} ${esc(appText('sömn'))}`;
+      const v = scoreAt(t);
+      return `<span class="sd-swatch" data-tone="${zoneOf(v).tone}"></span>${when} CNS ${num(v)} · ${esc(zoneOf(v).label)}`;
+    });
+  }
+
+  function renderCnsTrend() {
+    const el = $('sd-cns-trend');
+    if (!el) return;
+    const toggle = `<div class="sd-seg" role="group">${CNS_MODES.map(([key, label]) =>
+      `<button type="button" data-mode="${key}" aria-pressed="${key === cnsMode}">${label}</button>`).join('')}</div>`;
+    el.innerHTML = `<div class="sd-title-row"><h3 class="sd-title">${esc(appText('Över tid'))}</h3>${toggle}</div>`;
+    const values = (cnsHistory?.values || []).map(v => ({ ...v, date: isoOf(v.date) }));
+    const empty = cnsMode === '24h' ? renderCnsDay(el, cnsHistory?.today) : renderCnsWeek(el, values);
+    if (empty) el.innerHTML += empty;
     el.querySelectorAll('.sd-seg button').forEach(btn => btn.addEventListener('click', () => {
-      if (Number(btn.dataset.days) === cnsDays) return;
-      cnsDays = Number(btn.dataset.days);
-      loadCnsTrend();
+      if (btn.dataset.mode === cnsMode) return;
+      cnsMode = btn.dataset.mode;
+      renderCnsTrend();
     }));
   }
 
   async function loadCnsTrend() {
-    renderCnsTrend(await settle(getJson(`/api/health/cns-history?days=${cnsDays}`)));
+    cnsHistory = await settle(getJson('/api/health/cns-history?days=14'));
+    renderCnsTrend();
   }
 
   async function loadCns() {

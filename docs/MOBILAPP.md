@@ -124,11 +124,16 @@ Koden ligger i `public/app/start.js` och `start.css`. Den gamla Idag-vyn finns k
   - **CNS** (`page-cns`): talet i en mätare med zonerna, dagens besked, de fyra delarna
     (HRV 40 %, sömnpoäng 30 %, klockans beredskap 20 %, låg stress 10 %) med poängen var och en
     bidrar med, och gränserna 70+/45–69/0–44.
-    Kortet **Över tid** (30 eller 90 dagar) ritar `GET /api/health/cns-history?days=`: CNS sparas inte
-    per dag, så servern räknar om varje dag ur `health_history` och passen med samma modell som dagens tal
-    (`recovery_model.cns_history`), och dagens punkt tas ur hälsocachen. Grafen visar morgonens CNS
-    (tunn linje), ett 7-dagarssnitt (tjock linje) och, på 30 dagar, passdagarnas avdrag som streck ned
-    till dagens slutliga tal. Zonerna ligger som band bakom. Tryck i grafen visar dagen.
+    Kortet **Över tid** har två lägen och läser `GET /api/health/cns-history?days=14`. CNS sparas inte per
+    dag, så servern räknar om varje dag ur `health_history` och passen med samma modell som dagens tal
+    (`recovery_model.cns_history`), och dagens punkt tas ur hälsocachen.
+    - **7 d** (förval): morgonens CNS dag för dag med veckodagar, och passdagarnas avdrag som streck ned
+      till dagens slutliga tal. Jämförelsen mot veckan innan använder de sju dagarna före.
+    - **24 h**: svarets `today` (`recovery_model.cns_intraday`). Morgonens tal från uppvaknandet
+      (`sleep.endGMT`), och under varje pass sluttar kurvan ned till nivån efter passet. Avdraget räknas
+      på dagens samlade TL dittills med samma formel (`workout_penalty`), så sista steget är talet överst.
+      Efter "nu" fortsätter en streckad linje: CNS om du inte tränar mer.
+    Zonerna ligger som band bakom, och ett tryck i grafen visar dagen eller klockslaget.
   - **Sömn i natt** (`page-night`): poäng, tid och sovtider, sömnstadier mot mål (djup 15–25 %,
     REM 20–25 %), HRV, vilopuls och Body Battery mot 7 dagar, och de senaste 14 nätterna mot
     7,5 h.

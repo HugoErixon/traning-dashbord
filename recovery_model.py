@@ -115,6 +115,13 @@ def compute_sleep_score(
     return int(round(sum(w * v for w, v in parts) / sum(w for w, _ in parts)))
 
 
+def workout_penalty(load, chronic_tl=None):
+    """Avdraget från dagens TL, skalat mot din normala dags-TL (minst 40)."""
+    load = max(0.0, _num(load) or 0.0)
+    ref_tl = max(_num(chronic_tl) or 0.0, 40.0)
+    return min(45, int(round(18.0 * (load / ref_tl)))) if load > 0 else 0
+
+
 def compute_cns(
     hrv_avg=None,
     resting_hr=None,
@@ -166,8 +173,7 @@ def compute_cns(
         ))
 
     load_today = max(0.0, _num(today_tl) or 0.0)
-    ref_tl = max(_num(chronic_tl) or 0.0, 40.0)
-    penalty = min(45, int(round(18.0 * (load_today / ref_tl)))) if load_today > 0 else 0
+    penalty = workout_penalty(load_today, chronic_tl)
     score = max(5, morning_score - penalty) if morning_score is not None else None
 
     return {
@@ -245,3 +251,21 @@ def cns_history(health_rows, loads_by_date, dates):
             'load': cns['todayLoad'],
         })
     return out
+
+
+def cns_intraday(morning, workouts, chronic_tl=None):
+    """CNS under dygnet: morgonens tal, sedan ett steg ned när varje pass är klart.
+
+    ``workouts`` är dictar med 'end' (ms), 'load' och gärna 'name'. Avdraget efter
+    ett pass räknas på dagens samlade TL dittills med samma formel som dagens tal,
+    så sista steget hamnar på exakt samma CNS som compute_cns ger."""
+    if morning is None:
+        return []
+    steps, total = [], 0.0
+    for w in sorted((w for w in workouts or [] if w.get('end') is not None), key=lambda w: w['end']):
+        total += max(0.0, _num(w.get('load')) or 0.0)
+        penalty = workout_penalty(total, chronic_tl)
+        steps.append({'time': int(w['end']), 'start': w.get('start'), 'name': w.get('name') or '',
+                      'load': int(round(_num(w.get('load')) or 0)), 'penalty': penalty,
+                      'score': max(5, int(morning) - penalty)})
+    return steps
