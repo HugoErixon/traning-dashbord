@@ -102,6 +102,29 @@
     });
   }
 
+  /* ── Interactive iPhone bottom tabs ── */
+  var phoneTabs = Array.prototype.slice.call(document.querySelectorAll('[data-phone-tab]'));
+  var phonePanes = Array.prototype.slice.call(document.querySelectorAll('[data-phone-pane]'));
+
+  phoneTabs.forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      var target = tab.getAttribute('data-phone-tab');
+      phoneTabs.forEach(function (btn) {
+        var active = btn.getAttribute('data-phone-tab') === target;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-selected', String(active));
+      });
+      phonePanes.forEach(function (pane) {
+        var active = pane.getAttribute('data-phone-pane') === target;
+        pane.classList.toggle('is-active', active);
+        if (active) {
+          Array.prototype.forEach.call(pane.querySelectorAll('[data-count]'), runCounter);
+          Array.prototype.forEach.call(pane.querySelectorAll('[data-ring]'), runRing);
+        }
+      });
+    });
+  });
+
   /* ── Open Beta signup form ── */
   var form = document.getElementById('lp-beta-form');
   var doneEl = document.getElementById('lp-beta-done');
