@@ -83,6 +83,41 @@ class MobileAppTests(unittest.TestCase):
         get_cache.assert_called_once_with(f'health-day:v1:breath:{yesterday}', 1)
         set_cache.assert_called_once_with(f'health-day:v1:breath:{yesterday}', result.json, 1)
 
+    def test_historical_sleep_scores_saved_data_and_shows_only_the_selected_timeline(self):
+        day = datetime.now(garmin_server.LOCAL_TZ).date() - timedelta(days=1)
+        iso = day.isoformat()
+        path = f'/api/health/day/{iso}/night'
+        self.client.post('/api/login', json={'username': 'hugo', 'password': 'test-password'})
+
+        stage = {'activityLevel': 1, 'startGMT': '2026-11-30T00:00:00', 'endGMT': '2026-11-30T01:00:00'}
+        garmin = mock.Mock()
+        cursor = mock.MagicMock()
+        cursor.fetchall.return_value = [{
+            'date': iso, 'sleep_hours': 7, 'deep_pct': 20, 'rem_pct': 25,
+            'sleep_start': '2026-11-29 23:00', 'hrv_avg': 65, 'resting_hr': 45,
+        }]
+        database = mock.MagicMock()
+        database.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value = cursor
+
+        with (mock.patch.object(garmin_server, '_garmin_connected', return_value=True),
+              mock.patch.object(garmin_server, 'get_garmin', return_value=garmin),
+              mock.patch.object(garmin_server, 'get_cache', return_value=None),
+              mock.patch.object(garmin_server, 'set_cache'),
+              mock.patch.object(garmin_server, 'db', database)):
+            for day_from_garmin, timeline in ((iso, [stage]), ((day - timedelta(days=1)).isoformat(), [])):
+                with self.subTest(day_from_garmin=day_from_garmin):
+                    garmin.get_sleep_data.return_value = {
+                        'dailySleepDTO': {'calendarDate': day_from_garmin, 'sleepTimeSeconds': 25200},
+                        'sleepLevels': [stage],
+                    }
+                    result = self.client.get(path)
+                    self.assertEqual(result.status_code, 200)
+                    self.assertEqual(result.json['sleep']['sourceDate'], iso)
+                    self.assertEqual(result.json['sleep']['score'], 87)
+                    self.assertEqual(result.json['sleep'].get('levels', []), timeline)
+
+        self.assertEqual(cursor.execute.call_args.args[1], (1, (day - timedelta(days=32)).isoformat(), iso))
+
     def test_swedish_preference_renders_swedish_app_and_manifest(self):
         self.client.set_cookie('trainyze_app_language', 'sv', path='/app')
         page = self.client.get('/app/')

@@ -5374,6 +5374,70 @@ def _breathing_metrics(resp, spo2):
     }
 
 
+def _historical_garmin_sleep(username, day):
+    night = safe_health_fetch('historical sleep', {}, lambda: get_garmin(username).get_sleep_data(day))
+    night = night if isinstance(night, dict) else {}
+    dto = night.get('dailySleepDTO') or {}
+    total = dto.get('sleepTimeSeconds') if dto.get('calendarDate') in (None, day) else None
+    if not total:
+        return {}
+
+    def pct(stage):
+        seconds = dto.get(stage + 'SleepSeconds')
+        return round(seconds / total * 100) if seconds is not None else None
+
+    return {'sleep': {
+        'sourceDate': day,
+        'totalSec': total,
+        'deepPct': pct('deep'),
+        'remPct': pct('rem'),
+        'lightPct': pct('light'),
+        'awakePct': pct('awake'),
+        'levels': night.get('sleepLevels') or [],
+        'startGMT': dto.get('sleepStartTimestampGMT'),
+        'endGMT': dto.get('sleepEndTimestampGMT'),
+        'startLocal': _local_sleep_stamp(dto, 'sleepStartTimestampLocal'),
+        'endLocal': _local_sleep_stamp(dto, 'sleepEndTimestampLocal'),
+    }}
+
+
+def _score_historical_night(user_id, day, stored):
+    iso = day.isoformat()
+    since = (day - timedelta(days=32)).isoformat()
+    with db() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute('''SELECT date, sleep_hours, deep_pct, rem_pct, light_pct, awake_pct,
+                                  sleep_start, sleep_end, hrv_avg, resting_hr
+                           FROM health_history
+                           WHERE user_id=%s AND date BETWEEN %s AND %s
+                           ORDER BY date''', (user_id, since, iso))
+            rows = cur.fetchall()
+
+    prior = [row for row in rows if str(row['date']) < iso]
+    night = next((row for row in rows if str(row['date']) == iso), {})
+    sleep = {
+        'sourceDate': iso,
+        'totalSec': round(float(night['sleep_hours']) * 3600) if night.get('sleep_hours') is not None else None,
+        'deepPct': night.get('deep_pct'), 'remPct': night.get('rem_pct'),
+        'lightPct': night.get('light_pct'), 'awakePct': night.get('awake_pct'),
+        'startLocal': night.get('sleep_start'), 'endLocal': night.get('sleep_end'),
+    }
+    sleep.update({key: value for key, value in stored.items() if value is not None})
+    total = sleep['totalSec']
+    sleep['score'] = recovery_model.compute_sleep_score(
+        sleep_hours=round(total / 3600, 2) if total else None,
+        deep_pct=sleep['deepPct'],
+        rem_pct=sleep['remPct'],
+        awake_pct=sleep['awakePct'],
+        sleep_start=sleep['startLocal'],
+        hrv_avg=night.get('hrv_avg'),
+        resting_hr=night.get('resting_hr'),
+        prior_health=prior,
+    )
+    return {'sleep': sleep, 'hrv': {'lastNightAvg': night.get('hrv_avg')},
+            'restingHR': {'value': night.get('resting_hr')}}
+
+
 @app.get('/api/health/day/<day>/<area>')
 def historical_health_day(day, area):
     today = datetime.now(LOCAL_TZ).date()
@@ -5389,7 +5453,18 @@ def historical_health_day(day, area):
     user_id = uid()
     key = f'health-day:v1:{area}:{day}'
     cached = get_cache(key, user_id)
-    if cached and time.time() - cached[1] < 3600:
+    fresh = cached and time.time() - cached[1] < 3600
+    if area == 'night':
+        stored = cached[0] if fresh else {}
+        try:
+            if not fresh and _garmin_connected(uname()):
+                stored = _historical_garmin_sleep(uname(), day)
+                if stored:
+                    set_cache(key, stored, user_id)
+            return jsonify(_score_historical_night(user_id, selected, stored.get('sleep') or {}))
+        except Exception as exc:
+            return _server_error(exc, 'health.day_failed', message='Hälsodatan kunde inte hämtas.')
+    if fresh:
         return jsonify(cached[0])
     if not _garmin_connected(uname()):
         return jsonify({})
@@ -5405,28 +5480,10 @@ def historical_health_day(day, area):
             spo2 = read('historical SpO2', lambda: client.get_spo2_data(day))
             result = _breathing_metrics(resp, spo2)
             has_data = any(v is not None for block in result.values() for v in block.values())
-        elif area == 'food':
+        else:
             daily = read('historical daily summary', lambda: client.get_user_summary(day))
             result = {'daily': _daily_activity(daily)}
             has_data = any(v is not None for v in result['daily'].values())
-        else:
-            sleep = read('historical sleep', lambda: client.get_sleep_data(day))
-            dto = sleep.get('dailySleepDTO') or {}
-            total = dto.get('sleepTimeSeconds') if dto.get('calendarDate') in (None, day) else None
-            if not total:
-                return jsonify({})
-            result = {'sleep': {
-                'sourceDate': day,
-                'totalSec': total,
-                'deepPct': round((dto.get('deepSleepSeconds') or 0) / total * 100),
-                'remPct': round((dto.get('remSleepSeconds') or 0) / total * 100),
-                'lightPct': round((dto.get('lightSleepSeconds') or 0) / total * 100),
-                'awakePct': round((dto.get('awakeSleepSeconds') or 0) / total * 100),
-                'levels': sleep.get('sleepLevels') or [],
-                'startGMT': dto.get('sleepStartTimestampGMT'),
-                'endGMT': dto.get('sleepEndTimestampGMT'),
-            }}
-            has_data = True
         if has_data:
             set_cache(key, result, user_id)
         return jsonify(result)

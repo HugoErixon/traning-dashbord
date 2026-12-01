@@ -180,14 +180,19 @@
   const LANES = ['awake', 'rem', 'light', 'deep'];
   const LANE_LABEL = { awake: appText('Vaken'), rem: 'REM', light: appText('Lätt'), deep: appText('Djup') };
 
-  function renderTimeline(levels) {
+  function renderTimeline(levels, showEmpty) {
     const el = $('sd-night-timeline');
     if (!el) return;
     const segs = (levels || []).map(l => ({
       stage: LEVEL_STAGE[Math.round(Number(l.activityLevel ?? l.level))],
       start: parseGMT(l.startGMT), end: parseGMT(l.endGMT),
     })).filter(s => s.stage && s.start && s.end && s.end > s.start).sort((a, b) => a.start - b.start);
-    if (!segs.length) { el.hidden = true; el.innerHTML = ''; return; }
+    if (!segs.length) {
+      el.hidden = !showEmpty;
+      el.innerHTML = showEmpty
+        ? appMarkup('<h3 class="sd-title">Tidslinje</h3><p class="sd-empty">Ingen tidslinje tillgänglig för den här natten.</p>') : '';
+      return;
+    }
     const t0 = segs[0].start.getTime(), t1 = segs.at(-1).end.getTime(), span = t1 - t0;
     const W = 320, left = 40, laneH = 22, gap = 6, H = LANES.length * (laneH + gap);
     const x = t => left + (t - t0) / span * (W - left);
@@ -241,8 +246,10 @@
       : score == null ? appText('Registrerad sömn') : score >= 80 ? appText('God återhämtning') : score >= 60 ? appText('Godkänt, men det finns mer att hämta') : appText('Prioritera sömnen i natt');
     const night = nights.find(n => n.date === sleep.sourceDate) || null;
     const start = parseGMT(sleep.startGMT), end = parseGMT(sleep.endGMT);
+    const startLocal = sleep.startLocal || night?.sleep_start;
+    const endLocal = sleep.endLocal || night?.sleep_end;
     const times = start && end ? `${clock(start)} → ${clock(end)}`
-      : night?.sleep_start && night?.sleep_end ? `${night.sleep_start.slice(-5)} → ${night.sleep_end.slice(-5)}` : '';
+      : startLocal && endLocal ? `${startLocal.slice(-5)} → ${endLocal.slice(-5)}` : '';
     $('sd-night-date').textContent = sleep.fallback && sleep.sourceDate
       ? appText`Natten till ${shortDate(sleep.sourceDate)} · klockan har inte synkat i natt än` : appText('Hälsa');
 
@@ -252,7 +259,7 @@
           <small>${total ? hm(total / 60) + appText(' sömn') : ''}${times ? ' · ' + esc(times) : ''}</small></span>
       </div>`;
 
-    renderTimeline(sleep.levels);
+    renderTimeline(sleep.levels, !isToday && total > 0);
 
     const pct = { deep: sleep.deepPct, rem: sleep.remPct, light: sleep.lightPct, awake: sleep.awakePct };
     $('sd-night-stages').innerHTML = !total || !Object.values(pct).some(p => p > 0)
@@ -327,8 +334,8 @@
       };
       renderNight({
         sleep,
-        hrv: { lastNightAvg: night?.hrv_avg },
-        restingHR: { value: night?.resting_hr },
+        hrv: { lastNightAvg: health?.hrv?.lastNightAvg ?? night?.hrv_avg },
+        restingHR: { value: health?.restingHR?.value ?? night?.resting_hr },
       }, { nights }, false);
       if (!history && !health) throw new Error('Sleep history unavailable');
       return Boolean(sleep.totalSec || night?.hrv_avg || night?.resting_hr);
