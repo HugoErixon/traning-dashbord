@@ -89,7 +89,8 @@ DISPLAY_FIELDS = frozenset({
 })
 GENERATED_ROUTES = frozenset({
     '/api/training-library', '/api/training-plan/preview', '/api/strength/program',
-    '/api/season-plan', '/api/season-plan/rebuild', '/api/physiology', '/api/weekly-report',
+    '/api/season-plan', '/api/season-plan/rebuild', '/api/physiology', '/api/fitness-metrics',
+    '/api/weekly-report',
     '/api/today', '/api/adaptive-plan/today', '/api/adaptive-plan/checkin',
     '/api/training-status', '/api/intensity', '/api/session-verdict', '/api/strain',
     '/api/overview', '/api/analysis', '/api/race-predictor', '/api/health',

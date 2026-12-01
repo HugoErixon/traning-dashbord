@@ -11,6 +11,8 @@
 (() => {
   const $ = id => document.getElementById(id);
   const esc = value => escapeHtml(String(value ?? ''));
+  const ok = value => Number.isFinite(value);
+  const num = (value, digits = 1) => ok(value) ? Number(value).toLocaleString(appLocale, { maximumFractionDigits: digits }) : '–';
   const MONTHS = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
   const DAYS = [appText('Mån'), appText('Tis'), appText('Ons'), appText('Tor'), appText('Fre'), appText('Lör'), appText('Sön')];
   const DAY_LONG = Array.from({ length: 7 }, (_, i) =>
@@ -43,7 +45,8 @@
       request('/api/runner-profile'), request('/api/goals').catch(() => ({})),
       request('/api/race-predictor').catch(() => ({})), request('/api/physiology').catch(() => ({})),
     ]);
-    state = { profile: profile.profile, goal: goals.goal || {}, target: rp.target || {}, phys };
+    const fitness = phys?.trainyzeFitness || await request('/api/fitness-metrics').catch(() => null);
+    state = { profile: profile.profile, goal: goals.goal || {}, target: rp.target || {}, phys, fitness };
     return state;
   }
 
@@ -51,6 +54,7 @@
     const saved = await put('/api/runner-profile', { ...state.profile, ...changes });
     state.profile = saved.profile;
     state.phys = await request('/api/physiology').catch(() => state.phys);
+    state.fitness = state.phys?.trainyzeFitness || await request('/api/fitness-metrics').catch(() => state.fitness);
     return saved;
   }
 
@@ -87,7 +91,33 @@
       <span class="ps-row-text"><b>${esc(title)}</b><small>${esc(value)}</small></span><span class="ps-chev" aria-hidden="true">›</span></button>`;
 
   function renderHub() {
-    const { profile: p, target: t, phys } = state;
+    const { profile: p, target: t, phys, fitness } = state;
+    const fit = fitness || phys?.trainyzeFitness;
+    let fitCard = '';
+    if (fit?.available) {
+      const vo2 = fit.vo2max || {};
+      const tp = fit.thresholdPace || {};
+      const vDelta = ok(vo2.change28) && Math.abs(vo2.change28) >= 0.1
+        ? `<span class="pf-delta" data-tone="${vo2.change28 > 0 ? 'good' : 'watch'}">${vo2.change28 > 0 ? '+' : '−'}${num(Math.abs(vo2.change28), 1)}</span>` : '';
+      const pDelta = ok(tp.change28Sec) && Math.round(tp.change28Sec) !== 0
+        ? `<span class="pf-delta" data-tone="${tp.change28Sec < 0 ? 'good' : 'watch'}">${tp.change28Sec < 0 ? '−' : '+'}${Math.abs(Math.round(tp.change28Sec))} ${esc(appText('s/km'))}</span>` : '';
+      fitCard = `<section class="sd-card pf-fitness" aria-label="${esc(appText('VO₂max & tröskelfart'))}">
+          <div class="pf-fitness-head">
+            <span class="pf-fitness-kicker">${esc(appText('VO₂max & tröskelfart'))}</span>
+            <span class="pf-fitness-source">${esc(vo2.sourceLabel || '')}</span>
+          </div>
+          <div class="pf-fitness-grid">
+            <div class="pf-fitness-stat">
+              <small>${esc(appText('VO₂max'))}</small>
+              <div class="pf-fitness-val"><b>${num(vo2.value, 1)}</b>${vDelta}</div>
+            </div>
+            <div class="pf-fitness-stat">
+              <small>${esc(appText('Tröskelfart'))}</small>
+              <div class="pf-fitness-val"><b>${esc(tp.pace || '–')}</b>${pDelta}</div>
+            </div>
+          </div>
+        </section>`;
+    }
     const custom = Object.keys(p.paceZones || {}).filter(k => k !== 'steady');
     const goal = t.distance ? `${DIST[t.distance] || t.label} ${t.time || ''}${t.deadline ? ' · ' + longDate(t.deadline) : ''}` : appText('Inget mål satt');
     const prefs = [p.sessionsPerWeek ? appText`${p.sessionsPerWeek} pass/vecka` : '', p.longRunDay != null ? appText`långpass ${DAY_LONG[p.longRunDay]}` : '',
@@ -96,6 +126,7 @@
     const pace = custom.length ? `Egna: ${custom.map(k => PACES.find(x => x.key === k)?.label.toLowerCase()).filter(Boolean).join(', ')}`
       : phys?.vdot?.value ? appText`Från VDOT ${phys.vdot.value.toLocaleString(appLocale)}` : appText('Inte angivet');
     $('pf-hub').innerHTML = appMarkup`
+      ${fitCard}
       <div class="ps-group">
         ${row('goal', 'pfgoal', appText('Mål'), goal, 'amber')}
         ${row('prefs', 'pfprefs', appText('Träningsönskemål'), prefs, 'green')}

@@ -55,3 +55,17 @@
 .pf-pace[data-own="true"] .pf-zone-name b::after { content: ' · custom'; font-size: 11px; font-weight: 600; color: var(--green); }
 .pf-pace-head { display: grid; grid-template-columns: 1fr 64px 10px 64px; gap: 6px; margin-bottom: -4px; }
 .pf-pace-head small { font-size: 10.5px; color: var(--muted); text-align: center; }
+
+.pf-fitness { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+.pf-fitness-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.pf-fitness-kicker { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted2); }
+.pf-fitness-source { font-size: 11px; color: var(--muted2); }
+.pf-fitness-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.pf-fitness-stat { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pf-fitness-stat small { font-size: 11px; color: var(--muted2); }
+.pf-fitness-val { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.pf-fitness-val b { font-family: var(--font-num); font-size: 20px; font-weight: 800; line-height: 1.1; }
+.pf-delta { font-family: var(--font-num); font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: var(--radius-pill);
+  background: var(--bg3); color: var(--muted2); }
+.pf-delta[data-tone="good"] { background: color-mix(in srgb, var(--green) 16%, var(--bg3)); color: var(--green); }
+.pf-delta[data-tone="watch"] { background: color-mix(in srgb, var(--amber) 16%, var(--bg3)); color: var(--amber); }

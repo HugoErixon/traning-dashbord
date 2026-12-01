@@ -44,6 +44,7 @@ import strength_program
 import weekly_report
 import stress_model
 import recovery_model
+import fitness_metrics
 from plan_changes import PLAN_CHANGE_SCHEMA, InvalidPlanChange, validate_proposal
 from apscheduler.schedulers.background import BackgroundScheduler
 try:
@@ -9755,13 +9756,74 @@ def _physiology_zones(zones, lthr):
     return result
 
 
+def _compute_trainyze_fitness(user_id, today=None):
+    """Beräkna Trainyzes klockoberoende VO₂max och tröskelfart från lokalt sparad data."""
+    today = today or datetime.now(LOCAL_TZ).date()
+    since = today - timedelta(days=222)
+
+    cached_rp = get_cache(RACE_PREDICTION_CACHE_KEY, user_id)
+    rp_payload = (cached_rp[0] or {}).get('payload') if cached_rp and isinstance(cached_rp[0], dict) else None
+
+    activities = []
+    health_rows = []
+    if not APP_TESTING:
+        try:
+            activities = _training_activities(user_id, since, today)
+        except Exception:
+            activities = []
+        if not activities:
+            try:
+                activities = [
+                    {'date': row.get('startTimeLocal'), 'raw': row}
+                    for row in _strava_history(_username_for(user_id), allow_fetch=False)
+                ]
+            except Exception:
+                activities = []
+        try:
+            health_since = (today - timedelta(days=35)).isoformat()
+            with db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        '''SELECT date, resting_hr FROM health_history
+                           WHERE user_id=%s AND date >= %s AND resting_hr IS NOT NULL
+                           ORDER BY date''',
+                        (user_id, health_since),
+                    )
+                    health_rows = [{'date': r[0], 'resting_hr': r[1]} for r in cur.fetchall()]
+        except Exception:
+            health_rows = []
+
+    profile = _training_profile(user_id)
+    lthr_override = _threshold_hr(user_id)
+    return fitness_metrics.compute(
+        activities,
+        health_rows,
+        today,
+        race_prediction=rp_payload,
+        lthr_override=lthr_override,
+        max_hr_override=profile.get('maxHr'),
+        rhr_override=profile.get('restingHr'),
+    )
+
+
+@app.get('/api/fitness-metrics')
+def fitness_metrics_view():
+    try:
+        return jsonify(_compute_trainyze_fitness(uid()))
+    except Exception as exc:
+        return _server_error(exc, 'fitness_metrics.failed',
+                             message='VO₂max och tröskelfart kunde inte räknas.')
+
+
 @app.get('/api/physiology')
 def physiology_view():
     try:
         user_id, today = uid(), datetime.now(LOCAL_TZ).date()
+        trainyze_fitness = _compute_trainyze_fitness(user_id, today)
         info = _pace_context(user_id).get('vdot') or {}
         if not info.get('paces'):
-            return jsonify({'available': False, 'reason': _TRAINING_VDOT_REASON})
+            return jsonify({'available': False, 'reason': _TRAINING_VDOT_REASON,
+                            'trainyzeFitness': trainyze_fitness})
         hr, lthr, hr_source = _training_hr(user_id, today)
         goal = None
         target = _season_target(user_id)
@@ -9804,6 +9866,7 @@ def physiology_view():
             'paceSource': info.get('pacesSource', 'vdot'), 'hrSource': hr_source,
             'equivalents': load_model.race_equivalents(info['vdot']),
             'goal': goal, 'trend': [trend[w] for w in sorted(trend)],
+            'trainyzeFitness': trainyze_fitness,
         })
     except Exception as exc:
         return _server_error(exc, 'physiology.failed', message='Fysiologin kunde inte räknas.')
@@ -9837,6 +9900,14 @@ def training_status_view():
         stored = cached[0] if cached and isinstance(cached[0], dict) else {}
         payload = stored.get('payload')
         forecast = (payload or {}).get('history') or []
+        if not forecast:
+            fit = _compute_trainyze_fitness(user_id, today)
+            fit_rows = [
+                {'date': h['date'], 'lactate_pace': h['thresholdPaceSec'], 'vo2max': h['vo2max']}
+                for h in (fit.get('history') or [])
+            ]
+            if fit_rows:
+                metrics = fit_rows + list(metrics)
         return jsonify(training_status.assess(activities, metrics, health, today,
                                               taper=taper, forecast=forecast))
     except Exception as exc:

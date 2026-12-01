@@ -12,6 +12,7 @@
   const num = (value, digits = 0) => ok(value) ? Number(value).toLocaleString(appLocale, { maximumFractionDigits: digits }) : '–';
   const MONTHS = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
   const longDate = iso => { const [y, m, d] = String(iso).split('-').map(Number); return `${d} ${MONTHS[m - 1]} ${y}`; };
+  const shortDate = iso => { const [, m, d] = String(iso).split('-').map(Number); return `${d} ${MONTHS[m - 1]}`; };
   const fmtDiff = sec => { const s = Math.abs(Math.round(sec)); return `${sec < 0 ? '−' : '+'}${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
   async function getJson(url) {
@@ -52,11 +53,77 @@
       <p class="me-note">Från Garmin, alla tider. Snabbaste sträckan inom ett pass räknas, inte bara lopp.</p>`);
   }
 
-  function render({ rp, phys, season, intensity, prs }) {
+  function fitnessSparkline(history) {
+    const pts = (history || []).filter(p => ok(p.vo2max));
+    if (pts.length < 3) return '';
+    const w = 300, h = 64, pad = 6;
+    const vals = pts.map(p => p.vo2max);
+    const minV = Math.min(...vals), maxV = Math.max(...vals);
+    const span = Math.max(0.8, maxV - minV);
+    const lo = minV - span * 0.15, hi = maxV + span * 0.15;
+    const x = i => (i / (pts.length - 1)) * w;
+    const y = v => h - pad - ((v - lo) / (hi - lo)) * (h - pad * 2);
+    const coords = pts.map((p, i) => `${x(i).toFixed(1)},${y(p.vo2max).toFixed(1)}`);
+    const area = `0,${h} ${coords.join(' ')} ${w},${h}`;
+    const last = pts.at(-1);
+    return `<svg class="me-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="${esc(appText('VO₂max över tid'))}">
+        <polygon class="me-spark-fill" points="${area}"/>
+        <polyline class="me-spark-line" points="${coords.join(' ')}"/>
+        <circle class="me-spark-dot" cx="${x(pts.length - 1).toFixed(1)}" cy="${y(last.vo2max).toFixed(1)}" r="3.2"/>
+      </svg>
+      <div class="me-bars-foot"><span>${esc(shortDate(pts[0].date))}</span><span>${esc(appText('VO₂max-trend'))}</span><span>${esc(shortDate(last.date))}</span></div>`;
+  }
+
+  function fitnessCard(fit) {
+    if (!fit) return '';
+    if (!fit.available) {
+      return card(
+        appText('VO₂max & tröskelfart'),
+        fit.reason ? `<p class="me-note">${esc(fit.reason)}</p>` : appMarkup('<p class="me-note">För få jämna utomhuspass med pulsdata ännu.</p>'),
+        'me-fitness',
+      );
+    }
+    const vo2 = fit.vo2max || {};
+    const tp = fit.thresholdPace || {};
+    const inp = fit.inputs || {};
+    const vo2Delta = ok(vo2.change28) && Math.abs(vo2.change28) >= 0.1
+      ? `<span class="me-delta" data-tone="${vo2.change28 > 0 ? 'good' : 'watch'}">${vo2.change28 > 0 ? '+' : '−'}${num(Math.abs(vo2.change28), 1)} · ${esc(appText('4 v'))}</span>`
+      : '';
+    const tpDelta = ok(tp.change28Sec) && Math.round(tp.change28Sec) !== 0
+      ? `<span class="me-delta" data-tone="${tp.change28Sec < 0 ? 'good' : 'watch'}">${tp.change28Sec < 0 ? '−' : '+'}${Math.abs(Math.round(tp.change28Sec))} ${esc(appText('s/km'))} · ${esc(appText('4 v'))}</span>`
+      : '';
+    const paceMain = esc((tp.pace || '–').replace('/km', ''));
+    const paceSub = ok(tp.kmh) ? `/km · ${num(tp.kmh, 1)} km/h` : '/km';
+    const meta = [
+      vo2.sourceLabel ? esc(vo2.sourceLabel) : '',
+      inp.lthr ? `${esc(appText('Tröskelpuls'))} ${num(inp.lthr)}` : '',
+      inp.maxHr ? `${esc(appText('maxpuls'))} ${num(inp.maxHr)}` : '',
+      inp.rhr ? `${esc(appText('vilopuls'))} ${num(inp.rhr)}` : '',
+    ].filter(Boolean).join(' · ');
+
+    return card(appText('VO₂max & tröskelfart'), `
+      <div class="me-fit-grid">
+        <div class="me-fit-box">
+          <small>${esc(appText('VO₂max'))}</small>
+          <div class="me-fit-val"><b>${num(vo2.value, 1)}</b>${vo2Delta}</div>
+        </div>
+        <div class="me-fit-box">
+          <small>${esc(appText('Tröskelfart'))}</small>
+          <div class="me-fit-val"><b>${paceMain}</b><span class="me-fit-unit">${esc(paceSub)}</span>${tpDelta}</div>
+        </div>
+      </div>
+      ${fitnessSparkline(fit.history)}
+      ${meta ? `<p class="me-note">${meta}</p>` : ''}`, 'me-fitness');
+  }
+
+  function render({ rp, phys, season, intensity, prs, fitness }) {
     const name = ($('settings-account-title')?.textContent || '').replace(/^Inloggad som\s*/, '').trim() || appText('Du');
     const race = season?.race || {};
     const target = rp?.target || {};
     const health = typeof currentHealthData !== 'undefined' ? currentHealthData : null;
+    const fit = fitness || phys?.trainyzeFitness;
+    const tPace = fit?.thresholdPace?.pace || phys?.zones?.T?.pace || '–';
+    const tKmh = fit?.thresholdPace?.kmh ?? (rp?.model?.paceSec ? 1000 / rp.model.paceSec * 3.6 : null);
 
     const hero = card('', `
       <div class="me-who">
@@ -70,12 +137,14 @@
 
     const numbers = card(appText('Du i siffror'), `<div class="me-stats">
         ${stat(num(phys?.vdot?.value, 1), 'VDOT')}
-        ${stat(esc((phys?.zones?.T?.pace || '–').replace('/km', '')), appText('tröskelfart /km'))}
+        ${stat(esc(tPace.replace('/km', '')), appText('tröskelfart /km'))}
         ${stat(num(phys?.lthr?.value), appText('tröskelpuls'))}
         ${stat(num(health?.restingHR?.value), appText('vilopuls'))}
         ${stat(esc((phys?.zones?.E?.text || '–').replace('/km', '')), appText('lugn fart /km'))}
-        ${stat(num(rp?.model?.paceSec ? 1000 / rp.model.paceSec * 3.6 : null, 1), appText('km/h vid tröskel'))}
+        ${stat(num(tKmh, 1), appText('km/h vid tröskel'))}
       </div>`);
+
+    const fitCard = fitnessCard(fit);
 
     const preds = (rp?.predictions || []).map(p => {
       const change = rp.change28?.[p.key];
@@ -100,7 +169,7 @@
       <div class="me-bars">${weeks.map(w => `<i style="height:${Math.max(3, w.runKm / max * 100)}%"${w === best ? ' data-best' : ''} title="v. ${esc(w.isoWeek)}: ${num(w.runKm)} km"></i>`).join('')}</div>
       <div class="me-bars-foot"><span>v. ${esc(weeks[0].isoWeek)}</span><span>Bästa veckan ${num(best?.runKm)} km (v. ${esc(best?.isoWeek)})</span><span>nu</span></div>`) : '';
 
-    $('me-content').innerHTML = hero + numbers + recordsCard(prs, rp) + form + half;
+    $('me-content').innerHTML = hero + numbers + fitCard + recordsCard(prs, rp) + form + half;
   }
 
   window.loadMe = async () => {
@@ -112,7 +181,9 @@
       settle(getJson('/api/season-plan')), settle(getJson('/api/intensity?weeks=26')),
       settle(getJson('/api/personal-records')),
     ]);
-    if (!rp && !phys && !season && !intensity) { root.innerHTML = appMarkup('<p class="me-muted">Kunde inte hämtas.</p>'); return; }
-    render({ rp, phys, season, intensity, prs });
+    let fitness = phys?.trainyzeFitness;
+    if (!fitness) fitness = await settle(getJson('/api/fitness-metrics'));
+    if (!rp && !phys && !season && !intensity && !fitness) { root.innerHTML = appMarkup('<p class="me-muted">Kunde inte hämtas.</p>'); return; }
+    render({ rp, phys, season, intensity, prs, fitness });
   };
 })();
