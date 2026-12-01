@@ -46,6 +46,25 @@ button.st-tile:focus-visible, .st-pass:focus-visible { outline: 2px solid var(--
 .st-zone[data-tone="good"]  { stroke: var(--green); }
 .st-marker { fill: var(--bg2); stroke: var(--text); stroke-width: 2.4; }
 
+/* Framhäv zonen som CNS-poängen ligger i. */
+.st-tile[data-page="cns"]:not([data-tone="none"]) {
+  border-color: color-mix(in srgb, var(--tone) 28%, var(--border));
+}
+.st-tile[data-page="cns"]:not([data-tone="none"]) .st-visual {
+  background: radial-gradient(circle, color-mix(in srgb, var(--tone) 26%, transparent), transparent 70%);
+}
+.st-tile[data-page="cns"]:not([data-tone="none"]) .st-num { color: var(--tone); }
+.st-tile[data-page="cns"] .st-marker {
+  fill: var(--tone); stroke: var(--bg2);
+}
+.st-tile[data-page="cns"][data-tone="bad"] .st-zone[data-tone="bad"],
+.st-tile[data-page="cns"][data-tone="watch"] .st-zone[data-tone="watch"],
+.st-tile[data-page="cns"][data-tone="good"] .st-zone[data-tone="good"],
+.st-tile[data-page="cns"] .st-marker {
+  opacity: 1;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--tone) 55%, transparent));
+}
+
 .st-dot-ring { width: 82%; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center;
   background: var(--bg3); border: 1px solid var(--border); }
 .st-dot { width: 58%; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center;
