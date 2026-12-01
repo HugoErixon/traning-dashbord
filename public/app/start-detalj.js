@@ -231,23 +231,23 @@
     });
   }
 
-  function renderNight(health, sleepData) {
+  function renderNight(health, sleepData, isToday) {
     const sleep = health?.sleep || {};
     const nights = sleepData?.nights || [];
     const score = sleep.score ?? null;
     const total = sleep.totalSec || 0;
     const tone = score == null ? 'none' : score >= 80 ? 'good' : score >= 60 ? 'watch' : 'bad';
-    const verdict = !total ? appText('Ingen sömn registrerad i natt')
-      : score >= 80 ? appText('God återhämtning') : score >= 60 ? appText('Godkänt, men det finns mer att hämta') : appText('Prioritera sömnen i natt');
+    const verdict = !total ? appText('Ingen sömn registrerad')
+      : score == null ? appText('Registrerad sömn') : score >= 80 ? appText('God återhämtning') : score >= 60 ? appText('Godkänt, men det finns mer att hämta') : appText('Prioritera sömnen i natt');
     const night = nights.find(n => n.date === sleep.sourceDate) || null;
     const start = parseGMT(sleep.startGMT), end = parseGMT(sleep.endGMT);
     const times = start && end ? `${clock(start)} → ${clock(end)}`
-      : night?.sleep_start && night?.sleep_end ? `${night.sleep_start} → ${night.sleep_end}` : '';
+      : night?.sleep_start && night?.sleep_end ? `${night.sleep_start.slice(-5)} → ${night.sleep_end.slice(-5)}` : '';
     $('sd-night-date').textContent = sleep.fallback && sleep.sourceDate
-      ? appText`Natten till ${shortDate(sleep.sourceDate)} · klockan har inte synkat i natt än` : appText('I natt');
+      ? appText`Natten till ${shortDate(sleep.sourceDate)} · klockan har inte synkat i natt än` : appText('Hälsa');
 
     $('sd-night-hero').innerHTML = `<div class="sd-hero-row">
-        <span class="sd-ring-wrap" data-tone="${tone}">${ring(score)}<strong>${score ?? '–'}</strong></span>
+        ${isToday || score != null ? `<span class="sd-ring-wrap" data-tone="${tone}">${ring(score)}<strong>${score ?? '–'}</strong></span>` : ''}
         <span class="sd-hero-text"><strong>${esc(verdict)}</strong>
           <small>${total ? hm(total / 60) + appText(' sömn') : ''}${times ? ' · ' + esc(times) : ''}</small></span>
       </div>`;
@@ -255,7 +255,8 @@
     renderTimeline(sleep.levels);
 
     const pct = { deep: sleep.deepPct, rem: sleep.remPct, light: sleep.lightPct, awake: sleep.awakePct };
-    $('sd-night-stages').innerHTML = !total ? appMarkup('<h3 class="sd-title">Sömnstadier</h3><p class="sd-empty">Inga sömnstadier i natt.</p>')
+    $('sd-night-stages').innerHTML = !total || !Object.values(pct).some(p => p > 0)
+      ? appMarkup('<h3 class="sd-title">Sömnstadier</h3><p class="sd-empty">Inga sömnstadier registrerade.</p>')
       : appMarkup`<h3 class="sd-title">Sömnstadier</h3>
         <div class="sd-stack sd-stack-tall" aria-hidden="true">${STAGES.map(s => `<i data-stage="${s.key}" style="flex:${pct[s.key] || 0}"></i>`).join('')}</div>
         <ul class="sd-legend">${STAGES.map(s => {
@@ -274,10 +275,10 @@
       return `<em data-state="${good ? 'ok' : 'low'}">${d > 0 ? '+' : '−'}${Math.abs(d)} mot 7 d</em>`;
     };
     $('sd-night-recovery').innerHTML = appMarkup`<h3 class="sd-title">Nattens återhämtning</h3>
-      <div class="sd-trio">
+      <div class="sd-trio" data-historical="${!isToday}">
         <div><small>HRV</small><strong>${num(hrv.lastNightAvg)}<span> ms</span></strong>${delta(hrv.lastNightAvg, hrv.weeklyAvg, 'high')}</div>
         <div><small>Vilopuls</small><strong>${num(rhr.value)}<span> bpm</span></strong>${delta(rhr.value, rhr.sevenDayAvg, 'low')}</div>
-        <div><small>Body Battery</small><strong>${bb.charged != null ? '+' + num(bb.charged) : '–'}</strong><em data-state="ok">laddat</em></div>
+        ${isToday ? appMarkup`<div><small>Body Battery</small><strong>${bb.charged != null ? '+' + num(bb.charged) : '–'}</strong><em data-state="ok">laddat</em></div>` : ''}
       </div>`;
 
     const recent = nights.filter(n => n.sleep_hours != null).slice(0, 14).reverse();
@@ -300,10 +301,38 @@
     }
   }
 
-  async function loadNight() {
-    const [health, sleep] = await Promise.all([settle(getJson('/api/health')), settle(getJson('/api/sleep?days=21'))]);
-    if (sleep?.nights) sleep.nights = sleep.nights.map(n => ({ ...n, date: isoOf(n.date) }));
-    renderNight(health, sleep);
+  function loadNight() {
+    let sleepHistory;
+    return window.healthDayPicker($('page-night'), async (date, isToday, signal) => {
+      const [health, history] = await Promise.all([
+        isToday ? getJson('/api/health') : settle(window.fetchHealthDay(date, 'night', signal)),
+        sleepHistory ??= settle(getJson('/api/sleep?days=60')),
+      ]);
+      if (signal.aborted) return;
+      const nights = (history?.nights || [])
+        .map(n => ({ ...n, date: isoOf(n.date) }))
+        .filter(n => n.date <= date)
+        .sort((a, b) => b.date.localeCompare(a.date));
+      if (isToday) {
+        renderNight(health, { ...history, nights }, true);
+        return;
+      }
+
+      const night = nights.find(n => n.date === date);
+      const sleep = health?.sleep || {
+        sourceDate: date,
+        totalSec: night?.sleep_hours != null ? Math.round(night.sleep_hours * 3600) : null,
+        deepPct: night?.deep_pct, remPct: night?.rem_pct,
+        lightPct: night?.light_pct, awakePct: night?.awake_pct,
+      };
+      renderNight({
+        sleep,
+        hrv: { lastNightAvg: night?.hrv_avg },
+        restingHR: { value: night?.resting_hr },
+      }, { nights }, false);
+      if (!history && !health) throw new Error('Sleep history unavailable');
+      return Boolean(sleep.totalSec || night?.hrv_avg || night?.resting_hr);
+    });
   }
 
   // ─── Träningsstatus ─────────────────────────────────────────

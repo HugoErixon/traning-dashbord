@@ -21,6 +21,82 @@
     return Number.isFinite(parsed.getTime()) ? date.format(parsed) : '';
   }
 
+  const dayFormat = new Intl.DateTimeFormat(appLocale, {
+    weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
+  });
+
+  function shiftDay(iso, offset) {
+    const date = new Date(iso + 'T12:00:00');
+    date.setDate(date.getDate() + offset);
+    return localDateKey(date);
+  }
+
+  const selectedDays = new Map();
+
+  window.healthDayPicker = (page, load) => {
+    let nav = page.querySelector('.health-day-nav');
+    if (!nav) {
+      nav = document.createElement('div');
+      nav.className = 'health-day-nav';
+      nav.innerHTML = appMarkup`<button type="button" aria-label="Föregående dag">‹</button>
+        <span aria-live="polite"></span>
+        <button type="button" aria-label="Nästa dag">›</button>`;
+      page.querySelector('.sd-head').after(nav);
+      const status = document.createElement('p');
+      status.className = 'health-day-status';
+      status.setAttribute('role', 'status');
+      nav.after(status);
+    }
+
+    const [prev, label, next] = nav.children;
+    const status = nav.nextElementSibling;
+    const today = localDateKey(new Date());
+    const first = shiftDay(today, -30);
+    const key = `${currentUsername}:${page.id}`;
+    const saved = selectedDays.get(key);
+    let selected = saved >= first && saved <= today ? saved : today;
+    let request;
+
+    async function show(date) {
+      request?.abort();
+      const { signal } = request = new AbortController();
+      selected = date;
+      selectedDays.set(key, date);
+      const isToday = date === today;
+      page.dataset.historicalDay = String(!isToday);
+      label.innerHTML = `${isToday ? '<b>' + esc(appText('I dag')) + '</b>' : ''}
+        <time datetime="${date}">${esc(dayFormat.format(new Date(date + 'T12:00:00')))}</time>`;
+      prev.disabled = date <= first;
+      next.disabled = isToday;
+      page.classList.add('health-day-pending');
+      status.hidden = false;
+      status.textContent = appText('Hämtar…');
+      try {
+        const hasData = await load(date, isToday, signal);
+        if (signal.aborted) return;
+        page.classList.remove('health-day-pending');
+        status.hidden = hasData !== false;
+        status.textContent = hasData === false ? appText('Inga mätningar för den här dagen.') : '';
+      } catch {
+        if (signal.aborted) return;
+        status.textContent = appText('Hälsodatan kunde inte hämtas.');
+      }
+    }
+
+    // Avbryt även när goto() öppnar om sidan under en pågående hämtning.
+    nav.cancelLoad?.();
+    nav.cancelLoad = () => request?.abort();
+    prev.onclick = () => show(shiftDay(selected, -1));
+    next.onclick = () => show(shiftDay(selected, 1));
+    return show(selected);
+  };
+
+  window.fetchHealthDay = async (date, area, signal) => {
+    const response = await fetch(`/api/health/day/${date}/${area}`, { signal });
+    if (!response.ok) throw new Error(appText('Hälsodatan kunde inte hämtas.'));
+    return response.json();
+  };
+
   const ICONS = {
     sleep: '<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>',
     heart: '<path d="M12 20s-7-4.4-9.2-9A5 5 0 0 1 12 6a5 5 0 0 1 9.2 5c-2.2 4.6-9.2 9-9.2 9z"/><path d="M3.5 12h4l1.5-3 3 6 1.5-3h7"/>',

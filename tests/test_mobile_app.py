@@ -2,6 +2,7 @@ import json
 import os
 import re
 import unittest
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -53,6 +54,34 @@ class MobileAppTests(unittest.TestCase):
 
     def test_training_status_requires_login(self):
         self.assertEqual(self.client.get('/api/training-status').status_code, 401)
+
+    def test_historical_breathing_uses_selected_day_and_authenticated_user(self):
+        today = datetime.now(garmin_server.LOCAL_TZ).date()
+        yesterday = (today - timedelta(days=1)).isoformat()
+        path = f'/api/health/day/{yesterday}/breath'
+        self.assertEqual(self.client.get(path).status_code, 401)
+        self.client.post('/api/login', json={'username': 'hugo', 'password': 'test-password'})
+
+        garmin = mock.Mock()
+        garmin.get_respiration_data.return_value = {'avgSleepRespirationValue': 14.2}
+        garmin.get_spo2_data.return_value = {'averageSpO2': 97, 'lowestSpO2': 92}
+        with (mock.patch.object(garmin_server, '_garmin_connected', return_value=True),
+              mock.patch.object(garmin_server, 'get_garmin', return_value=garmin) as get_garmin,
+              mock.patch.object(garmin_server, 'get_cache', return_value=None) as get_cache,
+              mock.patch.object(garmin_server, 'set_cache') as set_cache):
+            self.assertEqual(self.client.get(f'/api/health/day/{today}/breath').status_code, 400)
+            self.assertEqual(self.client.get(f'/api/health/day/{yesterday}/unknown').status_code, 400)
+            result = self.client.get(path)
+
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json, {
+            'respiration': {'avg': None, 'sleepAvg': 14}, 'spo2': {'avg': 97, 'min': 92},
+        })
+        garmin.get_respiration_data.assert_called_once_with(yesterday)
+        garmin.get_spo2_data.assert_called_once_with(yesterday)
+        get_garmin.assert_called_once_with('hugo')
+        get_cache.assert_called_once_with(f'health-day:v1:breath:{yesterday}', 1)
+        set_cache.assert_called_once_with(f'health-day:v1:breath:{yesterday}', result.json, 1)
 
     def test_swedish_preference_renders_swedish_app_and_manifest(self):
         self.client.set_cookie('trainyze_app_language', 'sv', path='/app')

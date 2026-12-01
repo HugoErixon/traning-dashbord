@@ -5020,11 +5020,6 @@ def _fetch_live_health(user_id, username):
     bb_max   = max(bb_points, default=None)
 
     ready    = _daily_readiness_entry(readiness)
-    avg_resp = resp.get('avgWakingRespirationValue') or resp.get('avgRespirationValue')
-    sleep_resp = resp.get('avgSleepRespirationValue')
-    avg_spo2 = spo2.get('averageSpO2')
-    if avg_spo2: avg_spo2 = round(avg_spo2)
-
     sleep_hours_val = round(total_sleep_sec / 3600, 2) if total_sleep_sec else None
     deep_pct_val = round(deep_sec / total_sleep_sec * 100) if total_sleep_sec else 0
     rem_pct_val = round(rem_sec / total_sleep_sec * 100) if total_sleep_sec else 0
@@ -5093,8 +5088,7 @@ def _fetch_live_health(user_id, username):
                         'endGMT':   s.get('sleepEndTimestampGMT')},
         'bodyBattery': {'current': bb_now, 'max': bb_max, 'charged': bb_today.get('charged'), 'drained': bb_today.get('drained')},
         'stress':      computed_stress,
-        'respiration': {'avg': round(avg_resp) if avg_resp else None, 'sleepAvg': round(sleep_resp) if sleep_resp else None},
-        'spo2':        {'avg': avg_spo2, 'min': spo2.get('lowestSpO2')},
+        **_breathing_metrics(resp, spo2),
         'daily':       _daily_activity(summary),
     }
     result['restOrTrain'] = compute_bevel_rest_or_train(result)
@@ -5362,6 +5356,78 @@ def health_data():
         return jsonify(_fetch_live_health(uid(), uname()))
     except Exception as e:
         return _server_error(e, 'health.load_failed', message='Hälsodatan kunde inte hämtas.')
+
+
+def _breathing_metrics(resp, spo2):
+    avg_resp = resp.get('avgWakingRespirationValue') or resp.get('avgRespirationValue')
+    sleep_resp = resp.get('avgSleepRespirationValue')
+    avg_spo2 = spo2.get('averageSpO2')
+    return {
+        'respiration': {'avg': round(avg_resp) if avg_resp else None,
+                        'sleepAvg': round(sleep_resp) if sleep_resp else None},
+        'spo2': {'avg': round(avg_spo2) if avg_spo2 else None,
+                 'min': spo2.get('lowestSpO2')},
+    }
+
+
+@app.get('/api/health/day/<day>/<area>')
+def historical_health_day(day, area):
+    today = datetime.now(LOCAL_TZ).date()
+    try:
+        selected = date.fromisoformat(day)
+    except ValueError:
+        selected = None
+    if (selected is None or selected.isoformat() != day
+            or not today - timedelta(days=30) <= selected < today
+            or area not in ('night', 'food', 'breath')):
+        return jsonify({}), 400
+
+    user_id = uid()
+    key = f'health-day:v1:{area}:{day}'
+    cached = get_cache(key, user_id)
+    if cached and time.time() - cached[1] < 3600:
+        return jsonify(cached[0])
+    if not _garmin_connected(uname()):
+        return jsonify({})
+
+    def read(label, fetch):
+        result = safe_health_fetch(label, {}, fetch)
+        return result if isinstance(result, dict) else {}
+
+    try:
+        client = get_garmin(uname())
+        if area == 'breath':
+            resp = read('historical respiration', lambda: client.get_respiration_data(day))
+            spo2 = read('historical SpO2', lambda: client.get_spo2_data(day))
+            result = _breathing_metrics(resp, spo2)
+            has_data = any(v is not None for block in result.values() for v in block.values())
+        elif area == 'food':
+            daily = read('historical daily summary', lambda: client.get_user_summary(day))
+            result = {'daily': _daily_activity(daily)}
+            has_data = any(v is not None for v in result['daily'].values())
+        else:
+            sleep = read('historical sleep', lambda: client.get_sleep_data(day))
+            dto = sleep.get('dailySleepDTO') or {}
+            total = dto.get('sleepTimeSeconds') if dto.get('calendarDate') in (None, day) else None
+            if not total:
+                return jsonify({})
+            result = {'sleep': {
+                'sourceDate': day,
+                'totalSec': total,
+                'deepPct': round((dto.get('deepSleepSeconds') or 0) / total * 100),
+                'remPct': round((dto.get('remSleepSeconds') or 0) / total * 100),
+                'lightPct': round((dto.get('lightSleepSeconds') or 0) / total * 100),
+                'awakePct': round((dto.get('awakeSleepSeconds') or 0) / total * 100),
+                'levels': sleep.get('sleepLevels') or [],
+                'startGMT': dto.get('sleepStartTimestampGMT'),
+                'endGMT': dto.get('sleepEndTimestampGMT'),
+            }}
+            has_data = True
+        if has_data:
+            set_cache(key, result, user_id)
+        return jsonify(result)
+    except Exception as exc:
+        return _server_error(exc, 'health.day_failed', message='Hälsodatan kunde inte hämtas.')
 
 
 @app.get('/api/health/spark')

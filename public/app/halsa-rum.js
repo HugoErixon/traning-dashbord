@@ -2,10 +2,8 @@
 // Återhämtning (page-recovery) och Andning (page-breath). Öppnas från korten
 // på Hälsa (halsa.js) och laddas via window.loadHealthRoom(id) från goto().
 //
-// Dagens värden kommer från /api/health. Historiken för vilopuls, HRV och
-// Body Battery kommer från nätterna i /api/sleep, och stressen per dag från
-// /api/health/stress-history. Kalorier, andning och SpO₂ finns bara för i dag.
-// Allt är regelbaserat; gränserna står i koden där de används.
+// Dagens värden kommer från /api/health. Historiska dagar använder sparade
+// nätter och Trainyzes stressmodell samt dagsspecifika sensormätningar.
 (() => {
   const $ = id => document.getElementById(id);
   const esc = value => escapeHtml(String(value ?? ''));
@@ -19,21 +17,6 @@
     return data;
   }
   const settle = promise => promise.catch(() => null);
-
-  let cache = null, cacheAt = 0;
-  async function data() {
-    if (cache && Date.now() - cacheAt < 60_000) return cache;
-    const [health, sleep, stress, phys] = await Promise.all([
-      currentHealthData ? Promise.resolve(currentHealthData) : getJson('/api/health'),
-      settle(getJson('/api/sleep?days=30')),
-      settle(getJson('/api/health/stress-history?days=30')),
-      settle(getJson('/api/physiology')),
-    ]);
-    const nights = (sleep?.nights || []).slice().sort((a, b) => a.date.localeCompare(b.date));
-    cache = { health, nights, stress: stress?.values || [], phys };
-    cacheAt = Date.now();
-    return cache;
-  }
 
   // ─── Byggstenar ───────────────────────────────────────────────
 
@@ -88,7 +71,7 @@
 
   const HRV_TEXT = { BALANCED: appText('Balanserad'), UNBALANCED: appText('Obalanserad'), LOW: appText('Låg'), POOR: appText('Mycket låg') };
 
-  function renderHeart({ health: h, nights, phys }) {
+  function renderHeart({ health: h, nights, phys, isToday }) {
     const rhr = h.restingHR || {}, hrv = h.hrv || {};
     const rhrHist = nights.map(n => n.resting_hr).filter(ok);
     const rhrBase = mean(rhrHist);
@@ -109,12 +92,12 @@
           <span class="hr-hero-text"><b>Vilopuls</b><small>${rhrDiff == null ? appText('Mäts under natten') :
             Math.abs(rhrDiff) < 1 ? appText('Som ditt normala') : appText`${num(Math.abs(rhrDiff), 1)} slag ${rhrDiff > 0 ? appText('över') : 'under'} ditt 30-dagarssnitt`}</small></span>
         </div>
-        ${stats([stat(num(rhr.sevenDayAvg), appText('7 dagars snitt')), stat(num(rhr.min), appText('lägsta i natt')), stat(num(rhrBase), appText('30 dagars snitt'), rhrTone)])}`, 'hr-hero-card'),
+        ${stats([stat(num(rhr.sevenDayAvg), appText('7 dagars snitt')), isToday ? stat(num(rhr.min), appText('lägsta i natt')) : '', stat(num(rhrBase), appText('30 dagars snitt'), rhrTone)])}`, 'hr-hero-card'),
       card(appText('Vilopuls 30 dagar'), trend(nights.map(n => ({ d: n.date, v: n.resting_hr })), { unit: '', higherIsBetter: false })),
       card(appText('HRV i natt'), `${stats([
           stat(`${num(hrv.lastNightAvg)} <small>ms</small>`, appText('nattens snitt')),
           stat(`${num(hrv.weeklyAvg)} <small>ms</small>`, appText('7 dagars snitt')),
-          stat(esc(HRV_TEXT[hrv.status] || '–'), 'status', hrv.status === 'BALANCED' ? 'good' : hrv.status ? 'watch' : ''),
+          isToday ? stat(esc(HRV_TEXT[hrv.status] || '–'), 'status', hrv.status === 'BALANCED' ? 'good' : hrv.status ? 'watch' : '') : '',
         ])}
         ${ok(hrv.balancedLow) && ok(hrv.balancedUpper) ? scale(hrv.weeklyAvg, Math.min(hrv.lowUpper || hrv.balancedLow, hrv.weeklyAvg || 99) - 8,
           Math.max(hrv.balancedUpper, hrv.weeklyAvg || 0) + 8, [
@@ -130,7 +113,7 @@
 
   // ─── Kost ─────────────────────────────────────────────────────
 
-  let foodRange = 7, foodOffset = 0, foodHealth = null, foodData = null, foodActsCache = null, foodActsAt = 0;
+  let foodRange = 7, foodOffset = 0, foodView = null, foodData = null, chartRequest = 0;
 
   function addDaysIso(iso, delta) {
     const d = new Date(iso + 'T12:00:00');
@@ -146,22 +129,13 @@
     return new Date(iso + 'T12:00:00').toLocaleDateString(appLocale, { weekday: 'short' }).replace(/\.$/, '');
   }
 
-  async function loadFoodActivities() {
-    if (foodActsCache && Date.now() - foodActsAt < 60_000) return foodActsCache;
-    const res = await getJson('/api/activities?days=365&refresh=0&calendar=1');
-    foodActsCache = res.activities || [];
-    foodActsAt = Date.now();
-    return foodActsCache;
-  }
-
-  async function loadFoodHistory(health, range, offset) {
+  async function loadFoodHistory(health, range, endIso, sessions) {
     const todayIso = localDateKey(new Date());
-    const endIso = addDaysIso(todayIso, offset * range);
     try {
       return await getJson(`/api/calories/history?days=${range}&end=${encodeURIComponent(endIso)}`);
     } catch {
       const startIso = addDaysIso(endIso, -(range - 1));
-      const acts = await loadFoodActivities().catch(() => []);
+      const acts = await sessions || [];
       const trainByDate = {};
       for (const a of acts) {
         const dStr = String(a.startTimeLocal || '').slice(0, 10);
@@ -176,7 +150,7 @@
         const dStr = addDaysIso(startIso, i);
         const training = trainByDate[dStr] || 0;
         let tot = null, bmr = null, act = null, estimated = false;
-        if (dStr === todayIso && ok(daily.caloriesTotal)) {
+        if (dStr === todayIso && health?.date === todayIso && !health.fallback && ok(daily.caloriesTotal)) {
           tot = Math.round(daily.caloriesTotal);
           bmr = ok(daily.caloriesBmr) ? Math.round(daily.caloriesBmr) : knownBmr;
           act = ok(daily.caloriesActive) ? Math.round(daily.caloriesActive) : (bmr != null ? Math.max(0, tot - bmr) : null);
@@ -205,7 +179,7 @@
   }
 
   function formatDayReadout(d) {
-    if (!d || d.total == null) {
+    if (d.total == null) {
       return appText`${shortCalDate(d.date)} · ingen data registrerad`;
     }
     const parts = [appText`BMR ${num(d.bmr)}`, appText`aktivt ${num(d.active)}`];
@@ -217,7 +191,7 @@
   function foodChartCardHtml(hist) {
     const series = hist?.series || [];
     const summary = hist?.summary || {};
-    const todayIso = localDateKey(new Date());
+    const selected = foodView?.date;
     const w = 320, h = 114, top = 8, bottom = 6, plotH = h - top - bottom;
     const maxVal = Math.max(2200, ...series.map(d => d.total || 0));
     const bw = series.length ? w / series.length : w;
@@ -246,7 +220,7 @@
       const yBmr = y(bmr);
       const hBmr = Math.max(0, baseBottom - yBmr);
       const hAct = Math.max(0, yBmr - yTot);
-      return `<g class="hr-cal-col" data-i="${i}" data-today="${d.date === todayIso}" data-est="${Boolean(d.estimated)}" tabindex="0" role="button" aria-label="${esc(formatDayReadout(d))}">
+      return `<g class="hr-cal-col" data-i="${i}" data-today="${d.date === selected}" data-est="${Boolean(d.estimated)}" tabindex="0" role="button" aria-label="${esc(formatDayReadout(d))}">
         <rect class="hr-cal-hit" x="${(i * bw).toFixed(1)}" y="0" width="${bw.toFixed(1)}" height="${h}"/>
         ${hBmr > 0 ? `<rect class="hr-cal-bmr" x="${bx}" y="${yBmr.toFixed(1)}" width="${rectW}" height="${hBmr.toFixed(1)}" rx="1.5"/>` : ''}
         ${hAct > 0 ? `<rect class="hr-cal-act" x="${bx}" y="${yTot.toFixed(1)}" width="${rectW}" height="${hAct.toFixed(1)}" rx="1.5"/>` : ''}
@@ -257,6 +231,7 @@
       : `<div class="hr-trend-foot"><span>${esc(shortCalDate(series[0].date))}</span><span>${esc(shortCalDate(series[Math.floor(series.length / 2)].date))}</span><span>${esc(shortCalDate(series.at(-1).date))}</span></div>`;
     const periodLabel = series.length ? `${shortCalDate(series[0].date)} – ${shortCalDate(series.at(-1).date)}` : '';
 
+    const picked = series.find(day => day.date === selected);
     return appMarkup`<div class="hr-cal-head">
         <h3 class="sd-title">Förbrukning per dag</h3>
         <div class="hr-cal-seg" role="group" aria-label="Tidsperiod">
@@ -281,17 +256,22 @@
         <span><i class="hr-cal-swatch" data-kind="act"></i>Aktivt</span>
         <span><i class="hr-cal-swatch" data-kind="avg"></i>Streckat = snitt</span>
       </div>
-      <p class="hr-cal-info" id="hr-cal-info">Tryck på en stapel för att se dagens detaljer.</p>`;
+      <p class="hr-cal-info" id="hr-cal-info">${picked ? esc(formatDayReadout(picked)) : appText('Tryck på en stapel för att se dagens detaljer.')}</p>`;
   }
 
   async function refreshFoodChart() {
     const cardEl = $('hr-food-chart');
     if (!cardEl) return;
+    const token = ++chartRequest;
+    const { health, date, sessions } = foodView;
     cardEl.classList.add('is-loading');
     try {
-      foodData = await loadFoodHistory(foodHealth, foodRange, foodOffset);
+      const history = await loadFoodHistory(health, foodRange, addDaysIso(date, foodOffset * foodRange), sessions);
+      if (token !== chartRequest || !cardEl.isConnected) return;
+      foodData = history;
       cardEl.innerHTML = foodChartCardHtml(foodData);
     } catch {
+      if (token !== chartRequest || !cardEl.isConnected) return;
       cardEl.innerHTML = appMarkup`<h3 class="sd-title">Förbrukning per dag</h3><p class="hr-muted">Kunde inte hämtas.</p>`;
     } finally {
       cardEl.classList.remove('is-loading');
@@ -329,41 +309,52 @@
     });
   }
 
-  async function renderFood({ health: h }) {
-    foodHealth = h;
-    const d = h.daily || {};
-    const total = d.caloriesTotal, active = d.caloriesActive, bmr = d.caloriesBmr;
-    // Träningens kalorier i dag ur klockans pass.
-    let training = null, sessions = [];
-    try {
-      const acts = (await getJson('/api/activities?days=1&refresh=0&calendar=1')).activities || [];
-      const today = localDateKey(new Date());
-      sessions = acts.filter(a => String(a.startTimeLocal || '').slice(0, 10) === today && ok(a.calories));
-      training = sessions.reduce((s, a) => s + a.calories, 0);
-    } catch { /* visas som saknad */ }
-    const activeShare = ok(total) && total > 0 && ok(active) ? active / total : 0;
-    const now = new Date();
-    const hist = await loadFoodHistory(h, foodRange, foodOffset);
-    foodData = hist;
+  async function renderFood(health, date, isToday, signal, activities) {
+    const [day, hist, acts] = await Promise.all([
+      isToday ? health : settle(window.fetchHealthDay(date, 'food', signal)),
+      loadFoodHistory(health, foodRange, date, activities),
+      activities,
+    ]);
+    if (signal.aborted) return;
+
     const root = $('hr-food');
+    foodView = { health, date, sessions: activities };
+    foodOffset = 0;
+    foodData = hist;
+    ++chartRequest;
     wireFoodEvents(root);
+
+    const daily = day?.fallback || (isToday && day?.date !== date) ? {} : (day?.daily || {});
+    const calories = hist.series?.find(d => d.date === date);
+    const total = daily.caloriesTotal ?? calories?.total;
+    const active = daily.caloriesActive ?? calories?.active;
+    const bmr = daily.caloriesBmr ?? calories?.bmr;
+    const sessions = (acts || []).filter(a => String(a.startTimeLocal || '').slice(0, 10) === date && ok(a.calories));
+    const training = sessions.length ? sessions.reduce((sum, a) => sum + a.calories, 0)
+      : calories?.training > 0 ? calories.training : null;
+    const activeShare = ok(total) && total > 0 && ok(active) ? Math.min(1, active / total) : 0;
+    const now = new Date();
+    const hasData = [total, active, bmr, training, daily.steps, daily.distanceM, daily.intensityMinutes].some(ok);
     root.innerHTML = [
       card('', appMarkup`<div class="hr-hero">
           <span class="hr-hero-num">${num(total)}<small>kcal</small></span>
-          <span class="hr-hero-text"><b>Förbrukat hittills i dag</b><small>Enligt klockan, kl. ${now.toLocaleTimeString(appLocale, { hour: '2-digit', minute: '2-digit' })}</small></span>
+          <span class="hr-hero-text"><b>${isToday ? appText('Förbrukat hittills i dag') : appText('Förbrukat under dagen')}</b>
+          <small>${calories?.estimated && !ok(daily.caloriesTotal) ? appText('Uppskattad förbrukning')
+            : isToday && ok(daily.caloriesTotal) ? appText`Enligt klockan, kl. ${now.toLocaleTimeString(appLocale, { hour: '2-digit', minute: '2-digit' })}` : ''}</small></span>
         </div>
-        <div class="hr-split" aria-hidden="true"><i class="hr-split-bmr" style="flex:${1 - activeShare}"></i><i class="hr-split-act" style="flex:${activeShare}"></i></div>
+        ${ok(total) ? `<div class="hr-split" aria-hidden="true"><i class="hr-split-bmr" style="flex:${1 - activeShare}"></i><i class="hr-split-act" style="flex:${activeShare}"></i></div>` : ''}
         ${stats([stat(num(bmr), appText('vila (BMR)')), stat(num(active), appText('aktivt')), stat(num(training), appText('varav träning'))])}`, 'hr-hero-card'),
       `<section class="sd-card hr-card" id="hr-food-chart">${foodChartCardHtml(hist)}</section>`,
-      card(appText('Rörelse i dag'), stats([
-        stat(num(d.steps), appText`steg av ${num(d.stepGoal)}`, ok(d.stepPct) && d.stepPct >= 100 ? 'good' : ''),
-        stat(ok(d.distanceM) ? num(d.distanceM / 1000, 1) + ' <small>km</small>' : '–', appText('totalt')),
-        stat(num(d.intensityMinutes), appText`intensitetsmin · mål ${num(d.intensityGoal)}/v`),
-      ])),
-      sessions.length ? card(appText('Dagens pass'), `<ul class="hr-list">${sessions.map(a => `<li><span>${esc(a.activityName || appText('Pass'))}</span><b>${num(a.calories)} kcal</b></li>`).join('')}</ul>`) : '',
+      isToday || [daily.steps, daily.distanceM, daily.intensityMinutes].some(ok) ? card(isToday ? appText('Rörelse i dag') : appText('Rörelse under dagen'), stats([
+        stat(num(daily.steps), ok(daily.stepGoal) ? appText`steg av ${num(daily.stepGoal)}` : appText('steg'), ok(daily.stepPct) && daily.stepPct >= 100 ? 'good' : ''),
+        stat(ok(daily.distanceM) ? num(daily.distanceM / 1000, 1) + ' <small>km</small>' : '–', appText('totalt')),
+        stat(num(daily.intensityMinutes), appText`intensitetsmin · mål ${num(daily.intensityGoal)}/v`),
+      ])) : '',
+      sessions.length ? card(isToday ? appText('Dagens pass') : appText('Pass under dagen'), `<ul class="hr-list">${sessions.map(a => `<li><span>${esc(a.activityName || appText('Pass'))}</span><b>${num(a.calories)} kcal</b></li>`).join('')}</ul>`) : '',
       card(appText('Matloggen'), appMarkup`<div class="hr-soon"><span class="hr-soon-icon" aria-hidden="true">🍽</span>
           <span><b>Kommer snart</b><small>Här loggar du vad du äter och ser intaget mot det du förbrukar.</small></span></div>`),
     ].join('');
+    return hasData;
   }
 
   // ─── Återhämtning ─────────────────────────────────────────────
@@ -412,7 +403,7 @@
 
   // ─── Andning ──────────────────────────────────────────────────
 
-  function renderBreath({ health: h }) {
+  function renderBreath({ health: h, isToday }) {
     const resp = h.respiration || {}, spo2 = h.spo2 || {};
     // SpO₂: 95–100 % är normalt vid havsnivå. Korta dippar under sömnen är
     // vanliga; ett snitt under 94 % eller många värden under 90 % är värt att kolla.
@@ -424,26 +415,83 @@
     $('hr-breath').innerHTML = [
       card('', appMarkup`<div class="hr-hero">
           <span class="hr-hero-num">${num(resp.sleepAvg ?? resp.avg)}<small>andetag/min</small></span>
-          <span class="hr-hero-text"><b>${ok(resp.sleepAvg) ? appText('Andning under sömn') : appText('Andning i dag')}</b><small>Normalt i vila är 12–20 andetag per minut, under sömn ofta lite lägre.</small></span>
+          <span class="hr-hero-text"><b>${ok(resp.sleepAvg) ? appText('Andning under sömn') : isToday ? appText('Andning i dag') : appText('Andning under dagen')}</b><small>Normalt i vila är 12–20 andetag per minut, under sömn ofta lite lägre.</small></span>
         </div>
-        ${stats([stat(num(resp.sleepAvg), appText('under sömn'), respTone), stat(num(resp.avg), 'dagens snitt')])}`, 'hr-hero-card'),
+        ${stats([stat(num(resp.sleepAvg), appText('under sömn'), respTone), stat(num(resp.avg), isToday ? appText('dagens snitt') : appText('snitt'))])}`, 'hr-hero-card'),
       card(appText('Syremättnad (SpO₂)'), appMarkup`${stats([stat(`${num(spo2.avg)} <small>%</small>`, 'snitt', spoTone), stat(`${num(spo2.min)} <small>%</small>`, appText('lägsta'), minTone)])}
         ${scale(spo2.avg, 85, 100, [
           { from: 85, to: 90, tone: 'bad', label: '85' }, { from: 90, to: 95, tone: 'watch', label: '90' }, { from: 95, to: 100, tone: 'good', label: '95' },
         ], appText('Syremättnad mot normalt spann'))}
-        <p class="hr-note">95–100 % är normalt. Enstaka dippar under natten, som ${num(spo2.min)} %, är vanliga och oftast ofarliga. Är snittet lågt flera nätter i rad är det värt att kolla.</p>`),
+        ${isToday && ok(spo2.min) ? appMarkup`<p class="hr-note">95–100 % är normalt. Enstaka dippar under natten, som ${num(spo2.min)} %, är vanliga och oftast ofarliga. Är snittet lågt flera nätter i rad är det värt att kolla.</p>` : ''}`),
     ].join('');
   }
 
   // ─── Laddning ─────────────────────────────────────────────────
 
-  const ROOMS = { heart: ['hr-heart', renderHeart], food: ['hr-food', renderFood], recovery: ['hr-recovery', renderRecovery], breath: ['hr-breath', renderBreath] };
+  function renderPastRecovery(nights, stress, date) {
+    const night = nights.find(n => n.date === date);
+    const dayStress = stress.find(d => d.date === date)?.value;
+    $('hr-recovery').innerHTML = [
+      card(appText('Nattens återhämtning'), stats([
+        stat(num(night?.sleep_hours, 1), appText('timmar sömn')),
+        stat(num(night?.hrv_avg), 'HRV (ms)'),
+        stat(num(night?.resting_hr), appText('Vilopuls')),
+      ])),
+      card(appText('Stress'), stats([
+        stat(num(dayStress), appText`snitt · ${ok(dayStress) ? stressLabel(dayStress) : '–'}`),
+      ])),
+      card(appText('Stress 30 dagar'), trend(stress.map(s => ({ d: s.date, v: s.value })), { higherIsBetter: false })),
+    ].join('');
+    return [dayStress, night?.sleep_hours, night?.hrv_avg, night?.resting_hr].some(ok);
+  }
 
-  window.loadHealthRoom = async id => {
-    const [rootId, render] = ROOMS[id] || [];
-    const root = $(rootId);
-    if (!root) return;
-    try { await render(await data()); }
-    catch { root.innerHTML = appMarkup('<p class="hr-muted">Hälsodatan kunde inte hämtas.</p>'); }
+  window.loadHealthRoom = id => {
+    let history, stress, activities, phys;
+    return window.healthDayPicker($('page-' + id), async (date, isToday, signal) => {
+      if (id === 'food') {
+        activities ??= settle(getJson('/api/activities?days=365&refresh=0&calendar=1').then(res => res.activities || []));
+        const health = currentHealthData || await (isToday ? getJson('/api/health') : settle(getJson('/api/health')));
+        if (signal.aborted) return;
+        return renderFood(health, date, isToday, signal, activities);
+      }
+      if (id === 'breath') {
+        const health = isToday ? currentHealthData || await getJson('/api/health')
+          : await window.fetchHealthDay(date, id, signal);
+        if (signal.aborted) return;
+        renderBreath({ health, isToday });
+        return [health.respiration?.avg, health.respiration?.sleepAvg, health.spo2?.avg, health.spo2?.min].some(ok);
+      }
+
+      history ??= settle(getJson('/api/sleep?days=60'));
+      if (id === 'heart' && isToday) phys ??= settle(getJson('/api/physiology'));
+      if (id === 'recovery') stress ??= settle(getJson('/api/health/stress-history?days=60'));
+      const [health, sleep, stressData, physiology] = await Promise.all([
+        isToday ? currentHealthData || getJson('/api/health') : null, history, stress, phys,
+      ]);
+      if (signal.aborted) return;
+      const first = addDaysIso(date, -29);
+      const nights = (sleep?.nights || [])
+        .filter(n => n.date >= first && n.date <= date)
+        .sort((a, b) => a.date.localeCompare(b.date));
+      const stressDays = (stressData?.values || []).filter(s => s.date >= first && s.date <= date);
+      if (id === 'recovery') {
+        if (isToday) return renderRecovery({ health, nights, stress: stressDays });
+        if (!sleep && !stressData) throw new Error('Recovery history unavailable');
+        return renderPastRecovery(nights, stressDays, date);
+      }
+      if (isToday) return renderHeart({ health, nights, phys: physiology, isToday });
+      if (!sleep) throw new Error('Heart history unavailable');
+
+      const night = nights.find(n => n.date === date);
+      const lastWeek = nights.filter(n => n.date >= addDaysIso(date, -6));
+      renderHeart({
+        health: {
+          restingHR: { value: night?.resting_hr, sevenDayAvg: mean(lastWeek.map(n => n.resting_hr).filter(ok)) },
+          hrv: { lastNightAvg: night?.hrv_avg, weeklyAvg: mean(lastWeek.map(n => n.hrv_avg).filter(ok)) },
+        },
+        nights, isToday,
+      });
+      return [night?.resting_hr, night?.hrv_avg].some(ok);
+    });
   };
 })();
