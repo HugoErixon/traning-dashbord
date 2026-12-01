@@ -4625,6 +4625,7 @@ document.addEventListener('keydown', event => {
 
   // Progressen hämtas om en stund efter sista loggade setet, inte vid varje tryck.
   function stScheduleProgress() {
+    window.invalidateStrengthTab?.();
     clearTimeout(stProgressTimer);
     stProgressTimer = setTimeout(async () => {
       try {

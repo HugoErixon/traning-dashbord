@@ -41,19 +41,80 @@
       const thisWeek = (overview.sessions || []).filter(s => s.date >= monday);
       const seasonWeek = (season?.weeks || []).find(w => w.current);
       const target = seasonWeek?.strength?.sessions ?? program?.sessions?.length ?? 2;
-      cache = { overview, program, seasonWeek, today, monday, thisWeek, target, next: nextSession(program) };
+      cache = { overview, program, seasonWeek, today, monday, thisWeek, target, next: nextSession(program, overview, thisWeek) };
       cacheAt = Date.now();
       return cache;
     }).finally(() => { pending = null; });
     return pending;
   }
 
-  // Nästa pass i programmet: det vars första (tyngsta) övning gjordes längst sedan.
-  function nextSession(program) {
+  // Nästa pass i programmet: identifiera vilket programpass som gjordes senast
+  // (inklusive dagens loggade pass) och välj nästa i turordningen, annars det som gjordes längst sedan.
+  function nextSession(program, overview, thisWeek) {
     const sessions = program?.sessions || [];
-    if (!sessions.length) return null;
-    return sessions.slice().sort((a, b) =>
-      String(a.exercises?.[0]?.lastDate || '').localeCompare(String(b.exercises?.[0]?.lastDate || '')))[0];
+    if (sessions.length <= 1) return sessions[0] || null;
+
+    const norm = name => String(name || '').trim().toLowerCase();
+    const exSets = sessions.map(s => new Set((s.exercises || []).map(e => norm(e.exercise)).filter(Boolean)));
+    const exCount = new Map();
+    for (const set of exSets) {
+      for (const name of set) exCount.set(name, (exCount.get(name) || 0) + 1);
+    }
+
+    const logged = overview?.sessions || [];
+    const latestDate = logged.reduce((max, s) => (s.date && s.date > max ? s.date : max), '');
+    if (latestDate) {
+      const latestEx = new Set();
+      for (const s of logged) {
+        if (s.date !== latestDate) continue;
+        for (const r of s.rows || []) {
+          const n = norm(r.exercise);
+          if (n) latestEx.add(n);
+        }
+      }
+      if (latestEx.size) {
+        let bestIdx = -1, bestScore = 0, tied = false;
+        exSets.forEach((set, idx) => {
+          let score = 0;
+          for (const n of latestEx) {
+            if (set.has(n)) score += (exCount.get(n) || 1) === 1 ? 2 : 1;
+          }
+          if (score > bestScore) { bestScore = score; bestIdx = idx; tied = false; }
+          else if (score > 0 && score === bestScore) { tied = true; }
+        });
+        if (bestIdx >= 0 && !tied) {
+          return sessions[(bestIdx + 1) % sessions.length];
+        }
+      }
+    }
+
+    const lastByEx = new Map();
+    for (const s of logged) {
+      if (!s.date) continue;
+      for (const r of s.rows || []) {
+        const n = norm(r.exercise);
+        if (n && s.date > (lastByEx.get(n) || '')) lastByEx.set(n, s.date);
+      }
+    }
+    const latestForSession = (s, idx) => {
+      let best = '';
+      for (const e of s.exercises || []) {
+        const n = norm(e.exercise);
+        const loggedDate = (n && lastByEx.get(n)) || '';
+        const cand = e.lastDate && e.lastDate > loggedDate ? e.lastDate : loggedDate;
+        if (cand > best && ((exCount.get(n) || 1) === 1 || !best)) best = cand;
+      }
+      return best;
+    };
+    const dates = sessions.map((s, idx) => latestForSession(s, idx));
+    if (dates.every(d => d === dates[0]) && (thisWeek?.length || 0) > 0) {
+      return sessions[thisWeek.length % sessions.length];
+    }
+    let oldestIdx = 0;
+    for (let i = 1; i < sessions.length; i++) {
+      if (dates[i].localeCompare(dates[oldestIdx]) < 0) oldestIdx = i;
+    }
+    return sessions[oldestIdx];
   }
 
   // ─── Rutorna ──────────────────────────────────────────────────
@@ -123,6 +184,8 @@
         <span class="st-chev" aria-hidden="true">›</span>
       </span>`;
   }
+
+  window.invalidateStrengthTab = () => { cache = null; cacheAt = 0; };
 
   window.loadStrengthTab = async () => {
     if (!$('sy-tiles')) return;
