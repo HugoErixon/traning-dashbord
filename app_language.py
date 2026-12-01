@@ -82,7 +82,7 @@ def render_manifest(manifest, language):
 # free text entered by the athlete must retain their original values.
 DISPLAY_FIELDS = frozenset({
     'label', 'description', 'headline', 'message', 'reason',
-    'summary', 'verdictLabel', 'statusLabel', 'sourceLabel', 'phaseLabel',
+    'summary', 'verdictLabel', 'statusLabel', 'sourceLabel', 'phaseLabel', 'levelLabel',
     'focus', 'guidance', 'recommendation', 'subtitle', 'explanation', 'advice',
     'aim', 'purpose', 'reasons', 'warnings', 'execution', 'rpe', 'tips', 'fueling',
     'interpretation', 'assumptions',
@@ -90,7 +90,7 @@ DISPLAY_FIELDS = frozenset({
 GENERATED_ROUTES = frozenset({
     '/api/training-library', '/api/training-plan/preview', '/api/strength/program',
     '/api/season-plan', '/api/season-plan/rebuild', '/api/physiology', '/api/fitness-metrics',
-    '/api/weekly-report',
+    '/api/endurance-score', '/api/weekly-report',
     '/api/today', '/api/adaptive-plan/today', '/api/adaptive-plan/checkin',
     '/api/training-status', '/api/intensity', '/api/session-verdict', '/api/strain',
     '/api/overview', '/api/analysis', '/api/race-predictor', '/api/health',

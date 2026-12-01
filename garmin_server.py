@@ -45,6 +45,7 @@ import weekly_report
 import stress_model
 import recovery_model
 import fitness_metrics
+import endurance_score
 from plan_changes import PLAN_CHANGE_SCHEMA, InvalidPlanChange, validate_proposal
 from apscheduler.schedulers.background import BackgroundScheduler
 try:
@@ -9881,15 +9882,63 @@ def fitness_metrics_view():
                              message='VO₂max och tröskelfart kunde inte räknas.')
 
 
+def _compute_trainyze_endurance(user_id, today=None, fitness=None):
+    """Beräkna Trainyzes klockoberoende Uthållighetspoäng från universell aktivitetsdata."""
+    today = today or datetime.now(LOCAL_TZ).date()
+    since = today - timedelta(days=180)
+    activities = []
+    if not APP_TESTING:
+        try:
+            activities = _training_activities(user_id, since, today)
+        except Exception:
+            activities = []
+        if not activities:
+            try:
+                activities = [
+                    {'date': row.get('startTimeLocal'), 'raw': row}
+                    for row in _strava_history(_username_for(user_id), allow_fetch=False)
+                ]
+            except Exception:
+                activities = []
+
+    fit = fitness if isinstance(fitness, dict) else _compute_trainyze_fitness(user_id, today)
+    inputs = fit.get('inputs') or {}
+    vo2max = (fit.get('vo2max') or {}).get('value') if fit.get('available') else None
+    vo2_by_date = {
+        h['date']: h['vo2max']
+        for h in (fit.get('history') or [])
+        if h.get('date') and h.get('vo2max') is not None
+    }
+    return endurance_score.compute(
+        activities,
+        today,
+        vo2max=vo2max,
+        rhr=inputs.get('rhr') or 50.0,
+        max_hr=inputs.get('maxHr'),
+        vo2_by_date=vo2_by_date or None,
+    )
+
+
+@app.get('/api/endurance-score')
+def endurance_score_view():
+    try:
+        return jsonify(_compute_trainyze_endurance(uid()))
+    except Exception as exc:
+        return _server_error(exc, 'endurance_score.failed',
+                             message='Uthållighetspoängen kunde inte räknas.')
+
+
 @app.get('/api/physiology')
 def physiology_view():
     try:
         user_id, today = uid(), datetime.now(LOCAL_TZ).date()
         trainyze_fitness = _compute_trainyze_fitness(user_id, today)
+        endurance = _compute_trainyze_endurance(user_id, today, fitness=trainyze_fitness)
         info = _pace_context(user_id).get('vdot') or {}
         if not info.get('paces'):
             return jsonify({'available': False, 'reason': _TRAINING_VDOT_REASON,
-                            'trainyzeFitness': trainyze_fitness})
+                            'trainyzeFitness': trainyze_fitness,
+                            'enduranceScore': endurance})
         hr, lthr, hr_source = _training_hr(user_id, today)
         goal = None
         target = _season_target(user_id)
@@ -9933,6 +9982,7 @@ def physiology_view():
             'equivalents': load_model.race_equivalents(info['vdot']),
             'goal': goal, 'trend': [trend[w] for w in sorted(trend)],
             'trainyzeFitness': trainyze_fitness,
+            'enduranceScore': endurance,
         })
     except Exception as exc:
         return _server_error(exc, 'physiology.failed', message='Fysiologin kunde inte räknas.')
