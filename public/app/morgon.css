@@ -58,13 +58,13 @@
 }
 #mo-greeting:focus, #mo-step-title:focus { outline: none; }
 .mo-hero p { margin: 0; color: #ead4c6; font-size: 13px; }
-#page-morning.active .mo-hero.is-synced .mo-sun { animation: mo-rise 1.15s cubic-bezier(.16,1,.3,1) both; }
+#page-morning.active .mo-hero.is-synced .mo-sun { animation: mo-rise 3.6s ease-in-out infinite alternate; }
 #page-morning.active .mo-hero.is-synced .mo-intro { animation: mo-enter .6s .22s ease-out both; }
 #page-morning.active .mo-hero.is-synced ~ .mo-plan { animation: mo-enter .55s .27s ease-out both; }
 #page-morning.active .mo-hero.is-synced ~ .mo-checkin { animation: mo-enter .55s .36s ease-out both; }
 @keyframes mo-rise {
   from { transform: translateY(76px) scale(.8); opacity: .14; }
-  to { transform: translateY(0) scale(1); opacity: 1; }
+  60%, to { transform: translateY(0) scale(1); opacity: 1; }
 }
 @keyframes mo-enter {
   from { transform: translateY(10px); opacity: .2; }
@@ -231,18 +231,18 @@
     radial-gradient(circle at 12px 12px, #ecf7ffab 0 1px, transparent 1.7px) 9px 5px / 33px 52px;
   opacity: .75;
 }
-#page-morning.active .mo-hero[data-weather] .mo-cloud { animation: mo-cloud-drift 1.1s ease-out both; }
-#page-morning.active .mo-hero[data-weather="rain"] .mo-precipitation { animation: mo-rain .43s linear 5; }
-#page-morning.active .mo-hero[data-weather="snow"] .mo-precipitation { animation: mo-snow 2.45s ease-out both; }
+#page-morning.active .mo-hero[data-weather] .mo-cloud { animation: mo-cloud-drift 8s ease-in-out infinite alternate; }
+#page-morning.active .mo-hero[data-weather="rain"] .mo-precipitation { animation: mo-rain .43s linear infinite; }
+#page-morning.active .mo-hero[data-weather="snow"] .mo-precipitation { animation: mo-snow 3.6s linear infinite; }
 @keyframes mo-cloud-drift {
-  from { transform: translateX(32px); opacity: 0; }
+  from { transform: translateX(24px); }
 }
 @keyframes mo-rain {
   from { transform: skewX(-16deg) translateY(-17px); }
   to { transform: skewX(-16deg) translateY(17px); }
 }
 @keyframes mo-snow {
-  from { transform: translate(10px, -20px); opacity: 0; }
+  to { background-position: -49px 44px, -24px 57px; }
 }
 .mo-weather {
   display: flex;
