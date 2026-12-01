@@ -40,7 +40,7 @@ class AssetVersionTests(unittest.TestCase):
         })
 
     def test_html_sources_carry_no_hand_written_version(self):
-        for name in ('index.html', 'landing.html'):
+        for name in ('index.html', 'landing.html', 'landing/index.html'):
             with self.subTest(name=name):
                 html = (ROOT / 'public' / name).read_text(encoding='utf-8')
                 stale = re.findall(r'\?v=(?!__ASSETV__)([^"\']+)', html)
@@ -48,7 +48,7 @@ class AssetVersionTests(unittest.TestCase):
 
     def test_served_index_has_the_placeholder_substituted(self):
         self.login()
-        html = self.client.get('/').get_data(as_text=True)
+        html = self.client.get('/app/').get_data(as_text=True)
 
         self.assertNotIn('__ASSETV__', html)
         versions = re.findall(r'(?:app\.js|styles\.css)\?v=([0-9a-f]{12})', html)

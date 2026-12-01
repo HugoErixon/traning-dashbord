@@ -825,6 +825,7 @@ FORGOT_PASSWORD_LIMITER = LoginRateLimiter(
     max_attempts=int(config.get('FORGOT_PASSWORD_MAX_ATTEMPTS', '5')),
     window_seconds=int(config.get('FORGOT_PASSWORD_WINDOW_SECONDS', '3600')),
 )
+BETA_SIGNUP_LIMITER = LoginRateLimiter(max_attempts=5, window_seconds=900)
 RESEND_API_KEY = config.get('RESEND_API_KEY', '')
 MAIL_FROM = config.get('MAIL_FROM', 'Trainyze <noreply@trainyze.com>')
 PUBLIC_BASE_URL = config.get('PUBLIC_BASE_URL', 'https://trainyze.com')
@@ -1170,6 +1171,15 @@ def setup_db():
                 state_hash TEXT PRIMARY KEY,
                 user_id INTEGER NOT NULL,
                 created_at REAL NOT NULL)''')
+            cur.execute('''CREATE TABLE IF NOT EXISTS beta_signups (
+                id SERIAL PRIMARY KEY,
+                name TEXT NOT NULL,
+                email TEXT NOT NULL,
+                watch TEXT NOT NULL DEFAULT '',
+                goal TEXT NOT NULL DEFAULT '',
+                note TEXT NOT NULL DEFAULT '',
+                lang TEXT NOT NULL DEFAULT 'sv',
+                created_at DOUBLE PRECISION NOT NULL)''')
         conn.commit()
     print('Databas: klar')
 
@@ -1684,6 +1694,8 @@ def check_auth():
         return
     if request.method == 'GET' and request.path == '/api/verify-email':
         return
+    if request.method == 'POST' and request.path == '/api/beta-signup':
+        return
     if request.method == 'POST' and request.path in (
         '/api/water', '/api/ac/button/off', '/api/ac/button/auto-on'
     ):
@@ -1741,6 +1753,7 @@ def secure_response(response):
     elif request.path in (
         '/', '/index.html', '/landing.html', '/app.js', '/styles.css',
         '/landing.css', '/landing.js', '/ambient-fibers.js',
+        '/landing/landing.css', '/landing/landing.js',
         # Service workers: en cachad gammal version kan styra notiserna i ett dygn.
         '/sw.js', '/app/sw.js',
     ):
@@ -1958,6 +1971,72 @@ def verify_email():
       <body><div class="card"><h2>{title}</h2><p>{body}</p>
       <p><a href="{PUBLIC_BASE_URL}">Gå till Trainyze</a></p></div></body></html>'''
     return html, 200 if ok else 400
+
+
+_BETA_EMAIL_RE = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+
+
+@app.post('/api/beta-signup')
+def beta_signup():
+    ip_key = f'beta:{request.remote_addr or "unknown"}'
+    allowed, retry_after = BETA_SIGNUP_LIMITER.check(ip_key)
+    if not allowed:
+        response, status = _api_error(
+            'too_many_beta_signups',
+            'För många ansökningar från din adress. Vänta en stund och försök igen.',
+            429,
+        )
+        response.headers['Retry-After'] = str(retry_after)
+        return response, status
+
+    data = request.get_json(silent=True) or {}
+    name = str(data.get('name') or '').strip()
+    email = str(data.get('email') or '').strip()
+    watch = str(data.get('watch') or '').strip()[:80]
+    goal = str(data.get('goal') or '').strip()[:80]
+    note = str(data.get('note') or '').strip()[:400]
+    lang = 'en' if str(data.get('lang') or '').strip().lower() == 'en' else 'sv'
+
+    if not name or len(name) > 80:
+        return _api_error('invalid_beta_name', 'Ange ditt namn (max 80 tecken).', 400)
+    if not email or len(email) > 160 or not _BETA_EMAIL_RE.fullmatch(email):
+        return _api_error('invalid_beta_email', 'Ange en giltig e-postadress.', 400)
+
+    BETA_SIGNUP_LIMITER.record_failure(ip_key)
+    try:
+        with db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    '''INSERT INTO beta_signups (name, email, watch, goal, note, lang, created_at)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s)''',
+                    (name, email, watch, goal, note, lang, time.time()),
+                )
+            conn.commit()
+    except Exception as exc:
+        return _server_error(exc, 'beta.signup_failed', message='Ansökan kunde inte sparas just nu.')
+
+    logger.info('Beta signup received', extra={
+        'event': 'beta.signup', 'request_id': _request_id(),
+        'watch': watch, 'goal': goal,
+    })
+    return jsonify({'ok': True}), 201
+
+
+@app.get('/api/admin/beta-signups')
+def admin_beta_signups():
+    if uid() != 1:
+        return _api_error('forbidden', 'Endast administratören kan se betaansökningar.', 403)
+    try:
+        with db() as conn:
+            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                cur.execute(
+                    '''SELECT id, name, email, watch, goal, note, lang, created_at
+                       FROM beta_signups ORDER BY created_at DESC LIMIT 200'''
+                )
+                rows = [dict(r) for r in cur.fetchall()]
+        return jsonify({'signups': rows})
+    except Exception as exc:
+        return _server_error(exc, 'beta.list_failed', message='Kunde inte hämta betaansökningar.')
 
 
 @app.post('/api/forgot-password')
@@ -11307,6 +11386,7 @@ def _asset_version():
     """
     digest = hashlib.sha256()
     for name in ('app.js', 'styles.css', 'landing.css', 'landing.js', 'ambient-fibers.js',
+                 'landing/landing.css', 'landing/landing.js',
                  'app/app.js', 'app/styles.css', 'app/ambient-fibers.js',
                  'app/runner-profile.js', 'app/runner-profile.css',
                  'app/kropp.js', 'app/kropp.css', 'app/traning.js', 'app/traning.css', 'app/morgon.js', 'app/morgon.css',
@@ -11329,10 +11409,7 @@ def _render_page(filename):
 
 @app.get('/')
 def index():
-    _, user = _configured_session_user()
-    if not user:
-        return _render_page('landing.html')
-    return _render_page('index.html')
+    return _render_page('landing/index.html')
 
 
 # Mobilappen (PWA) under /app/ utgår från exakt samma kod som webbsidan

@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="sv" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0A1220">
+  <title>Trainyze — Träningsappen som faktiskt förstår din löpning</title>
+  <meta name="description" content="Klockoberoende fysiologimodeller, ärlig loppprognos, träningsbelastning, löparstyrka och kost i en snabb mobilapp. Gå med i den öppna betan.">
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=DM+Sans:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/landing/landing.css?v=__ASSETV__">
+  <script src="/ambient-fibers.js?v=__ASSETV__" defer></script>
+</head>
+<body>
+  <div class="lp-scroll-progress" id="lp-scroll-progress" aria-hidden="true"></div>
+  <canvas id="ambient-fibers" class="ambient-fibers" aria-hidden="true"></canvas>
+  <div class="lp-glow" aria-hidden="true"></div>
+
+  <header class="lp-nav">
+    <div class="lp-wrap lp-nav-inner">
+      <a href="#top" class="lp-brand" aria-label="Trainyze">
+        <span class="lp-mark" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 64 64" fill="none">
+            <rect width="64" height="64" rx="14.1" fill="#6BA5FF"/>
+            <g fill="none" stroke="#08172E" stroke-width="4.2">
+              <rect x="6.59" y="17.47" width="50.82" height="29.06" rx="14.53"/>
+              <rect x="22.59" y="28.54" width="18.82" height="6.91" rx="3.46"/>
+            </g>
+          </svg>
+        </span>
+        <strong>Trainyze</strong>
+        <span class="lp-beta-tag">BETA</span>
+      </a>
+
+      <nav class="lp-links" aria-label="Huvudnavigation">
+        <a href="#highlights" data-i18n="nav.features">Funktioner</a>
+        <a href="#how" data-i18n="nav.how">Så funkar det</a>
+        <a href="#watches" data-i18n="nav.watches">Klockor</a>
+      </nav>
+
+      <div class="lp-nav-actions">
+        <div class="lp-lang" role="group" aria-label="Språk">
+          <button type="button" class="lp-lang-btn active" data-lang="sv">SV</button>
+          <button type="button" class="lp-lang-btn" data-lang="en">EN</button>
+        </div>
+        <a href="/app/" class="lp-link-quiet" data-i18n="nav.login">Logga in</a>
+        <a href="#beta-signup" class="lp-btn lp-btn-sm" data-i18n="nav.cta">Gå med i betan</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- HERO -->
+    <section class="lp-hero">
+      <div class="lp-wrap lp-hero-grid">
+        <div class="lp-hero-copy">
+          <div class="lp-kicker" data-reveal data-delay="0">
+            <span class="lp-dot" aria-hidden="true"></span>
+            <span data-i18n="hero.kicker">Öppen beta · Begränsat antal platser</span>
+          </div>
+          <h1 data-reveal data-delay="70" data-i18n="hero.title">Träningsappen som faktiskt förstår din löpning</h1>
+          <p class="lp-lead" data-reveal data-delay="140" data-i18n="hero.lead">
+            Trainyze räknar själv på dina löpvarv, din puls, sömn och styrka — helt utan klocklåsta algoritmer. Få en ärlig loppprognos, tydlig belastningskontroll och styrkepass som följer din löpsäsong.
+          </p>
+          <div class="lp-hero-ctas" data-reveal data-delay="210">
+            <a href="#beta-signup" class="lp-btn lp-btn-lg" data-i18n="hero.ctaPrimary">Ansök till betan</a>
+            <a href="#highlights" class="lp-btn lp-btn-ghost lp-btn-lg" data-i18n="hero.ctaSecondary">Se höjdpunkter</a>
+          </div>
+          <div class="lp-hero-trust" data-reveal data-delay="270">
+            <span data-i18n="hero.trust1">✓ Gratis under betan</span>
+            <span data-i18n="hero.trust2">✓ Direkt på mobilen (iOS &amp; Android)</span>
+            <span data-i18n="hero.trust3">✓ 100 % privat</span>
+          </div>
+        </div>
+
+        <!-- INTERACTIVE PHONE MOCKUP -->
+        <div class="lp-phone-col" data-reveal data-delay="150">
+          <div class="lp-phone" id="lp-phone" aria-label="Förhandsvisning av Trainyze mobilapp">
+            <div class="lp-island" aria-hidden="true"></div>
+            <div class="lp-phone-screen">
+              <div class="lp-phone-top">
+                <span class="lp-phone-brand">Trainyze</span>
+                <span class="lp-phone-pill" data-i18n="phone.livePreview">App-förhandsvisning</span>
+              </div>
+
+              <!-- Pane 1: Idag -->
+              <div class="lp-screen-pane active" data-pane="today">
+                <div class="lp-rings-grid">
+                  <div class="lp-mini-tile" data-tone="good">
+                    <span data-i18n="phone.sleep">Sömn</span>
+                    <div class="lp-ring-val"><strong data-count="84">84</strong></div>
+                    <small>7h 48m</small>
+                  </div>
+                  <div class="lp-mini-tile" data-tone="accent">
+                    <span>CNS</span>
+                    <div class="lp-ring-val"><strong data-count="81">81</strong></div>
+                    <small data-i18n="phone.ready">Redo</small>
+                  </div>
+                  <div class="lp-mini-tile" data-tone="good">
+                    <span data-i18n="phone.status">Status</span>
+                    <div class="lp-ring-val"><strong data-count="6" data-prefix="+">+6</strong></div>
+                    <small data-i18n="phone.productive">Produktiv</small>
+                  </div>
+                  <div class="lp-mini-tile" data-tone="calm">
+                    <span data-i18n="phone.stress">Stress</span>
+                    <div class="lp-ring-val"><strong data-count="28">28</strong></div>
+                    <small data-i18n="phone.low">Låg</small>
+                  </div>
+                </div>
+
+                <div class="lp-mock-card">
+                  <div class="lp-mock-head">
+                    <span class="lp-badge" data-i18n="phone.rpKicker">RACE PREDICTOR · HALVMARATON</span>
+                    <span class="lp-chip-good" data-i18n="phone.rpDelta">−0:20 på 4 v</span>
+                  </div>
+                  <div class="lp-rp-row">
+                    <div>
+                      <strong class="lp-big-num">1:24:29</strong>
+                      <small class="lp-sub-num">4:00/km · <span data-i18n="phone.goalTarget">Mål 1:22:00</span></small>
+                    </div>
+                  </div>
+                  <svg class="lp-mock-svg" viewBox="0 0 260 56" preserveAspectRatio="none" aria-hidden="true">
+                    <line x1="0" y1="44" x2="260" y2="44" stroke="#F0B44A" stroke-width="1.2" stroke-dasharray="4 4"/>
+                    <path class="lp-rp-path" d="M0,40 L35,37 L70,38 L105,31 L145,28 L185,22 L225,18 L260,14" fill="none" stroke="#6BA5FF" stroke-width="2.4" stroke-linecap="round"/>
+                    <circle class="lp-rp-dot" cx="260" cy="14" r="3.5" fill="#6BA5FF"/>
+                  </svg>
+                </div>
+
+                <div class="lp-mock-card lp-mock-session">
+                  <span class="lp-session-dot" aria-hidden="true"></span>
+                  <div>
+                    <strong data-i18n="phone.todaySession">Tröskel · 4 × 2 000 m</strong>
+                    <small data-i18n="phone.todayDetail">Måltempo 3:56–4:00/km · 90 s vila</small>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Pane 2: Belastning -->
+              <div class="lp-screen-pane" data-pane="load">
+                <div class="lp-mock-card">
+                  <div class="lp-mock-head">
+                    <span class="lp-badge" data-i18n="phone.loadKicker">TRÄNINGSBELASTNING (6 VECKOR)</span>
+                  </div>
+                  <div class="lp-trio-nums">
+                    <div><small data-i18n="phone.fitness">Fitness (CTL)</small><strong data-count="68">68</strong></div>
+                    <div><small data-i18n="phone.fatigue">Trötthet (ATL)</small><strong data-count="72">72</strong></div>
+                    <div><small data-i18n="phone.form">Form (TSB)</small><strong class="lp-txt-good">−4</strong></div>
+                  </div>
+                  <svg class="lp-mock-svg lp-svg-tall" viewBox="0 0 260 88" preserveAspectRatio="none" aria-hidden="true">
+                    <rect class="lp-load-bar" style="--bar-i:0" x="6" y="48" width="10" height="36" rx="2" fill="rgba(107,165,255,0.35)"/>
+                    <rect class="lp-load-bar" style="--bar-i:1" x="26" y="34" width="10" height="50" rx="2" fill="rgba(107,165,255,0.42)"/>
+                    <rect class="lp-load-bar" style="--bar-i:2" x="46" y="54" width="10" height="30" rx="2" fill="rgba(107,165,255,0.35)"/>
+                    <rect class="lp-load-bar" style="--bar-i:3" x="66" y="26" width="10" height="58" rx="2" fill="rgba(107,165,255,0.52)"/>
+                    <rect class="lp-load-bar" style="--bar-i:4" x="86" y="40" width="10" height="44" rx="2" fill="rgba(107,165,255,0.40)"/>
+                    <rect class="lp-load-bar" style="--bar-i:5" x="106" y="18" width="10" height="66" rx="2" fill="rgba(107,165,255,0.62)"/>
+                    <rect class="lp-load-bar" style="--bar-i:6" x="126" y="42" width="10" height="42" rx="2" fill="rgba(107,165,255,0.40)"/>
+                    <rect class="lp-load-bar" style="--bar-i:7" x="146" y="22" width="10" height="62" rx="2" fill="rgba(107,165,255,0.58)"/>
+                    <rect class="lp-load-bar" style="--bar-i:8" x="166" y="32" width="10" height="52" rx="2" fill="rgba(107,165,255,0.48)"/>
+                    <rect class="lp-load-bar" style="--bar-i:9" x="186" y="14" width="10" height="70" rx="2" fill="#2ED3A7"/>
+                    <rect class="lp-load-bar" style="--bar-i:10" x="206" y="36" width="10" height="48" rx="2" fill="rgba(107,165,255,0.46)"/>
+                    <rect class="lp-load-bar" style="--bar-i:11" x="226" y="24" width="10" height="60" rx="2" fill="rgba(107,165,255,0.55)"/>
+                    <rect class="lp-load-bar" style="--bar-i:12" x="244" y="28" width="10" height="56" rx="2" fill="#6BA5FF"/>
+                    <path class="lp-rp-path" d="M6,56 Q80,46 130,39 T250,27" fill="none" stroke="#F0B44A" stroke-width="2" stroke-linecap="round"/>
+                  </svg>
+                  <small class="lp-sub-num" data-i18n="phone.loadNote">Egen Banister TRIMP · 82 % lugn löpning senaste 14 d</small>
+                </div>
+
+                <div class="lp-mock-card">
+                  <div class="lp-split-bar">
+                    <span class="lp-split-easy"></span>
+                    <span class="lp-split-hard"></span>
+                  </div>
+                  <div class="lp-split-foot">
+                    <strong data-i18n="phone.easyPct">82 % lugnt (Z1–3)</strong>
+                    <small data-i18n="phone.hardPct">18 % tröskel &amp; intervall</small>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Pane 3: Styrka -->
+              <div class="lp-screen-pane" data-pane="strength">
+                <div class="lp-mock-card">
+                  <div class="lp-mock-head">
+                    <span class="lp-badge" data-i18n="phone.strKicker">NÄSTA STYRKEPASS</span>
+                    <span class="lp-chip-good">1 / 2</span>
+                  </div>
+                  <strong class="lp-str-title" data-i18n="phone.strTitle">Styrka B · marklyft + drag</strong>
+                  <small class="lp-sub-num" data-i18n="phone.strSub">7 övningar · Tungt · Anpassat efter löpfassen</small>
+                  <ul class="lp-str-list">
+                    <li><span data-i18n="phone.exDeadlift">Marklyft</span><b>3×5 @ 115 kg</b></li>
+                    <li><span data-i18n="phone.exRdl">RDL</span><b>2×8 @ 85 kg</b></li>
+                    <li><span data-i18n="phone.exCalf">Vadpress</span><b>3×12 @ 60 kg</b></li>
+                    <li><span data-i18n="phone.exOhp">Axelpress</span><b>3×6 @ 50 kg</b></li>
+                  </ul>
+                </div>
+                <div class="lp-mock-card">
+                  <small class="lp-sub-num" data-i18n="phone.strAuto">Automatisk viktprogression baserad på loggad RIR och skadekänningar.</small>
+                </div>
+              </div>
+
+              <!-- Pane 4: Profil -->
+              <div class="lp-screen-pane" data-pane="profile">
+                <div class="lp-mock-card">
+                  <div class="lp-mock-head">
+                    <span class="lp-badge" data-i18n="phone.fitKicker">VO₂MAX &amp; TRÖSKELFART</span>
+                    <span class="lp-chip-good">+0,8 · 4 v</span>
+                  </div>
+                  <div class="lp-fit-pair">
+                    <div><small>VO₂max</small><strong>56,4</strong></div>
+                    <div><small data-i18n="phone.tPace">Tröskelfart</small><strong>3:54<small>/km</small></strong></div>
+                  </div>
+                </div>
+
+                <div class="lp-mock-card">
+                  <div class="lp-mock-head">
+                    <span class="lp-badge" data-i18n="phone.esKicker">UTHÅLLIGHETSPOÄNG</span>
+                    <span class="lp-chip-good" data-i18n="phone.esTier">Expert</span>
+                  </div>
+                  <div class="lp-rp-row">
+                    <strong class="lp-big-num" data-count="7840" data-format="space">7 840</strong>
+                    <span class="lp-chip-good">+195</span>
+                  </div>
+                  <div class="lp-tier-bar" aria-hidden="true">
+                    <i class="t1"></i><i class="t2"></i><i class="t3"></i><i class="t4"></i><i class="t5"></i><i class="t6"></i><i class="t7"></i>
+                    <span class="lp-tier-pin"></span>
+                  </div>
+                  <small class="lp-sub-num" data-i18n="phone.esSports">Löpning 76 % · Styrka 14 % · Cykling 10 %</small>
+                </div>
+              </div>
+
+              <!-- Phone bottom tabs -->
+              <div class="lp-phone-tabs" role="tablist" aria-label="Appvyer">
+                <button type="button" class="lp-phone-tab active" data-tab="today" role="tab" aria-selected="true" data-i18n="phone.tabToday">Idag</button>
+                <button type="button" class="lp-phone-tab" data-tab="load" role="tab" aria-selected="false" data-i18n="phone.tabLoad">Belastning</button>
+                <button type="button" class="lp-phone-tab" data-tab="strength" role="tab" aria-selected="false" data-i18n="phone.tabStrength">Styrka</button>
+                <button type="button" class="lp-phone-tab" data-tab="profile" role="tab" aria-selected="false" data-i18n="phone.tabProfile">Profil</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- WATCH COMPATIBILITY -->
+    <section class="lp-watches" id="watches">
+      <div class="lp-wrap" data-reveal>
+        <p class="lp-watches-label" data-i18n="watches.label">Byggd för löpare oavsett klocka — anslut via</p>
+        <div class="lp-watch-pills">
+          <span>Garmin</span>
+          <span>Strava</span>
+          <span>Intervals.icu</span>
+          <span>Apple Watch <em data-i18n="watches.via">(via Strava / Intervals)</em></span>
+          <span>Coros</span>
+          <span>Suunto</span>
+          <span>Polar</span>
+          <span>Samsung Health</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- HIGHLIGHTS -->
+    <section class="lp-section" id="highlights">
+      <div class="lp-wrap">
+        <div class="lp-section-head" data-reveal>
+          <span class="lp-eyebrow" data-i18n="hi.eyebrow">HÖJDPUNKTER</span>
+          <h2 data-i18n="hi.title">Allt du behöver inför nästa personbästa</h2>
+          <p data-i18n="hi.sub">Istället för svarta lådor från en enskild klocktillverkare ger Trainyze transparenta, fysiologiska siffror som hänger ihop.</p>
+        </div>
+
+        <div class="lp-grid">
+          <article class="lp-card" data-reveal data-delay="0">
+            <div class="lp-icon lp-ic-accent" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M17 7h4v4"/></svg>
+            </div>
+            <h3 data-i18n="hi.c1Title">Ärlig loppprognos</h3>
+            <p data-i18n="hi.c1Body">42 dagars fart–puls-modell på dina riktiga varv och intervaller — räknar fram dagens form för 5 km, 10 km, halvmaraton och maraton utan glädjekalkyler.</p>
+          </article>
+
+          <article class="lp-card" data-reveal data-delay="70">
+            <div class="lp-icon lp-ic-green" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            </div>
+            <h3 data-i18n="hi.c2Title">Egna klockoberoende modeller</h3>
+            <p data-i18n="hi.c2Body">Trainyze räknar själv ut Sömnpoäng, CNS-beredskap, Stresskurva, Training Load, VO₂max, Tröskelfart och Uthållighetspoäng från ren rådata.</p>
+          </article>
+
+          <article class="lp-card" data-reveal data-delay="140">
+            <div class="lp-icon lp-ic-amber" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg>
+            </div>
+            <h3 data-i18n="hi.c3Title">Styrka byggd för löpare</h3>
+            <p data-i18n="hi.c3Body">Färdiga A/B-pass som växlar automatiskt och anpassas efter din löpfas, med smart viktprogression (RIR) och snabb set-loggning direkt på gymmet.</p>
+          </article>
+
+          <article class="lp-card" data-reveal data-delay="0">
+            <div class="lp-icon lp-ic-accent" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V14M10 20V6M16 20v-9M22 20v-5"/></svg>
+            </div>
+            <h3 data-i18n="hi.c4Title">Belastning, 80/20 &amp; Träningsstatus</h3>
+            <p data-i18n="hi.c4Body">Se om du bygger form, toppar eller behöver återhämtning genom tydliga kurvor för Fitness (CTL), Trötthet (ATL), Form (TSB) och intensitetsfördelning.</p>
+          </article>
+
+          <article class="lp-card" data-reveal data-delay="70">
+            <div class="lp-icon lp-ic-green" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+            </div>
+            <h3 data-i18n="hi.c5Title">Sömn, HRV, skavanker &amp; kost</h3>
+            <p data-i18n="hi.c5Body">Följ sömnstadier, vilopuls, HRV, energiförbrukning över tid och aktiva skadekänningar som automatiskt tar hänsyn i styrkeprogrammet.</p>
+          </article>
+
+          <article class="lp-card" data-reveal data-delay="140">
+            <div class="lp-icon lp-ic-amber" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+            </div>
+            <h3 data-i18n="hi.c6Title">Privat, snabb &amp; utan reklam</h3>
+            <p data-i18n="hi.c6Body">Ingen försäljning av hälsodata och inget bloat. Funkar direkt som webbapp på hemskärmen (PWA) på svenska och engelska.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- HOW THE BETA WORKS -->
+    <section class="lp-section lp-section-alt" id="how">
+      <div class="lp-wrap">
+        <div class="lp-section-head" data-reveal>
+          <span class="lp-eyebrow" data-i18n="how.eyebrow">BETA-TESTNING</span>
+          <h2 data-i18n="how.title">Så kommer du igång på två minuter</h2>
+        </div>
+        <div class="lp-steps">
+          <div class="lp-step" data-reveal data-delay="0">
+            <span class="lp-step-num">01</span>
+            <h3 data-i18n="how.s1Title">Skicka din intresseanmälan</h3>
+            <p data-i18n="how.s1Body">Fyll i formuläret nedan med vilken klocka du tränar med. Vi släpper in nya betatestare löpande inför söndagens utskick.</p>
+          </div>
+          <div class="lp-step" data-reveal data-delay="80">
+            <span class="lp-step-num">02</span>
+            <h3 data-i18n="how.s2Title">Koppla din klocka eller app</h3>
+            <p data-i18n="how.s2Body">Anslut Garmin, Strava eller Intervals.icu (som synkar Coros, Suunto, Polar, Apple Watch m.fl.) eller importera från Samsung Health.</p>
+          </div>
+          <div class="lp-step" data-reveal data-delay="160">
+            <span class="lp-step-num">03</span>
+            <h3 data-i18n="how.s3Title">Träna &amp; forma appen</h3>
+            <p><span data-i18n="how.s3Body">Använd appen i vardagen och skicka ris, ros och önskemål direkt till</span> <a href="mailto:beta@trainyze.com">beta@trainyze.com</a>.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- BETA SIGNUP FORM -->
+    <section class="lp-section" id="beta-signup">
+      <div class="lp-wrap lp-signup-wrap">
+        <div class="lp-signup-copy" data-reveal>
+          <span class="lp-eyebrow" data-i18n="form.eyebrow">GÅ MED I BETAN</span>
+          <h2 data-i18n="form.title">Bli en av de första betatestarna</h2>
+          <p data-i18n="form.sub">Helt gratis under hela betaperioden. Lämna dina uppgifter så hör vi av oss med en inbjudan.</p>
+          <div class="lp-direct-mail">
+            <small data-i18n="form.mailLabel">Har du frågor eller vill mejla direkt?</small>
+            <a href="mailto:beta@trainyze.com" class="lp-mail-link">beta@trainyze.com</a>
+          </div>
+        </div>
+
+        <form class="lp-form" id="lp-beta-form" data-reveal data-delay="90">
+          <label class="lp-field">
+            <span data-i18n="form.name">Namn</span>
+            <input type="text" name="name" required maxlength="80" autocomplete="name" placeholder="Ditt förnamn" data-i18n-placeholder="form.namePh">
+          </label>
+          <label class="lp-field">
+            <span data-i18n="form.email">E-post</span>
+            <input type="email" name="email" required maxlength="160" autocomplete="email" placeholder="namn@exempel.se" data-i18n-placeholder="form.emailPh">
+          </label>
+          <div class="lp-form-row">
+            <label class="lp-field">
+              <span data-i18n="form.watch">Klocka / tracker</span>
+              <select name="watch" required>
+                <option value="Garmin">Garmin</option>
+                <option value="Apple Watch">Apple Watch</option>
+                <option value="Coros">Coros</option>
+                <option value="Polar">Polar</option>
+                <option value="Suunto">Suunto</option>
+                <option value="Samsung Health">Samsung Health</option>
+                <option value="Annan / Strava" data-i18n="form.watchOther">Annan / via Strava</option>
+              </select>
+            </label>
+            <label class="lp-field">
+              <span data-i18n="form.goal">Nästa mål</span>
+              <select name="goal">
+                <option value="Halvmaraton" data-i18n="form.goalHalf">Halvmaraton</option>
+                <option value="Maraton" data-i18n="form.goalMarathon">Maraton</option>
+                <option value="10 km">10 km</option>
+                <option value="5 km">5 km</option>
+                <option value="Allmän löpform" data-i18n="form.goalGeneral">Allmän löpform &amp; hälsa</option>
+              </select>
+            </label>
+          </div>
+          <label class="lp-field">
+            <span data-i18n="form.note">Kort om din träning (valfritt)</span>
+            <textarea name="note" rows="2" maxlength="400" placeholder="T.ex. springer 4 pass/v och kör styrka ibland..." data-i18n-placeholder="form.notePh"></textarea>
+          </label>
+          <button type="submit" class="lp-btn lp-btn-lg lp-btn-full" id="lp-submit" data-i18n="form.submit">Skicka betaansökan</button>
+          <p class="lp-form-note" id="lp-form-status" role="status" data-i18n="form.privacy">Din e-post används bara för att bjuda in dig till Trainyze beta. Ingen spam.</p>
+          <div class="lp-form-done" id="lp-form-done" hidden></div>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer class="lp-footer">
+    <div class="lp-wrap lp-footer-inner">
+      <div>
+        <strong>Trainyze</strong>
+        <p data-i18n="footer.tag">Klockoberoende löpar- och träningsapp.</p>
+      </div>
+      <div class="lp-footer-links">
+        <a href="mailto:beta@trainyze.com">beta@trainyze.com</a>
+        <a href="/app/" data-i18n="footer.app">Redan betatestare? Öppna appen →</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/landing/landing.js?v=__ASSETV__"></script>
+</body>
+</html>
