@@ -177,5 +177,19 @@ class StressHistoryEndpointTests(unittest.TestCase):
         ])
 
 
+    def test_cns_history_ends_on_todays_live_number(self):
+        live_health = {'cns': {'source': 'trainyze', 'score': 58, 'morningScore': 80,
+                               'workoutPenalty': 22, 'todayLoad': 140}}
+        with mock.patch.object(garmin_server, 'get_cache', return_value=(live_health, 1000.0)):
+            resp = self.client.get('/api/health/cns-history?days=14')
+        self.assertEqual(resp.status_code, 200)
+        body = resp.get_json()
+        self.assertEqual(len(body['values']), 14)
+        self.assertEqual(body['values'][-1]['date'], date.today().isoformat())
+        self.assertEqual(body['values'][-1]['score'], 58)
+        self.assertEqual(body['values'][-1]['morning'], 80)
+        self.assertEqual(body['values'][-1]['penalty'], 22)
+        self.assertIsNone(body['values'][0]['score'])
+
 if __name__ == '__main__':
     unittest.main()

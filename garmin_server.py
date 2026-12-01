@@ -5413,6 +5413,57 @@ def health_stress_history():
     return jsonify({'days': days, 'avg': avg, 'values': values, 'source': 'trainyze'})
 
 
+@app.get('/api/health/cns-history')
+def health_cns_history():
+    """CNS per dag för CNS-sidans kurva, omräknat ur health_history och passen.
+
+    Ingenting av CNS sparas per dag, så varje dag räknas med samma modell som
+    dagens tal (recovery_model.cns_history). Dagens punkt tas ur hälsocachen när
+    den finns, så att kurvan slutar på exakt samma tal som står överst."""
+    days = max(7, min(90, int(request.args.get('days', 30))))
+    user_id = uid()
+    today = date.today()
+    dates = [(today - timedelta(days=i)).isoformat() for i in range(days - 1, -1, -1)]
+    since = (today - timedelta(days=days + 32)).isoformat()
+    rows, acts = [], []
+    if not APP_TESTING:
+        with db() as conn:
+            with conn.cursor() as cur:
+                cur.execute('''SELECT date, hrv_avg, resting_hr, sleep_hours, deep_pct, rem_pct,
+                                      awake_pct, sleep_start
+                               FROM health_history WHERE user_id=%s AND date >= %s
+                               ORDER BY date''', (user_id, since))
+                cols = ('date', 'hrv_avg', 'resting_hr', 'sleep_hours', 'deep_pct', 'rem_pct',
+                        'awake_pct', 'sleep_start')
+                rows = [dict(zip(cols, r)) for r in cur.fetchall()]
+                cur.execute('''SELECT date, raw FROM activities WHERE user_id=%s AND date >= %s''',
+                            (user_id, since))
+                acts = [{'date': r[0], 'raw': r[1]} for r in cur.fetchall()]
+    for r in rows:
+        r['date'] = str(r['date'])[:10]
+
+    # Samma TL-modell som live-CNS; vilopulsbasen är fönstrets snitt.
+    rhr_vals = [float(r['resting_hr']) for r in rows if r.get('resting_hr')]
+    rhr_base = sum(rhr_vals) / len(rhr_vals) if rhr_vals else 50.0
+    max_hr = load_model.estimate_max_hr(acts)
+    loads = {}
+    for act in acts:
+        d_str = str(act.get('date') or '')[:10]
+        if d_str:
+            loads[d_str] = loads.get(d_str, 0.0) + load_model.compute_activity_load(
+                act.get('raw') or {}, rhr_base=rhr_base, max_hr=max_hr)
+
+    values = recovery_model.cns_history(rows, loads, dates)
+    cached = get_cache('health', user_id)
+    live = (cached[0].get('cns') or {}) if cached and isinstance(cached[0], dict) else {}
+    if live.get('source') == 'trainyze' and live.get('score') is not None and values:
+        values[-1].update(score=live['score'], morning=live.get('morningScore'),
+                          penalty=live.get('workoutPenalty') or 0, load=live.get('todayLoad') or 0)
+    scores = [v['score'] for v in values if v['score'] is not None]
+    avg = round(sum(scores) / len(scores)) if scores else None
+    return jsonify({'days': days, 'avg': avg, 'values': values, 'source': 'trainyze'})
+
+
 @app.get('/api/calories/history')
 def calories_history():
     """Dagliga brända kalorier (BMR + aktivt + träning) för valbart intervall."""

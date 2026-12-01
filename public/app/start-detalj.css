@@ -148,3 +148,35 @@
 .sd-tl-dot[data-series="day"] { border-radius: 2px; background: var(--border3, var(--muted)); opacity: 0.7; }
 .sd-tl-dot[data-series="atl"] { background: var(--amber); }
 .sd-tl-dot[data-series="ctl"] { background: var(--accent); }
+
+/* ── CNS över tid ─────────────────────────────────────────── */
+.sd-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.sd-title-row .sd-title { margin: 0; }
+.sd-seg { display: inline-flex; padding: 2px; border-radius: var(--radius-pill); background: var(--bg3); }
+.sd-seg button { border: 0; background: transparent; color: var(--muted2); font: inherit; font-size: 12px; font-weight: 700;
+  padding: 4px 10px; border-radius: var(--radius-pill); cursor: pointer; }
+.sd-seg button[aria-pressed="true"] { background: var(--bg2); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .18); }
+.sd-cns-trio { margin-bottom: 12px; }
+.sd-cns-chart { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; cursor: crosshair; }
+.sd-cns-band { fill: var(--tone); opacity: .07; }
+.sd-cns-area { fill: url(#sd-cns-fill); }
+#sd-cns-fill stop { stop-color: var(--accent); }
+#sd-cns-fill stop:first-child { stop-opacity: .28; }
+#sd-cns-fill stop:last-child { stop-opacity: 0; }
+.sd-cns-daily { fill: none; stroke: var(--muted); stroke-width: 1; opacity: .55; stroke-linejoin: round; }
+.sd-cns-line { fill: none; stroke: var(--accent); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 45%, transparent)); }
+.sd-cns-stem { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 2.5; opacity: .7; }
+.sd-cns-after { fill: var(--bg2); stroke: var(--tone); stroke-width: 1.6; }
+.sd-cns-dot { fill: var(--tone); stroke: var(--bg2); stroke-width: 1.5; }
+.sd-cns-dot[data-today="true"] { stroke: var(--text); stroke-width: 2;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--tone) 70%, transparent)); }
+.sd-cns-cursor { stroke: var(--text); stroke-width: 1; opacity: .35; }
+.sd-cns-axis { margin-left: calc(22 / 320 * 100%); }
+.sd-cns-key { display: flex; flex-wrap: wrap; gap: 6px 14px; list-style: none; margin: 6px 0 0; padding: 0; font-size: 11.5px; color: var(--muted2); }
+.sd-cns-key li { display: flex; align-items: center; gap: 6px; }
+.sd-cns-key i { display: block; width: 16px; }
+.sd-cns-key-line { height: 3px; border-radius: 2px; background: var(--accent); }
+.sd-cns-key-daily { height: 1.5px; background: var(--muted); opacity: .7; }
+.sd-cns-key-stem { height: 10px; width: 0 !important; border-left: 1.5px dashed var(--muted); margin: 0 7px; }
+.sd-cns-cursor[hidden] { display: none; }

@@ -29,6 +29,7 @@ Endast för utveckling – aldrig i produktion.
 import argparse
 import http.client
 import json
+import math
 import mimetypes
 import random
 import ssl
@@ -46,6 +47,7 @@ import pace_adapt
 import plan_adjust
 import plan_calendar
 import plan_styles
+import recovery_model
 import runner_profile
 import season_plan
 import strength_overview
@@ -176,6 +178,30 @@ def mock_health():
         'respiration': {'avg': 14, 'sleepAvg': 13},
         'spo2': {'avg': 96, 'min': 91},
     }
+
+
+def mock_cns_history(days=30):
+    """30 dagar CNS ur recovery_model med påhittade nätter och pass, så att
+    kurvan i mockläget följer samma modell som servern."""
+    rng = random.Random(7)
+    today = date.today()
+    rows, loads = [], {}
+    for i in range(days + 32, -1, -1):
+        d = today - timedelta(days=i)
+        tired = 1 if d.weekday() in (2, 6) else 0  # dagen efter kvalitetspass och långpass
+        block = 5 * math.sin(i / 9)  # tyngre och lättare veckor
+        rows.append({'date': d.isoformat(), 'hrv_avg': 60 + block - 4 * tired + rng.gauss(0, 2.5),
+                     'resting_hr': 46 + 2 * tired + rng.gauss(0, 1), 'sleep_hours': 7.4 + rng.gauss(0, 0.6),
+                     'deep_pct': 19, 'rem_pct': 22, 'awake_pct': 5})
+        if d.weekday() in (1, 5):
+            loads[d.isoformat()] = 140 + rng.uniform(-20, 40)
+        elif d.weekday() in (0, 3):
+            loads[d.isoformat()] = 60
+    dates = [(today - timedelta(days=i)).isoformat() for i in range(days - 1, -1, -1)]
+    values = recovery_model.cns_history(rows, loads, dates)
+    values[-1].update(score=mock_today()['readiness'], morning=mock_today()['readiness'], penalty=0, load=0)
+    scores = [v['score'] for v in values if v['score'] is not None]
+    return {'days': days, 'avg': round(sum(scores) / len(scores)), 'values': values, 'source': 'trainyze'}
 
 
 def mock_activities():
@@ -497,6 +523,9 @@ class Handler(BaseHTTPRequestHandler):
             if data is None:
                 return self._json({'error': 'Okänt upplägg.', 'code': 'invalid_training_options'}, status=400)
             return self._json(data)
+        if path == '/api/health/cns-history':
+            query = dict(parse_qsl(urlparse(self.path).query))
+            return self._json(mock_cns_history(max(7, min(90, int(query.get('days') or 30)))))
         maker = MOCK_GET.get(path)
         return self._json(maker() if maker else {})
 

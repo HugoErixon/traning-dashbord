@@ -3100,5 +3100,16 @@
   "+ {0} styrka": "+ {0} strength",
   "Upplägget kunde inte sparas: {0}": "The structure could not be saved: {0}",
   "Okänt upplägg.": "Unknown plan structure.",
-  "Upplägget kunde inte sparas.": "The structure could not be saved."
+  "Upplägget kunde inte sparas.": "The structure could not be saved.",
+  "CNS över tid": "CNS over time",
+  "Efter pass": "After workout",
+  "För få nätter med HRV och sömn än för att rita en kurva.": "Not enough nights with HRV and sleep yet to draw a curve.",
+  "Senaste veckan": "Last week",
+  "Snitt 7 dagar": "7-day average",
+  "Snitt på morgonen": "Morning average",
+  "Tryck i grafen för att se en dag.": "Tap the chart to see a day.",
+  "Varje morgon": "Each morning",
+  "morgnar": "mornings",
+  "morgon {0} → {1} efter pass": "morning {0} → {1} after workout",
+  "mot veckan innan": "vs the week before"
 }

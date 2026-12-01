@@ -12,6 +12,7 @@ Beräknar:
 from __future__ import annotations
 
 import math
+from datetime import date, timedelta
 import statistics
 
 
@@ -196,3 +197,51 @@ def compute_cns(
             },
         ],
     }
+
+
+def cns_history(health_rows, loads_by_date, dates):
+    """CNS dag för dag, räknat om ur sparade nätter och pass.
+
+    CNS sparas inte per dag, så kurvan räknas om med samma modell som dagens
+    tal: varje dag ser bara nätterna före sig (32 dagar bakåt, som live) och
+    passen dittills. ``health_rows`` är health_history-rader som dictar med
+    'date' (YYYY-MM-DD), ``loads_by_date`` Trainyze-TL per dag. Dagar utan
+    sömn, HRV och vilopuls ger score None och visas som ett hål i kurvan."""
+    rows = sorted((r for r in health_rows or [] if r.get('date')), key=lambda r: str(r['date']))
+    by_date = {str(r['date'])[:10]: r for r in rows}
+    loads = {str(k)[:10]: float(v or 0) for k, v in (loads_by_date or {}).items()}
+    out = []
+    for day in dates:
+        d = date.fromisoformat(day)
+        lo32 = (d - timedelta(days=32)).isoformat()
+        lo28 = (d - timedelta(days=28)).isoformat()
+        prior = [r for r in rows if lo32 <= str(r['date'])[:10] < day]
+        row = by_date.get(day) or {}
+        sleep_score = compute_sleep_score(
+            sleep_hours=row.get('sleep_hours'),
+            deep_pct=row.get('deep_pct'),
+            rem_pct=row.get('rem_pct'),
+            awake_pct=row.get('awake_pct'),
+            sleep_start=row.get('sleep_start'),
+            hrv_avg=row.get('hrv_avg'),
+            resting_hr=row.get('resting_hr'),
+            prior_health=prior,
+        )
+        hist_tl = sum(v for k, v in loads.items() if lo28 <= k < day)
+        cns = compute_cns(
+            hrv_avg=row.get('hrv_avg'),
+            resting_hr=row.get('resting_hr'),
+            sleep_score=sleep_score,
+            prior_health=prior,
+            today_tl=loads.get(day, 0.0),
+            chronic_tl=hist_tl / 28.0 if hist_tl > 0 else None,
+            sleep_hours=row.get('sleep_hours'),
+        )
+        out.append({
+            'date': day,
+            'score': cns['score'],
+            'morning': cns['morningScore'],
+            'penalty': cns['workoutPenalty'],
+            'load': cns['todayLoad'],
+        })
+    return out
