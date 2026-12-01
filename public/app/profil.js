@@ -13,6 +13,40 @@
   const esc = value => escapeHtml(String(value ?? ''));
   const ok = value => Number.isFinite(value);
   const num = (value, digits = 1) => ok(value) ? Number(value).toLocaleString(appLocale, { maximumFractionDigits: digits }) : '–';
+  const vdotFromHalf = sec => {
+    if (!ok(sec) || sec <= 0) return null;
+    const min = sec / 60, v = 21097.5 / min;
+    const vo2 = -4.60 + 0.182258 * v + 0.000104 * v * v;
+    const frac = 0.8 + 0.1894393 * Math.exp(-0.012778 * min) + 0.2989558 * Math.exp(-0.1932605 * min);
+    const val = vo2 / frac;
+    return val >= 25 && val <= 85 ? Math.round(val * 10) / 10 : null;
+  };
+  const tPaceFromVdot = vdot => {
+    if (!ok(vdot)) return null;
+    const a = 0.000104, b = 0.182258, c = -4.60 - vdot * 0.88;
+    return Math.round(60000 / ((-b + Math.sqrt(b * b - 4 * a * c)) / (2 * a)));
+  };
+  function fallbackFitness(phys, rp) {
+    const history = (rp?.history || []).filter(p => p.t && ok(p.half))
+      .map(p => { const v = vdotFromHalf(p.half); return v == null ? null : { date: p.t, vo2max: v, thresholdPaceSec: tPaceFromVdot(v) }; })
+      .filter(Boolean);
+    const halfPred = (rp?.predictions || []).find(p => p.key === 'half')?.seconds;
+    const vo2 = (ok(halfPred) ? vdotFromHalf(halfPred) : null) ?? history.at(-1)?.vo2max ?? (ok(phys?.vdot?.value) ? phys.vdot.value : null);
+    const tSec = tPaceFromVdot(vo2) ?? (ok(phys?.zones?.T?.paceSec) ? phys.zones.T.paceSec : null);
+    if (vo2 == null || tSec == null) return null;
+    const todayIso = localDateKey(new Date()), targetMs = Date.now() - 28 * 86400000;
+    let ref = null, bestDiff = Infinity;
+    for (const pt of history) {
+      if (pt.date >= todayIso) continue;
+      const diff = Math.abs(new Date(`${pt.date}T12:00:00`).getTime() - targetMs);
+      if (diff <= 7 * 86400000 && diff < bestDiff) { ref = pt; bestDiff = diff; }
+    }
+    return {
+      available: true,
+      vo2max: { value: vo2, change28: ref ? Math.round((vo2 - ref.vo2max) * 10) / 10 : null, sourceLabel: appText('Trainyzes fart–puls-modell') },
+      thresholdPace: { paceSec: tSec, pace: `${Math.floor(tSec / 60)}:${String(tSec % 60).padStart(2, '0')}/km`, change28Sec: ref ? Math.round(tSec - ref.thresholdPaceSec) : null },
+    };
+  }
   const MONTHS = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
   const DAYS = [appText('Mån'), appText('Tis'), appText('Ons'), appText('Tor'), appText('Fre'), appText('Lör'), appText('Sön')];
   const DAY_LONG = Array.from({ length: 7 }, (_, i) =>
@@ -45,7 +79,7 @@
       request('/api/runner-profile'), request('/api/goals').catch(() => ({})),
       request('/api/race-predictor').catch(() => ({})), request('/api/physiology').catch(() => ({})),
     ]);
-    const fitness = phys?.trainyzeFitness || await request('/api/fitness-metrics').catch(() => null);
+    const fitness = phys?.trainyzeFitness || await request('/api/fitness-metrics').catch(() => null) || fallbackFitness(phys, rp);
     state = { profile: profile.profile, goal: goals.goal || {}, target: rp.target || {}, phys, fitness };
     return state;
   }
@@ -54,7 +88,7 @@
     const saved = await put('/api/runner-profile', { ...state.profile, ...changes });
     state.profile = saved.profile;
     state.phys = await request('/api/physiology').catch(() => state.phys);
-    state.fitness = state.phys?.trainyzeFitness || await request('/api/fitness-metrics').catch(() => state.fitness);
+    state.fitness = state.phys?.trainyzeFitness || await request('/api/fitness-metrics').catch(() => state.fitness) || fallbackFitness(state.phys, { target: state.target });
     return saved;
   }
 

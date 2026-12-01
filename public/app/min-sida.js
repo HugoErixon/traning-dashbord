@@ -53,6 +53,72 @@
       <p class="me-note">Från Garmin, alla tider. Snabbaste sträckan inom ett pass räknas, inte bara lopp.</p>`);
   }
 
+  const fmtSec = sec => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}/km`;
+
+  function vdotFromHalf(sec) {
+    if (!ok(sec) || sec <= 0) return null;
+    const min = sec / 60, v = 21097.5 / min;
+    const vo2 = -4.60 + 0.182258 * v + 0.000104 * v * v;
+    const frac = 0.8 + 0.1894393 * Math.exp(-0.012778 * min) + 0.2989558 * Math.exp(-0.1932605 * min);
+    const val = vo2 / frac;
+    return val >= 25 && val <= 85 ? Math.round(val * 10) / 10 : null;
+  }
+
+  function tPaceFromVdot(vdot) {
+    if (!ok(vdot)) return null;
+    const a = 0.000104, b = 0.182258, c = -4.60 - vdot * 0.88;
+    const speed = (-b + Math.sqrt(b * b - 4 * a * c)) / (2 * a);
+    return Math.round(60000 / speed);
+  }
+
+  function fallbackFitness(phys, rp, health) {
+    const history = (rp?.history || [])
+      .filter(p => p.t && ok(p.half))
+      .map(p => {
+        const v = vdotFromHalf(p.half);
+        return v == null ? null : { date: p.t, vo2max: v, thresholdPaceSec: tPaceFromVdot(v) };
+      })
+      .filter(Boolean);
+    const halfPred = (rp?.predictions || []).find(p => p.key === 'half')?.seconds;
+    const vo2 = (ok(halfPred) ? vdotFromHalf(halfPred) : null)
+      ?? history.at(-1)?.vo2max
+      ?? (ok(phys?.vdot?.value) ? phys.vdot.value : null);
+    const tSec = tPaceFromVdot(vo2) ?? (ok(phys?.zones?.T?.paceSec) ? phys.zones.T.paceSec : null);
+    if (vo2 == null || tSec == null) return null;
+    const todayIso = localDateKey(new Date());
+    const targetMs = Date.now() - 28 * 86400000;
+    let ref = null, bestDiff = Infinity;
+    for (const pt of history) {
+      if (pt.date >= todayIso) continue;
+      const diff = Math.abs(new Date(`${pt.date}T12:00:00`).getTime() - targetMs);
+      if (diff <= 7 * 86400000 && diff < bestDiff) { ref = pt; bestDiff = diff; }
+    }
+    const label = appText('Trainyzes fart–puls-modell');
+    return {
+      available: true,
+      vo2max: {
+        value: vo2,
+        change28: ref ? Math.round((vo2 - ref.vo2max) * 10) / 10 : null,
+        source: 'lap_model',
+        sourceLabel: label,
+      },
+      thresholdPace: {
+        paceSec: tSec,
+        pace: fmtSec(tSec),
+        kmh: Math.round((3600 / tSec) * 10) / 10,
+        change28Sec: ref ? Math.round(tSec - ref.thresholdPaceSec) : null,
+        source: 'lap_model',
+        sourceLabel: label,
+      },
+      inputs: {
+        lthr: phys?.lthr?.value ?? rp?.model?.lthr ?? null,
+        maxHr: rp?.model?.maxHr ?? null,
+        rhr: health?.restingHR?.value ?? null,
+      },
+      history,
+    };
+  }
+
   function fitnessSparkline(history) {
     const pts = (history || []).filter(p => ok(p.vo2max));
     if (pts.length < 3) return '';
@@ -183,6 +249,7 @@
     ]);
     let fitness = phys?.trainyzeFitness;
     if (!fitness) fitness = await settle(getJson('/api/fitness-metrics'));
+    if (!fitness) fitness = fallbackFitness(phys, rp, typeof currentHealthData !== 'undefined' ? currentHealthData : null);
     if (!rp && !phys && !season && !intensity && !fitness) { root.innerHTML = appMarkup('<p class="me-muted">Kunde inte hämtas.</p>'); return; }
     render({ rp, phys, season, intensity, prs, fitness });
   };
