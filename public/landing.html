@@ -68,89 +68,273 @@
           </ul>
         </div>
 
-        <div class="lp-hero-visual lp-reveal" aria-label="Live mobile dashboard preview">
-          <div class="lp-mock" id="lp-hero-mock">
-            <div class="lp-mock-top">
-              <span class="lp-mock-day">Morning Briefing · Mobile App</span>
-              <span class="lp-mock-live">LIVE MODELS</span>
-            </div>
+        <div class="lp-hero-visual lp-reveal" aria-label="Interactive Trainyze iPhone app preview">
+          <div class="lp-phone-stage">
+            <div class="lp-iphone" id="lp-hero-mock">
+              <span class="lp-hw-btn lp-hw-action" aria-hidden="true"></span>
+              <span class="lp-hw-btn lp-hw-vol-up" aria-hidden="true"></span>
+              <span class="lp-hw-btn lp-hw-vol-dn" aria-hidden="true"></span>
+              <span class="lp-hw-btn lp-hw-power" aria-hidden="true"></span>
 
-            <div class="lp-mock-hero">
-              <div class="lp-ring" data-ring="82">
-                <svg viewBox="0 0 96 96" width="118" height="118" aria-hidden="true">
-                  <defs>
-                    <linearGradient id="lp-ring-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" style="stop-color:var(--accent)"/>
-                      <stop offset="100%" style="stop-color:var(--green)"/>
-                    </linearGradient>
-                  </defs>
-                  <circle class="lp-ring-track" cx="48" cy="48" r="41" fill="none" stroke-width="7"/>
-                  <circle class="lp-ring-value" cx="48" cy="48" r="41" fill="none" stroke="url(#lp-ring-grad)" stroke-width="7" stroke-linecap="round" transform="rotate(-90 48 48)"/>
-                </svg>
-                <div class="lp-ring-label">
-                  <strong data-count="82">0</strong>
-                  <span>CNS READY</span>
+              <div class="lp-iphone-screen">
+                <!-- iOS Status Bar + Dynamic Island -->
+                <div class="lp-ios-bar" aria-hidden="true">
+                  <span class="lp-ios-time">09:41</span>
+                  <span class="lp-island"></span>
+                  <span class="lp-ios-icons">
+                    <svg viewBox="0 0 18 12" width="14" height="10" fill="currentColor"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="4.5" y="5" width="3" height="7" rx="1"/><rect x="9" y="2.5" width="3" height="9.5" rx="1"/><rect x="13.5" y="0" width="3" height="12" rx="1"/></svg>
+                    <svg viewBox="0 0 16 12" width="13" height="10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M1.5 4.2a10 10 0 0 1 13 0"/><path d="M4.2 7a6.2 6.2 0 0 1 7.6 0"/><circle cx="8" cy="10" r="1.2" fill="currentColor" stroke="none"/></svg>
+                    <span class="lp-ios-batt"><i></i></span>
+                  </span>
                 </div>
-              </div>
-              <div class="lp-mock-verdict">
-                <span class="lp-pill lp-pill-good">Ready for quality</span>
-                <strong>Run the threshold session</strong>
-                <p>Nightly HRV is +6% above your 28-day baseline, deep sleep held steady, and yesterday's physiological stress stayed low.</p>
+
+                <!-- Trainyze Mobile App Topbar -->
+                <div class="lp-app-top">
+                  <span class="lp-app-brand">
+                    <svg width="17" height="17" viewBox="0 0 64 64" fill="none" aria-hidden="true"><rect width="64" height="64" rx="14.1" style="fill:var(--accent)"/><g fill="none" style="stroke:var(--accent-ink)" stroke-width="4.6"><rect x="6.59" y="17.47" width="50.82" height="29.06" rx="14.53"/><rect x="22.59" y="28.54" width="18.82" height="6.91" rx="3.46"/></g></svg>
+                    <strong>Trainyze</strong>
+                  </span>
+                  <span class="lp-app-icons" aria-hidden="true">
+                    <span class="lp-app-ico">↻</span>
+                    <span class="lp-app-ico">H</span>
+                  </span>
+                </div>
+
+                <!-- Screen 1: Start (Today) -->
+                <div class="lp-app-pane is-active" data-phone-pane="start">
+                  <div class="lp-app-head">
+                    <strong>Today</strong>
+                    <span>Tue, 1 Dec</span>
+                  </div>
+
+                  <div class="lp-st-tiles">
+                    <div class="lp-st-tile" data-tone="good">
+                      <span class="lp-st-lbl">Sleep</span>
+                      <div class="lp-st-vis" data-ring="87">
+                        <svg viewBox="0 0 56 56" aria-hidden="true">
+                          <circle class="lp-st-track" cx="28" cy="28" r="23"/>
+                          <circle class="lp-ring-value lp-st-arc" cx="28" cy="28" r="23" transform="rotate(-90 28 28)"/>
+                        </svg>
+                        <b data-count="87">0</b>
+                      </div>
+                      <small>7h 48m</small>
+                    </div>
+
+                    <div class="lp-st-tile lp-st-cns" data-tone="good">
+                      <span class="lp-st-lbl">CNS</span>
+                      <div class="lp-st-vis" data-ring="82">
+                        <svg viewBox="0 0 56 56" aria-hidden="true">
+                          <circle class="lp-st-track" cx="28" cy="28" r="23"/>
+                          <circle class="lp-ring-value lp-st-arc" cx="28" cy="28" r="23" transform="rotate(-90 28 28)"/>
+                        </svg>
+                        <b data-count="82">0</b>
+                      </div>
+                      <small>Ready</small>
+                    </div>
+
+                    <div class="lp-st-tile" data-tone="calm">
+                      <span class="lp-st-lbl">Status</span>
+                      <div class="lp-st-vis">
+                        <span class="lp-st-badge-ring">↑</span>
+                      </div>
+                      <small>Productive</small>
+                    </div>
+
+                    <div class="lp-st-tile" data-tone="good">
+                      <span class="lp-st-lbl">Stress</span>
+                      <div class="lp-st-vis">
+                        <span class="lp-st-dot-outer"><span class="lp-st-dot" data-count="26">0</span></span>
+                      </div>
+                      <small>Low</small>
+                    </div>
+                  </div>
+
+                  <div class="lp-app-card lp-app-pass">
+                    <span class="lp-app-kicker">Today's Session</span>
+                    <div class="lp-app-pass-row">
+                      <span class="lp-app-pass-ico" aria-hidden="true">⚡</span>
+                      <div class="lp-app-pass-txt">
+                        <strong>Threshold · 4 × 2,000 m</strong>
+                        <small>3:56–4:00/km · 90s jog rest</small>
+                      </div>
+                      <span class="lp-app-chev" aria-hidden="true">›</span>
+                    </div>
+                  </div>
+
+                  <div class="lp-app-sec-lbl">Race Predictor</div>
+                  <div class="lp-app-card lp-app-rp">
+                    <span class="lp-app-kicker">Half Marathon</span>
+                    <div class="lp-app-rp-row">
+                      <div class="lp-app-rp-now">
+                        <strong>1:24:18</strong>
+                        <small>3:59/km</small>
+                        <span class="lp-app-delta">−0:24 over 4 wks</span>
+                      </div>
+                      <div class="lp-app-rp-goal">
+                        <small>GOAL</small>
+                        <strong>1:22:00</strong>
+                        <span>2:18 left · 14 wks</span>
+                      </div>
+                    </div>
+                    <svg class="lp-spark lp-app-spark" viewBox="0 0 280 46" preserveAspectRatio="none" aria-hidden="true">
+                      <defs>
+                        <linearGradient id="lp-spark-fill" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" style="stop-color:var(--accent)" stop-opacity=".26"/>
+                          <stop offset="100%" style="stop-color:var(--accent)" stop-opacity="0"/>
+                        </linearGradient>
+                      </defs>
+                      <line x1="0" y1="36" x2="280" y2="36" style="stroke:var(--amber)" stroke-width="1.1" stroke-dasharray="4 4" opacity=".8"/>
+                      <path class="lp-spark-area" d="M0,38 L32,34 L64,35 L96,28 L128,30 L160,22 L192,24 L224,16 L252,18 L280,10 L280,46 L0,46 Z" fill="url(#lp-spark-fill)"/>
+                      <path class="lp-spark-line" d="M0,38 L32,34 L64,35 L96,28 L128,30 L160,22 L192,24 L224,16 L252,18 L280,10" fill="none" style="stroke:var(--accent)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+                      <circle cx="280" cy="10" r="3" style="fill:var(--accent)"/>
+                    </svg>
+                  </div>
+                </div>
+
+                <!-- Screen 2: Running -->
+                <div class="lp-app-pane" data-phone-pane="running">
+                  <div class="lp-app-head">
+                    <strong>Running</strong>
+                    <span>Week 49 · Build</span>
+                  </div>
+                  <div class="lp-st-tiles">
+                    <div class="lp-st-tile" data-tone="calm">
+                      <span class="lp-st-lbl">Week</span>
+                      <div class="lp-st-vis"><b>42<small>/54</small></b></div>
+                      <small>km</small>
+                    </div>
+                    <div class="lp-st-tile" data-tone="good">
+                      <span class="lp-st-lbl">80/20</span>
+                      <div class="lp-st-vis"><b>82%</b></div>
+                      <small>Easy Z1–3</small>
+                    </div>
+                    <div class="lp-st-tile" data-tone="good">
+                      <span class="lp-st-lbl">Form</span>
+                      <div class="lp-st-vis"><b>−4</b></div>
+                      <small>Building</small>
+                    </div>
+                    <div class="lp-st-tile" data-tone="calm">
+                      <span class="lp-st-lbl">VDOT</span>
+                      <div class="lp-st-vis"><b>56.4</b></div>
+                      <small>3:54/km T</small>
+                    </div>
+                  </div>
+                  <div class="lp-app-card">
+                    <span class="lp-app-kicker">Training Load · 6 Weeks</span>
+                    <div class="lp-app-trio">
+                      <div><small>Fitness</small><strong>68</strong></div>
+                      <div><small>Fatigue</small><strong>72</strong></div>
+                      <div><small>Form</small><strong class="lp-up">−4</strong></div>
+                    </div>
+                    <div class="lp-viz-bars lp-phone-bars" aria-hidden="true">
+                      <i style="--h:48%"></i><i style="--h:62%"></i><i style="--h:44%"></i><i style="--h:76%"></i>
+                      <i style="--h:58%"></i><i style="--h:86%"></i><i style="--h:72%"></i><i style="--h:92%"></i>
+                    </div>
+                  </div>
+                  <div class="lp-app-card">
+                    <span class="lp-app-kicker">Endurance Score</span>
+                    <div class="lp-app-pass-row">
+                      <div class="lp-app-pass-txt">
+                        <strong>7,840 · Expert</strong>
+                        <small>Running 76% · Strength 14% · Cycling 10%</small>
+                      </div>
+                      <span class="lp-app-delta">+195</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Screen 3: Strength -->
+                <div class="lp-app-pane" data-phone-pane="strength">
+                  <div class="lp-app-head">
+                    <strong>Strength</strong>
+                    <span>1 of 2 done</span>
+                  </div>
+                  <div class="lp-app-card lp-app-pass">
+                    <span class="lp-app-kicker">Next Strength Session</span>
+                    <div class="lp-app-pass-row">
+                      <span class="lp-app-pass-ico" aria-hidden="true">🏋️</span>
+                      <div class="lp-app-pass-txt">
+                        <strong>Strength B · deadlift + pull</strong>
+                        <small>Auto-rotated after Strength A today</small>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="lp-app-card lp-phone-lifts">
+                    <div class="lp-lift-row"><span>Deadlift</span><b>3 × 5</b><em>115 kg</em></div>
+                    <div class="lp-lift-row"><span>Romanian Deadlift</span><b>2 × 8</b><em>85 kg</em></div>
+                    <div class="lp-lift-row"><span>Overhead Press</span><b>3 × 6</b><em>50 kg</em></div>
+                    <div class="lp-lift-row lp-lift-pr"><span>Standing Calf Raise</span><b>3 × 12</b><em>65 kg PR</em></div>
+                  </div>
+                </div>
+
+                <!-- Screen 4: Health -->
+                <div class="lp-app-pane" data-phone-pane="health">
+                  <div class="lp-app-head">
+                    <strong>Health</strong>
+                    <span>28d baseline</span>
+                  </div>
+                  <div class="lp-app-card">
+                    <div class="lp-stress-head">
+                      <span>24h Stress · 26 Low</span>
+                      <span class="lp-stress-mask-tag">Run masked</span>
+                    </div>
+                    <svg class="lp-stress-svg" viewBox="0 0 260 52" preserveAspectRatio="none" aria-hidden="true">
+                      <path class="lp-spark-line" d="M0,42 L30,44 L60,40 L90,30 L118,34 M154,22 L185,30 L220,36 L260,40" fill="none" style="stroke:var(--green)" stroke-width="2.1" stroke-linecap="round"/>
+                      <rect x="122" y="6" width="28" height="40" rx="4" fill="rgba(107,165,255,0.12)" stroke="rgba(107,165,255,0.28)" stroke-dasharray="2 2"/>
+                    </svg>
+                    <div class="lp-stress-cats">
+                      <span><b class="c-rest"></b>Rest 44%</span>
+                      <span><b class="c-low"></b>Low 38%</span>
+                      <span><b class="c-med"></b>Med 13%</span>
+                    </div>
+                  </div>
+                  <div class="lp-app-card">
+                    <span class="lp-app-kicker">Daily Burn · 7 Days</span>
+                    <div class="lp-kcal-bars lp-phone-kcal" aria-hidden="true">
+                      <span><b style="--bh:52%"></b><em style="--ah:22%"></em></span>
+                      <span><b style="--bh:52%"></b><em style="--ah:34%"></em></span>
+                      <span><b style="--bh:52%"></b><em style="--ah:14%"></em></span>
+                      <span><b style="--bh:52%"></b><em style="--ah:42%"></em></span>
+                      <span><b style="--bh:52%"></b><em style="--ah:28%"></em></span>
+                      <span><b style="--bh:52%"></b><em style="--ah:46%"></em></span>
+                      <span><b style="--bh:52%"></b><em style="--ah:30%"></em></span>
+                    </div>
+                    <small class="lp-phone-foot-note">2,940 kcal avg/day · BMR + Active</small>
+                  </div>
+                </div>
+
+                <!-- Trainyze 4-tab Bottom Navigation -->
+                <div class="lp-app-tabbar" role="tablist" aria-label="App preview tabs">
+                  <button type="button" class="lp-app-tab is-active" data-phone-tab="start" role="tab" aria-selected="true">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+                    <span>Start</span>
+                  </button>
+                  <button type="button" class="lp-app-tab" data-phone-tab="running" role="tab" aria-selected="false">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M17 7h4v4"/></svg>
+                    <span>Running</span>
+                  </button>
+                  <button type="button" class="lp-app-tab" data-phone-tab="strength" role="tab" aria-selected="false">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg>
+                    <span>Strength</span>
+                  </button>
+                  <button type="button" class="lp-app-tab" data-phone-tab="health" role="tab" aria-selected="false">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.4-9.2-9A5 5 0 0 1 12 6a5 5 0 0 1 9.2 5c-2.2 4.6-9.2 9-9.2 9z"/></svg>
+                    <span>Health</span>
+                  </button>
+                </div>
+
+                <div class="lp-home-pill" aria-hidden="true"></div>
               </div>
             </div>
 
-            <div class="lp-mock-tiles lp-mock-tiles-4">
-              <div class="lp-tile">
-                <span class="lp-tile-label">Sleep</span>
-                <span class="lp-tile-val" data-count="87">0</span>
-                <span class="lp-tile-sub">7h 48m · 21% deep</span>
-                <span class="lp-bar"><i style="--w:87%"></i></span>
-              </div>
-              <div class="lp-tile">
-                <span class="lp-tile-label">Stress (24h)</span>
-                <span class="lp-tile-val lp-up" data-count="26">0</span>
-                <span class="lp-tile-sub">Low · 5h 40m rest</span>
-                <span class="lp-bar"><i style="--w:26%"></i></span>
-              </div>
-              <div class="lp-tile">
-                <span class="lp-tile-label">HRV Night</span>
-                <span class="lp-tile-val lp-up">+6%</span>
-                <span class="lp-tile-sub">68 ms vs baseline</span>
-                <span class="lp-bar"><i style="--w:74%"></i></span>
-              </div>
-              <div class="lp-tile">
-                <span class="lp-tile-label">Training Status</span>
-                <span class="lp-tile-val">−4 TSB</span>
-                <span class="lp-tile-sub">Productive · 82% easy</span>
-                <span class="lp-bar"><i class="lp-bar-amber" style="--w:64%"></i></span>
-              </div>
+            <div class="lp-float lp-float-a" aria-hidden="true">
+              <span class="lp-float-dot"></span>
+              <div><strong>Strength A → B</strong><span>Auto-rotated after today's lift</span></div>
             </div>
-
-            <div class="lp-mock-trend">
-              <div class="lp-mock-trend-head">
-                <span>Half Marathon Predictor · 42d lap model</span>
-                <span class="lp-up">1:24:18 (−0:24)</span>
-              </div>
-              <svg class="lp-spark" viewBox="0 0 320 56" preserveAspectRatio="none" aria-hidden="true">
-                <defs>
-                  <linearGradient id="lp-spark-fill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" style="stop-color:var(--accent)" stop-opacity=".28"/>
-                    <stop offset="100%" style="stop-color:var(--accent)" stop-opacity="0"/>
-                  </linearGradient>
-                </defs>
-                <path class="lp-spark-area" d="M0,44 L28,40 L56,42 L84,33 L112,35 L140,26 L168,29 L196,20 L224,22 L252,14 L280,16 L320,8 L320,56 L0,56 Z" fill="url(#lp-spark-fill)"/>
-                <path class="lp-spark-line" d="M0,44 L28,40 L56,42 L84,33 L112,35 L140,26 L168,29 L196,20 L224,22 L252,14 L280,16 L320,8" fill="none" style="stroke:var(--accent)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
+            <div class="lp-float lp-float-b" aria-hidden="true">
+              <span class="lp-float-icon">↑</span>
+              <div><strong>7,840 Endurance</strong><span>Expert · +195 over 4 wks</span></div>
             </div>
-          </div>
-
-          <div class="lp-float lp-float-a" aria-hidden="true">
-            <span class="lp-float-dot"></span>
-            <div><strong>Strength A → B</strong><span>Auto-rotated after today's lift</span></div>
-          </div>
-          <div class="lp-float lp-float-b" aria-hidden="true">
-            <span class="lp-float-icon">↑</span>
-            <div><strong>7,840 Endurance</strong><span>Expert · +195 over 4 wks</span></div>
           </div>
         </div>
       </div>
