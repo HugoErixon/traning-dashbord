@@ -466,34 +466,40 @@
     </div>
 
     <!-- HEM -->
-    <!-- MORGON: dagssammanfattningen som morgonnotisen öppnar (morgon.js) -->
+    <!-- Samma vy öppnas automatiskt efter sömnsynken och från morgonnotisen. -->
     <div class="page" id="page-morning">
-      <header class="mo-hero">
-        <span class="mo-kicker" id="mo-date"></span>
-        <h2 id="mo-greeting">God morgon</h2>
-        <p id="mo-lead">Laddar…</p>
-      </header>
+      <div class="mo-layout">
+        <header class="mo-hero">
+          <div class="mo-sky" aria-hidden="true">
+            <div class="mo-sun"></div><div class="mo-cloud"></div><div class="mo-precipitation"></div><div class="mo-horizon"></div>
+          </div>
+          <div class="mo-intro">
+            <time class="mo-date" id="mo-date"></time>
+            <h2 id="mo-greeting" tabindex="-1">God morgon</h2>
+            <p id="mo-sleep"></p>
+            <div class="mo-weather">
+              <button type="button" id="mo-weather-enable">Visa vädret här</button>
+              <span id="mo-weather-status" role="status"></span>
+            </div>
+          </div>
+        </header>
 
-      <section class="sl-card" id="mo-sleep">
-        <div class="sl-card-head"><span class="sl-card-title">Natten</span><span class="sl-card-note" id="mo-sleep-note"></span></div>
-        <div id="mo-sleep-body"><p class="sl-empty">Laddar…</p></div>
-      </section>
+        <section class="mo-card mo-plan" aria-labelledby="mo-plan-title">
+          <span class="mo-plan-icon" aria-hidden="true">↗</span>
+          <div>
+            <h3 id="mo-plan-title">Dagens träning</h3>
+            <div id="mo-plan-body">Laddar…</div>
+          </div>
+        </section>
 
-      <section class="sl-card" id="mo-checkin">
-        <div class="sl-card-head"><span class="sl-card-title">Hur mår du?</span><span class="sl-card-note" id="mo-checkin-note"></span></div>
-        <form id="mo-checkin-form" class="mo-form"></form>
-        <div class="mo-actions">
-          <span class="bd-habit-msg" id="mo-checkin-msg" role="status"></span>
-          <button type="button" class="pace-btn pace-btn-ok" data-morgon="save">Spara och räkna om dagen</button>
-        </div>
-      </section>
+        <section class="mo-card mo-checkin" aria-labelledby="mo-step-title">
+          <div class="mo-progress" id="mo-progress" aria-hidden="true"><span></span><span></span></div>
+          <div id="mo-step"></div>
+          <p class="mo-status" id="mo-status" role="status"></p>
+        </section>
 
-      <section class="sl-card" id="mo-plan">
-        <div class="sl-card-head"><span class="sl-card-title">Dagens träning</span><span class="sl-pill" id="mo-plan-pill"></span></div>
-        <div id="mo-plan-body"><p class="sl-empty">Laddar…</p></div>
-      </section>
-
-      <button type="button" class="ov-more-btn" data-action="goto" data-page="home"><strong>Till Idag</strong><span>Hela dagens vy med pass, coach och belastning</span><b>→</b></button>
+        <button type="button" class="mo-later" data-action="goto" data-page="home">Till Start</button>
+      </div>
     </div>
 
     <div class="page active" id="page-home">
@@ -518,6 +524,11 @@
         <div class="st-goal" id="st-goal" role="button" tabindex="0" aria-label="Öppna hela prognosen">
           <span class="st-pass-kicker">Räknar prognos…</span>
         </div>
+
+        <button type="button" class="mo-entry" id="mo-entry">
+          <span aria-hidden="true">☀</span><strong>Morgoncheckning</strong><span aria-hidden="true">›</span>
+        </button>
+        <p id="mo-entry-status" class="mo-status mo-entry-status" role="status"></p>
 
         <!-- Chattrutan (chatt.js, chatt.css): tomt skal för appens AI-tränare, byggs senare. -->
         <div class="st-section">Fråga din tränare</div>

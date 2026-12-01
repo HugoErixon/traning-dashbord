@@ -168,6 +168,12 @@ class MobileAppTests(unittest.TestCase):
         self.assertIn("register('/app/sw.js', { scope: APP_SW_SCOPE })", app_js)
         self.assertIn("client: 'app'", app_js)
 
+    def test_only_mobile_app_can_request_geolocation(self):
+        for path, directive in (('/app/', 'geolocation=(self)'), ('/', 'geolocation=()')):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertIn(directive, response.headers['Permissions-Policy'])
+
     def test_morning_view_is_reachable_from_start(self):
         html = (ROOT / 'public' / 'app' / 'index.html').read_text(encoding='utf-8')
         app_js = (ROOT / 'public' / 'app' / 'app.js').read_text(encoding='utf-8')

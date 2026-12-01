@@ -1789,7 +1789,8 @@ def secure_response(response):
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['X-Frame-Options'] = 'DENY'
     response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
-    response.headers['Permissions-Policy'] = 'camera=(), microphone=(), geolocation=(), payment=()'
+    geolocation = '(self)' if request.path in ('/app/', '/app/index.html') else '()'
+    response.headers['Permissions-Policy'] = f'camera=(), microphone=(), geolocation={geolocation}, payment=()'
     response.headers['Content-Security-Policy'] = (
         "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; "
         "script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "

@@ -36,3 +36,13 @@ Hugo vill att rutorna Sömn, Status och Stress leder till egna korta sidor och i
 översikter. `#training-status-card` ligger därför nu på `page-trainingstatus` (i `#ts-slot`)
 och inte under rutorna. Servern skickar dessutom `health.stress.day` (kurva per kvart och tid
 per stressnivå, se `_stress_breakdown()`).
+
+## 2026-12-01, Codex: animerad morgoncheckning
+
+Den befintliga morgonvyn i `morgon.js` och `morgon.css` öppnas från Start eller
+morgonnotisen, och automatiskt en gång per dag och konto när appen öppnas på
+Start. Alla tre ingångarna väntar på sömn från dagens datum utan reservdata.
+Sektionen på Start ligger under Loppprognos. Incheckningen använder fortfarande
+`/api/adaptive-plan/checkin` och kan sparas i simulatorns demoläge.
+Gryningens väder hämtas från Open-Meteo med ungefärlig plats efter tillåtelse
+i webbläsaren. Vädret laddas separat från sömn- och planflödet.
