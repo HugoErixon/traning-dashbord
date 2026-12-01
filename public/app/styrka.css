@@ -1,21 +1,70 @@
-/* Styrka-fliken: rutorna (st-* från start.css), nästa pass och rummen
-   page-stprogram, -stlog, -stprogress och -strecords. Prefix sy-. Kod i styrka.js. */
+/* Styrka-fliken: styrkeutvecklingen (st-goal från start.css), nästa pass, "Hur det går"
+   och rummen page-stpass, -stprogram, -stlog, -stprogress och -strecords. Prefix sy-. Kod i styrka.js. */
 
 .sy-home { margin-bottom: var(--section-gap); }
 .sy-muted { color: var(--muted2); font-size: 13px; }
-.sy-of { font-size: 12px; font-weight: 700; color: var(--muted2); }
-.sy-vol { flex-direction: column; gap: 0; color: var(--text); font-family: var(--font-num); font-size: 17px; font-weight: 800; line-height: 1; }
-.sy-vol small { font-size: 9.5px; font-weight: 600; color: var(--muted2); }
-.sy-trophy { flex-direction: column; gap: 1px; }
-.sy-trophy svg { width: 19px; height: 19px; }
-.sy-trophy b { font-family: var(--font-num); font-size: 14px; font-weight: 800; line-height: 1; color: var(--text); }
 #sy-next { margin-top: 12px; }
+
+/* Styrkeutvecklingen: samma kort som prognosen på Start, något lägre. */
+.sy-dev { gap: 8px; }
+.sy-dev-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sy-dev-seg button { padding: 3px 9px; font-size: 11px; }
+.sy-dev .st-goal-now strong { font-size: 30px; color: var(--tone, var(--text)); }
+.sy-dev [data-tone="good"] { --tone: var(--green); }
+.sy-dev [data-tone="watch"] { --tone: var(--amber); }
+.sy-dev [data-tone="none"] { --tone: var(--text); }
+.sy-dev-chart { display: block; width: 100%; height: 56px; overflow: visible; }
+.sy-dev-zero { stroke: var(--border2); stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
+.sy-dev-line { fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.sy-dev-area { fill: url(#sy-dev-fill); }
+#sy-dev-fill stop { stop-color: var(--accent); }
+#sy-dev-fill stop:first-child { stop-opacity: .25; }
+#sy-dev-fill stop:last-child { stop-opacity: 0; }
+.sy-dev-dot { fill: var(--accent); stroke: var(--bg2); stroke-width: 2; }
+.sy-lifts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
+.sy-lift { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.sy-lift > small:first-child { font-size: 11px; color: var(--muted2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sy-lift b { font-family: var(--font-num); font-size: 16px; font-weight: 800; }
+.sy-lift b i { font-style: normal; font-size: 11px; font-weight: 600; color: var(--muted2); }
+.sy-lift > small:last-child { font-size: 11px; font-weight: 700; color: var(--tone, var(--muted2)); }
+
+/* Hur det går: en rad per rum. */
+.sy-section { margin: 20px 2px 8px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted2); }
+.sy-how { display: flex; flex-direction: column; background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-xl); overflow: hidden; }
+.sy-how-row { --tone: var(--muted2); display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 0; background: none;
+  color: var(--text); font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.sy-how-row + .sy-how-row { border-top: 1px solid var(--border); }
+.sy-how-row:active { background: var(--bg3); }
+.sy-how-row[data-tone="good"] { --tone: var(--green); }
+.sy-how-row[data-tone="watch"] { --tone: var(--amber); }
+.sy-how-row[data-tone="bad"] { --tone: var(--red); }
+.sy-how-row[data-tone="calm"] { --tone: var(--accent); }
+.sy-how-icon { flex: 0 0 auto; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
+  color: var(--tone); background: color-mix(in srgb, var(--tone) 15%, transparent); }
+.sy-how-text { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+.sy-how-text small { font-size: 11.5px; color: var(--muted2); }
+.sy-how-text b { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; }
+.sy-how-note { font-size: 12px; font-weight: 600; color: var(--muted3); white-space: nowrap; }
+.sy-dots { display: inline-flex; gap: 4px; }
+.sy-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--border2); }
+.sy-dots i[data-on="true"] { background: var(--tone); }
+
+/* Passidan: övningarna, sedan loggningen. När passet är igång fälls listan ihop. */
+.sy-pass-seg { margin-bottom: 12px; }
+.sy-start { display: block; width: 100%; margin-top: 12px; padding: 13px; border: 0; border-radius: var(--radius-lg);
+  background: var(--accent); color: var(--accent-ink); font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
+.sy-start:active { transform: scale(.985); }
+.sy-pass-live { display: none; margin: 0 2px 12px; font-size: 13px; color: var(--muted2); }
+#sy-pass[data-started="true"] .sy-pass-plan { display: none; }
+#sy-pass[data-started="true"] .sy-pass-seg { display: none; }
+#sy-pass[data-started="true"] .sy-pass-live { display: block; }
+#page-stpass .st-log { margin-top: 0; }
 .sy-log-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 12px; padding: 13px;
   border: 1px dashed var(--border3); border-radius: var(--radius-xl); background: none; color: var(--accent);
   font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
 
 /* Rummen */
-#page-stprogram, #page-stlog, #page-stprogress, #page-strecords { --room: var(--blue); }
+#page-stpass, #page-stprogram, #page-stlog, #page-stprogress, #page-strecords { --room: var(--blue); }
 .sy-card [data-tone="good"] { --tone: var(--green); }
 .sy-card [data-tone="watch"] { --tone: var(--amber); }
 .sy-hero-card { background: linear-gradient(120deg, color-mix(in srgb, var(--room) 14%, var(--bg2)), var(--bg2) 75%); }

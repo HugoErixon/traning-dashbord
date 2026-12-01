@@ -280,9 +280,31 @@ def mock_training_status():
     return training_status.assess(activities, metrics, health, today)
 
 
-def mock_strength_overview():
+def mock_strength_rows():
+    """Två pass i veckan i ett halvår med långsamt ökande vikter och ett uppehåll i oktober."""
     today = date.today()
-    payload = strength_overview.overview([], today)
+    rows, rid = [], 0
+    lifts_a = [('Knäböj', 70, 5), ('Bänkpress', 55, 6), ('Rodd', 35, 8)]
+    lifts_b = [('Marklyft', 90, 5), ('Axelpress', 30, 8), ('Latsdrag', 45, 10)]
+    for week in range(26, 0, -1):
+        if 8 <= week <= 10:
+            continue
+        for offset, lifts in ((1, lifts_a), (4, lifts_b)):
+            day = today - timedelta(weeks=week, days=-offset)
+            if day >= today:
+                continue
+            gain = (26 - week) * 0.6 - (3 if week < 8 else 0)
+            for name, base, reps in lifts:
+                rid += 1
+                rows.append({'id': rid, 'session_id': day.isoformat(), 'exercise': name, 'sets': 3,
+                             'reps': reps, 'weight': round((base + gain) / 2.5) * 2.5, 'created_at': 0})
+    return rows
+
+
+def mock_strength_overview(days=90):
+    today = date.today()
+    entries = strength_overview.normalize_rows(mock_strength_rows(), {}, today)
+    payload = strength_overview.overview(entries, today, days)
     payload['todaySession'] = {'sessionId': today.isoformat(), 'activity': None, 'rows': []}
     return payload
 
@@ -584,6 +606,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(data)
         if path.startswith('/api/health/day/') and path.endswith('/stress'):
             return self._json(mock_stress_day(date.fromisoformat(path.split('/')[4])))
+        if path == '/api/strength/overview':
+            query = dict(parse_qsl(urlparse(self.path).query))
+            days = int(query.get('days') or 90)
+            return self._json(mock_strength_overview(days if days in (30, 90, 180) else 90))
         if path == '/api/health/stress-history':
             return self._json(mock_stress_history())
         if path == '/api/health/cns-history':

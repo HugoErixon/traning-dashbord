@@ -34,7 +34,7 @@ fortfarande av morgonnotisen, och Översikt (`overview`) finns kvar som sida men
 |---|---|---|
 | **Start** | `home` | Den nya startsidan med rutor, dagens pass och Mot målet. Rutorna leder till `night`, `trainingstatus`, `stress` och `prognosis`. |
 | **Löpning** | `running` | Tom än så länge. Plan, Fysiologi, Intensitet och Utveckling (`upcoming`, `physiology`, `intensity`, `analysis`) markerar den här fliken. |
-| **Styrka** | `strength-tab` | Tom än så länge. Den gamla styrkesidan (`strength`) markerar fliken. |
+| **Styrka** | `strength-tab` | Styrkeutvecklingen, nästa styrkepass och "Hur det går" (`styrka.js`). Se nedan. |
 | **Hälsa** | `health-tab` | Tom än så länge. Läget, Sömn, Känningar och Vanor markerar fliken. |
 
 - Flik ↔ sida-kartan finns i `NAV_SECTION` i `public/app/app.js`. Underflikarna är `.subnav`-rader i `public/app/index.html`.
@@ -234,3 +234,17 @@ har bekräftat.
   Webbplatsen på `/` använder sitt befintliga språk.
 - Kontrollera båda språken i simulatorn. Kör `python -m unittest tests.test_mobile_app`
   för att verifiera standardvalet, svenska via cookie, manifestet och språkvalet i API:t.
+
+## Styrka-fliken (`styrka.js`, `styrka.css`, 2026-12-01)
+
+- **Styrkeutveckling** överst, ett kort i prognoskortets stil (`st-goal`), 3 eller 6 månader (förval 6).
+  Talet är `index` i `/api/strength/overview` (`strength_overview.strength_index`): varje lyft med minst två
+  pass med vikt i perioden jämförs med sitt eget första e1RM, och veckans värde är **medianen** av lyftens
+  senaste kvot, så att en övning som bytt variant inte drar med sig allt. Under kurvan visas tre lyft
+  (knäböj, marklyft och bänkpress när de finns) med e1RM och förändringen i perioden.
+- **Nästa styrkepass** öppnar `page-stpass`: övningarna (set × reps och vikt, inga motiveringar), Pass A/B
+  att välja mellan och knappen "Logga passet" (`data-action="st-start-program"`, app.js). Loggningen
+  (`#st-log`, app.js) flyttade hit från den gamla styrkesidan. När loggningen har en övning fälls listan
+  ihop (`#sy-pass[data-started]`). `goto('stpass')` kör `loadStrengthPage()` som den gamla sidan.
+- **Hur det går**: en rad per rum: veckan (gjort mot mål), senaste passet, volym 4 veckor och rekord.
+- Veckans program (`page-stprogram`) visar bara dosen, utan motiveringar per övning.
