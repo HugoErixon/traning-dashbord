@@ -1,7 +1,8 @@
 // Löpning-fliken i mobilappen: överst en stapelgraf med löpta km per vecka de
 // senaste tio veckorna (innevarande vecka sist, ofärdig). Veckorna kommer från
 // /api/intensity (runKm), samma veckoindelning som sidan Intensitet; ett tryck
-// på grafen öppnar den. Snittet räknas på de nio hela veckorna.
+// på grafen öppnar den. Snittet räknas på de nio hela veckorna. Under grafen
+// ligger bara veckoremsan (kalender.js).
 //
 // Allt är regelbaserat, inga AI-anrop. Laddas via window.loadRunning() från goto().
 (() => {
@@ -61,7 +62,6 @@
   let loading = null;
   window.loadRunning = () => {
     const root = $('lp-km');
-    window.loadPlanCard?.();
     window.loadWeekCard?.();
     if (!root || loading) return loading;
     if (!root.children.length) {

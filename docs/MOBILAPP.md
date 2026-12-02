@@ -33,7 +33,7 @@ fortfarande av morgonnotisen, och Översikt (`overview`) finns kvar som sida men
 | Flik | Sida | Innehåll |
 |---|---|---|
 | **Start** | `home` | Den nya startsidan med rutor, dagens pass och Mot målet. Rutorna leder till `night`, `trainingstatus`, `stress` och `prognosis`. |
-| **Löpning** | `running` | Överst en stapelgraf med löpta km per vecka de senaste tio veckorna (`lopning.js`, `runKm` från `/api/intensity?weeks=10`, snittlinje över de nio hela veckorna; ett tryck öppnar Intensitet). Sedan 2026-12-02 i stället för rutorna Veckan · 80/20 · Form · VDOT. Under den säsongsplanen och veckan. Plan, Fysiologi, Intensitet och Utveckling (`upcoming`, `physiology`, `intensity`, `analysis`) markerar den här fliken. |
+| **Löpning** | `running` | Överst en stapelgraf med löpta km per vecka de senaste tio veckorna (`lopning.js`, `runKm` från `/api/intensity?weeks=10`, snittlinje över de nio hela veckorna; ett tryck öppnar Intensitet). Sedan 2026-12-02 i stället för rutorna Veckan · 80/20 · Form · VDOT. Under den bara veckoremsan; säsongskortet togs bort samma dag, så Säsongsplanen (`planroom`) saknar ingång just nu. Plan, Fysiologi, Intensitet och Utveckling (`upcoming`, `physiology`, `intensity`, `analysis`) markerar den här fliken. |
 | **Styrka** | `strength-tab` | Styrkeutvecklingen, nästa styrkepass och "Hur det går" (`styrka.js`). Se nedan. |
 | **Hälsa** | `health-tab` | Tom än så länge. Läget, Sömn, Känningar och Vanor markerar fliken. |
 
