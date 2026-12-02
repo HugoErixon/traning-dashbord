@@ -1,10 +1,10 @@
-// Säsongsplanen i mobilappen: kortet under rutorna på Löpning och "rummet"
+// Säsongsplanen i mobilappen: raden "Säsongsplan" på Löpning och "rummet"
 // (page-planroom) med faserna fram till loppet.
 //
 // Data från /api/season-plan (säsongsplanen som planmotorn räknar fram:
 // fas, km-mål, långpass, nyckelpass och avlastning per vecka). Allt är
-// regelbaserat. Kortet ritas av window.loadPlanCard() (anropas från
-// lopning.js) och rummet av window.loadPlanRoom() (anropas från goto()).
+// regelbaserat. Raden hämtar läget med window.seasonPlanNow() (från
+// lopning.js) och rummet ritas av window.loadPlanRoom() (anropas från goto()).
 (() => {
   const $ = id => document.getElementById(id);
   const esc = value => escapeHtml(String(value ?? ''));
@@ -106,47 +106,20 @@
       `<i data-phase="${esc(w.phase)}"${w.current ? ' data-now' : ''}${w.past ? ' data-past' : ''}${w.recovery ? ' data-rec' : ''}></i>`).join('')}</div>`;
   }
 
-  const FLAG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg>';
 
   // ─── Kortet på Löpning ────────────────────────────────────────
 
-  function renderCard(data) {
-    const root = $('lp-plan');
-    if (!root) return;
+  // Läget i säsongsplanen för raden på Löpning: fasen, vecka x av y och veckor
+  // kvar till loppet, eller null om det inte finns någon plan.
+  window.seasonPlanNow = async () => {
+    const data = await seasonPlan();
     const weeks = data?.weeks || [];
-    if (!data?.available || !weeks.length) {
-      root.innerHTML = appMarkup`<span class="st-pass-kicker">Säsongsplanen</span>
-        <span class="st-pass-row"><span class="st-pass-icon" data-tone="rest">${FLAG}</span>
-          <span class="st-pass-text"><strong>Ingen plan än</strong><small>Sätt ett mål för att få en plan med faser</small></span>
-          <span class="st-chev" aria-hidden="true">›</span></span>`;
-      return;
-    }
+    if (!data?.available || !weeks.length) return null;
     const phases = phasesOf(weeks);
     const now = phases.find(p => p.state === 'now') || phases[0];
-    const race = data.race || {};
-    const left = race.weeksLeft != null ? appText`${race.weeksLeft} v kvar till loppet` : '';
-    root.innerHTML = appMarkup`
-      <span class="st-pass-kicker">Säsongsplanen</span>
-      <span class="st-pass-row">
-        <span class="st-pass-icon pr-icon" data-phase="${esc(now.key)}">${FLAG}</span>
-        <span class="st-pass-text">
-          <strong>${esc(now.label)}</strong>
-          <small>${esc([now.weekNo ? appText`Vecka ${now.weekNo} av ${now.weeks.length}` : '', left].filter(Boolean).join(' · '))}</small>
-        </span>
-        <span class="st-chev" aria-hidden="true">›</span>
-      </span>
-      ${strip(weeks)}
-      <span class="pr-legend">${phases.map(p =>
-        `<span data-phase="${esc(p.key)}"${p.state === 'now' ? ' data-now' : ''}>${esc(p.label)}</span>`).join('')}</span>`;
-  }
-
-  window.loadPlanCard = async () => {
-    const root = $('lp-plan');
-    if (!root) return;
-    if (!root.innerHTML.trim()) root.innerHTML = appMarkup('<span class="st-pass-kicker">Säsongsplanen</span><small class="pr-muted">Laddar…</small>');
-    try { renderCard(await seasonPlan()); }
-    catch { root.innerHTML = appMarkup('<span class="st-pass-kicker">Säsongsplanen</span><small class="pr-muted">Kunde inte hämtas.</small>'); }
+    return { label: now.label, weekNo: now.weekNo, weeks: now.weeks.length, weeksLeft: data.race?.weeksLeft ?? null };
   };
+
 
   // ─── Rummet ───────────────────────────────────────────────────
 

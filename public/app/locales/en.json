@@ -3306,5 +3306,15 @@
   "km i veckan": "km this week",
   "Löpta km per vecka: {0}. Snitt {1} km": "Km run per week: {0}. Average {1} km",
   "Löpta km, snitt {0} km per vecka. Öppna intensiteten": "Distance run, average {0} km per week. Open intensity",
-  "Öppna intensiteten": "Open intensity"
+  "Öppna intensiteten": "Open intensity",
+  "Tempon": "Paces",
+  "Inget pass senaste månaden": "No run in the last month",
+  "{0} % lugnt": "{0} % easy",
+  "2 veckor": "2 weeks",
+  "I balans": "Balanced",
+  "VDOT saknas": "No VDOT",
+  "v {0} av {1}": "wk {0} of {1}",
+  "Sätt ett mål": "Set a goal",
+  "Ingen prognos ännu": "No prediction yet",
+  "Mål {0}": "Goal {0}"
 }
