@@ -250,6 +250,8 @@
       areas = [];
       checkin = {};
     }
+    const layout = page.querySelector('.mo-layout');
+    layout.classList.add('is-loading');
     step = 'loading';
     loadFailed = false;
     renderHeader();
@@ -271,7 +273,10 @@
       renderHeader();
       renderPlan();
       renderStep();
-    }).finally(() => { loading = null; });
+    }).finally(() => {
+      layout.classList.remove('is-loading');
+      loading = null;
+    });
     return loading;
   }
 

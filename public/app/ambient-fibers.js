@@ -149,7 +149,8 @@ void main() {
   let program, buffer, timeUniform, resolutionUniform;
   let ready = false, pageHidden = false, frame = 0, elapsed = 0, previous = 0, lastRender = 0;
   const stop = () => { cancelAnimationFrame(frame); frame = 0; };
-  const canAnimate = () => ready && !reducedMotion.matches && !document.hidden && !pageHidden;
+  const morningActive = () => document.getElementById('page-morning')?.classList.contains('active');
+  const canAnimate = () => ready && !reducedMotion.matches && !document.hidden && !pageHidden && !morningActive();
   const draw = () => {
     if (!ready) return;
     gl.uniform1f(timeUniform, elapsed);
@@ -253,6 +254,8 @@ void main() {
   new ResizeObserver(resize).observe(canvas);
   window.addEventListener('pagehide', () => { pageHidden = true; stop(); });
   window.addEventListener('pageshow', () => { pageHidden = false; sync(); });
+  const morningPage = document.getElementById('page-morning');
+  if (morningPage) new MutationObserver(sync).observe(morningPage, { attributes: true, attributeFilter: ['class'] });
   canvas.addEventListener('webglcontextlost', event => {
     event.preventDefault();
     ready = false;

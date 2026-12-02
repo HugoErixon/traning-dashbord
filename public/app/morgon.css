@@ -19,7 +19,7 @@
   background: linear-gradient(155deg, #1d2029 5%, var(--mo-sky-middle, #39313a) 55%, var(--mo-sky-edge, #705348) 100%);
   color: #fff4e6;
 }
-.mo-sky { position: absolute; inset: 0; z-index: -1; overflow: hidden; }
+.mo-sky { position: absolute; inset: 0; z-index: -1; overflow: hidden; contain: paint; }
 .mo-sun {
   position: absolute;
   top: 24px;
@@ -29,6 +29,7 @@
   border-radius: 50%;
   background: linear-gradient(#ffe8b6, #f8ad6e 72%, #d97957);
   box-shadow: 0 0 34px #ffb77750, 0 0 76px #ff985653;
+  will-change: transform, opacity;
 }
 .mo-sun::before, .mo-sun::after {
   content: '';
@@ -58,10 +59,13 @@
 }
 #mo-greeting:focus, #mo-step-title:focus { outline: none; }
 .mo-hero p { margin: 0; color: #ead4c6; font-size: 13px; }
+#page-morning.active { animation: none; }
+#page-morning.active .mo-hero { animation: mo-enter .45s ease-out both; }
 #page-morning.active .mo-hero.is-synced .mo-sun { animation: mo-rise 3.6s ease-in-out infinite alternate; }
 #page-morning.active .mo-hero.is-synced .mo-intro { animation: mo-enter .6s .22s ease-out both; }
 #page-morning.active .mo-hero.is-synced ~ .mo-plan { animation: mo-enter .55s .27s ease-out both; }
 #page-morning.active .mo-hero.is-synced ~ .mo-checkin { animation: mo-enter .55s .36s ease-out both; }
+.mo-layout.is-loading .mo-hero.is-synced ~ :is(.mo-plan, .mo-checkin) { opacity: 0; animation: none; }
 @keyframes mo-rise {
   from { transform: translateY(76px) scale(.8); opacity: .14; }
   60%, to { transform: translateY(0) scale(1); opacity: 1; }
@@ -158,6 +162,7 @@
   width: 100%;
   margin-top: 10px;
   padding: 9px 11px;
+  border-radius: 14px;
   background: var(--bg2);
   border-color: var(--border);
   color: var(--text);
@@ -182,14 +187,17 @@
 .mo-entry-arrow { margin-left: auto; color: var(--muted2); font-size: 20px; }
 #mo-entry-health .mo-entry { margin: 0 0 12px; }
 @media (prefers-reduced-motion: reduce) {
+  #page-morning.active .mo-hero,
   #page-morning.active .mo-hero.is-synced :is(.mo-sun, .mo-intro),
   #page-morning.active .mo-hero.is-synced ~ :is(.mo-plan, .mo-checkin),
   #page-morning #mo-step, #page-morning.active { animation: none; }
+  .mo-layout.is-loading .mo-hero.is-synced ~ :is(.mo-plan, .mo-checkin) { opacity: 1; }
   .mo-option span { transition: none; }
 }
 
 /* Vädret ritas först när platsens aktuella väder är känt. */
 .mo-sun, .mo-cloud, .mo-precipitation { display: none; }
+.mo-cloud, .mo-precipitation { will-change: transform; }
 .mo-hero:is([data-weather="sun"], [data-weather="partly"], [data-weather="night"]) .mo-sun { display: block; }
 .mo-hero[data-weather="sun"] { --mo-sky-edge: #a15a36; }
 .mo-hero[data-weather="night"] { --mo-sky-middle: #222945; --mo-sky-edge: #38476c; }
@@ -230,9 +238,9 @@
 .mo-hero[data-weather="snow"] .mo-precipitation {
   display: block;
   position: absolute;
-  inset: -20px -20px -20px 19%;
+  inset: -64px -20px -20px 19%;
   background: radial-gradient(circle at 17px 19px, #ecf7ffde 0 1.4px, transparent 2px) 0 0 / 49px 44px,
-    radial-gradient(circle at 12px 12px, #ecf7ffab 0 1px, transparent 1.7px) 9px 5px / 33px 52px;
+    radial-gradient(circle at 12px 12px, #ecf7ffab 0 1px, transparent 1.7px) 9px 5px / 33px 44px;
   opacity: .75;
 }
 #page-morning.active .mo-hero[data-weather] .mo-cloud { animation: mo-cloud-drift 8s ease-in-out infinite alternate; }
@@ -246,7 +254,8 @@
   to { transform: skewX(-16deg) translateY(17px); }
 }
 @keyframes mo-snow {
-  to { background-position: -49px 44px, -24px 57px; }
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, 44px, 0); }
 }
 .mo-weather {
   display: flex;

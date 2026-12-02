@@ -1,6 +1,11 @@
 /* Appens skal i mobilappen: avstånd under topbaren, profilmenyn och
    bottenmenyn som tonar ut mot skärmens underkant. Kod i skal.js. */
 
+/* Skyddsnät så knappar utan egen hörnradie inte blir fyrkantiga. */
+:where(button, input[type="button"], input[type="submit"], input[type="reset"], .btn) {
+  border-radius: var(--radius-md, 10px);
+}
+
 /* ── Profilmenyn ──────────────────────────────────────────── */
 .topbar-actions { position: relative; }
 .topbar-profile.is-open { background: var(--bg3); color: var(--accent); }
