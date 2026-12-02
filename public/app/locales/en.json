@@ -3322,5 +3322,16 @@
   "Tomt = Garmins namn": "Empty = Garmin's name",
   "Namnet kunde inte sparas.": "The name could not be saved.",
   "Namnet får vara högst 80 tecken.": "The name can be at most 80 characters.",
-  "Ståvila · {0}": "Standing rest · {0}"
+  "Ståvila · {0}": "Standing rest · {0}",
+  "Lägg till pass": "Add workout",
+  "Skriv t.ex. i morgon 8 km lugnt": "Type e.g. tomorrow 8 km easy",
+  "Beskriv passet": "Describe the workout",
+  "Dag": "Day",
+  "En km kortare": "One km shorter",
+  "En km längre": "One km longer",
+  "Egen rubrik och anteckning": "Own title and note",
+  "Rubrik (valfri)": "Title (optional)",
+  "Anteckning, t.ex. på band": "Note, e.g. on treadmill",
+  "Lägg till i kalendern": "Add to calendar",
+  "Passet kunde inte läggas till.": "The workout could not be added."
 }

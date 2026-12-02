@@ -44,6 +44,7 @@ from urllib.parse import parse_qsl, urlparse
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 import activity_names
+import plan_add
 import adaptive_plan
 import pace_adapt
 import plan_adjust
@@ -105,6 +106,7 @@ def plan_week_dow(d):
 MOCK_MOVES = {}
 # Borttagna pass i mockläget, så att de håller sig borta efter omladdning.
 MOCK_DELETED = set()
+MOCK_ADDED = []  # pass som lagts till med POST /api/plan/sessions
 MOCK_CHECKINS = adaptive_plan.AdaptivePlanStore()
 MOCK_USER_ID = 2
 
@@ -140,7 +142,7 @@ def mock_plan():
             'ai_note': 'Trainyze planmotor',
             'strength_recommendations': [], 'strength_recommendation_text': '',
         })
-    return {'sessions': sessions}
+    return {'sessions': sessions + [dict(s) for s in MOCK_ADDED]}
 
 
 def mock_today():
@@ -637,6 +639,16 @@ class Handler(BaseHTTPRequestHandler):
             original = raw.get('originalName', raw['activityName'])
             return self._json({'ok': True, 'activityId': int(renamed), 'name': name or original,
                                'originalName': original, 'customName': name is not None})
+        if path == '/api/plan/sessions' and self.command == 'POST':
+            try:
+                session = plan_add.build(body, date.today(), vdot.current(manual=MOCK_VDOT).get('paces'))
+            except ValueError as exc:
+                return self._json({'error': str(exc), 'code': 'invalid_session'}, status=400)
+            session.update(id=2000 + len(MOCK_ADDED), status='planned', ai_note=None,
+                           strength_recommendations=[], strength_recommendation_text='')
+            session.pop('date', None)
+            MOCK_ADDED.append(session)
+            return self._json({'ok': True, 'session': session})
         plan_id = path.removeprefix('/api/plan/')
         if self.command == 'DELETE' and plan_id.isdigit():
             session = next((s for s in mock_plan()['sessions'] if s['id'] == int(plan_id)), None)

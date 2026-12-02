@@ -72,6 +72,7 @@ from strength_progression import (
 )
 import session_analysis
 import activity_names
+import plan_add
 import treadmill
 import pace_progression
 import vdot as vdot_model
@@ -10667,6 +10668,40 @@ def delete_plan_session(session_id):
     return jsonify({'ok': True, 'deleted': session_id})
 
 
+# Atleten lägger själv till ett pass ("i morgon 8 km lugnt"), se plan_add.py.
+# Ingår för alla. Ett pass läggs till bredvid det som redan finns den dagen.
+@app.post('/api/plan/sessions')
+def add_plan_session():
+    user_id = uid()
+    try:
+        zones = (_pace_context(user_id).get('vdot') or {}).get('paces')
+    except Exception:
+        zones = None  # utan VDOT blir passet bara utan tempo
+    try:
+        session = plan_add.build(request.get_json(silent=True) or {},
+                                 datetime.now(LOCAL_TZ).date(), zones)
+    except ValueError as exc:
+        return _api_error('invalid_session', str(exc), 400)
+    try:
+        with db() as conn:
+            with conn.cursor() as cur:
+                cur.execute('''INSERT INTO plan_sessions
+                    (week, dow, type, km, title, detail, status, original_week, original_dow,
+                     ai_note, modified_at, user_id)
+                    VALUES (%s,%s,%s,%s,%s,%s,'planned',%s,%s,NULL,%s,%s) RETURNING id''',
+                    (session['week'], session['dow'], session['type'], session['km'],
+                     session['title'], session['detail'], session['week'], session['dow'],
+                     time.time(), user_id))
+                session_id = cur.fetchone()[0]
+            conn.commit()
+    except Exception as exc:
+        return _server_error(exc, 'plan.session_add_failed', message='Passet kunde inte läggas till.')
+    logger.info('Plan session added by user', extra={
+        'event': 'plan.session_added', 'user_id': user_id, 'session_id': session_id,
+        'week': session['week'], 'dow': session['dow']})
+    return jsonify({'ok': True, 'session': {**session, 'id': session_id, 'status': 'planned'}})
+
+
 # ─────────────────────────────────────────────
 # FLYTTA PASS (plan_adjust.py, premium)
 # ─────────────────────────────────────────────
@@ -13157,7 +13192,7 @@ def _asset_version():
                  'app/kropp.js', 'app/kropp.css', 'app/traning.js', 'app/traning.css', 'app/morgon.js', 'app/morgon.css',
                  'app/start.js', 'app/start.css', 'app/start-detalj.js', 'app/start-detalj.css', 'app/prognos.js', 'app/prognos.css', 'app/training-status.js', 'app/training-status.css',
                  'app/integrations.js', 'app/integrations.css',
-                 'app/intro.css', 'app/manifest.json', 'app/halsa.js', 'app/halsa.css', 'app/lopning.js', 'app/lopning.css', 'app/plan-rum.js', 'app/plan-rum.css', 'app/skal.js', 'app/skal.css', 'app/kalender.js', 'app/kalender.css', 'app/planflytt.js', 'app/planflytt.css', 'app/tabort.js', 'app/tabort.css', 'app/snabbdata.js', 'app/varv.js', 'app/varv.css', 'app/halsa-rum.js', 'app/halsa-rum.css', 'app/nutrition.js', 'app/nutrition.css', 'app/chatt.js', 'app/chatt.css', 'app/styrka.js', 'app/styrka.css', 'app/installningar.js', 'app/installningar.css', 'app/min-sida.js', 'app/min-sida.css', 'app/profil.js', 'app/profil.css', 'app/passnamn.js', 'app/passnamn.css'):
+                 'app/intro.css', 'app/manifest.json', 'app/halsa.js', 'app/halsa.css', 'app/lopning.js', 'app/lopning.css', 'app/plan-rum.js', 'app/plan-rum.css', 'app/skal.js', 'app/skal.css', 'app/kalender.js', 'app/kalender.css', 'app/planflytt.js', 'app/planflytt.css', 'app/tabort.js', 'app/tabort.css', 'app/snabbdata.js', 'app/varv.js', 'app/varv.css', 'app/halsa-rum.js', 'app/halsa-rum.css', 'app/nutrition.js', 'app/nutrition.css', 'app/chatt.js', 'app/chatt.css', 'app/styrka.js', 'app/styrka.css', 'app/installningar.js', 'app/installningar.css', 'app/min-sida.js', 'app/min-sida.css', 'app/profil.js', 'app/profil.css', 'app/passnamn.js', 'app/passnamn.css', 'app/nytt-pass.js', 'app/nytt-pass.css'):
         try:
             digest.update((PUBLIC_DIR / name).read_bytes())
         except OSError:

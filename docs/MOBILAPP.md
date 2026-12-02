@@ -233,6 +233,16 @@ Kortet "Ange bandets fart" i passvyn för löpbandspass (`activityTreadmillCard`
 varv: varv, tid och puls, ett eget fartfält (km/h eller tempo "4:00") och tempot, uträknat medan man skriver. Ståvila
 (< 50 m) är en smal grå rad utan fält. "Fyll i" fyller fortfarande alla tomma fält med samma fart.
 
+## Lägg till pass själv (2026-12-02, ingår för alla)
+
+Knappen "+ Lägg till pass" under veckoremsan på Löpning och överst i kalendern öppnar en ruta (`nytt-pass.js`,
+`nytt-pass.css`, prefix `np-`, `window.openAddSession(datum?)`, knappar med `data-np-open`/`data-np-date`).
+Ett textfält tolkar t.ex. "i morgon 8k easy", "lör 18 km långpass", "6x1000 tisdag 10 km" (regler på svenska och
+engelska, ingen AI) och fyller i knapparna för dag (14 dagar), sort och km, som också går att välja direkt.
+`POST /api/plan/sessions` (`plan_add.py`) lägger till ett planerat pass bredvid det som redan finns den dagen:
+sort → planens `type` och en rubrik som `classify_session` känner igen ("Lugnt 8 km", "Tröskel 10 km"), och
+detaljen får tempot ur VDOT-zonerna. Bara i dag och upp till tolv veckor framåt. Mock i `dev_shell`.
+
 ## Språk och översättningar
 
 - `/app/` serveras på engelska som standard. Svenska går att välja under
