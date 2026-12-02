@@ -6366,20 +6366,27 @@ document.addEventListener('keydown', event => {
   function activityTreadmillCard(activity) {
     if (!activity.treadmill || activity.source === 'strava' || !activity.laps?.length) return '';
     const saved = activity.laps.some(lap => lap.beltKmh);
+    // En rad per varv med ett eget fält, så att varje varv kan få sin egen fart.
     const rows = activity.laps.map((lap, position) => {
       const value = lap.beltKmh != null ? String(lap.beltKmh).replace('.', ',') : '';
-      const standing = (lap.distance ?? 0) < 50;
-      return `<tr${standing ? ' class="is-rest"' : ''}><td>${escapeHtml(String(lap.index))}${standing ? appMarkup(' <small>vila</small>') : ''}</td><td>${formatActivityDuration(lap.duration)}</td>
-        <td>${lap.averageHR ?? '–'}</td>
-        <td>${standing ? '–' : `<input class="ad-belt-input" data-lap="${position}" type="text" inputmode="decimal" autocomplete="off" value="${escapeHtml(value)}" placeholder="km/h" aria-label="${escapeHtml(appText`Bandets fart varv ${String(lap.index)}`)}">`}</td>
-        <td class="ad-belt-pace">${standing ? appText('ståvila') : escapeHtml(beltPaceText(value))}</td></tr>`;
+      const lapNo = escapeHtml(String(lap.index));
+      const facts = [formatActivityDuration(lap.duration), lap.averageHR != null ? `${lap.averageHR} bpm` : ''].filter(Boolean).join(' · ');
+      if ((lap.distance ?? 0) < 50) {
+        return `<div class="ad-belt-row is-rest"><span class="ad-belt-lap"><b>${appText`Varv ${lapNo}`}</b><small>${escapeHtml(appText`Ståvila · ${facts}`)}</small></span></div>`;
+      }
+      return appMarkup`<div class="ad-belt-row">
+        <span class="ad-belt-lap"><b>Varv ${lapNo}</b><small>${facts}</small></span>
+        <label class="ad-belt-field"><input class="ad-belt-input" data-lap="${position}" type="text" inputmode="decimal" autocomplete="off"
+          value="${escapeHtml(value)}" placeholder="–" aria-label="${escapeHtml(appText`Bandets fart varv ${String(lap.index)}`)}"><span>km/h</span></label>
+        <span class="ad-belt-pace">${escapeHtml(beltPaceText(value))}</span>
+      </div>`;
     }).join('');
     return appMarkup`<section class="ad-feedback ad-belt${saved ? '' : ' is-missing'}" id="activity-belt">
       <div class="ad-feedback-head"><div><span>LÖPBAND</span><h3>${saved ? appText('Bandets fart') : appText('Ange bandets fart')}</h3></div>
         <small>${saved ? appText('Passet bedöms på bandets fart, inte klockans.') : appText('Klockan gissar tempot på band. Tills farten är angiven bedöms passet bara på puls.')}</small></div>
       <div class="ad-belt-fill"><label><span>Samma fart på alla tomma varv</span><input id="activity-belt-all" type="text" inputmode="decimal" autocomplete="off" placeholder="t.ex. 15 eller 4:00"></label>
         <button type="button" class="ad-belt-fill-btn" data-action="fill-belt-speeds">Fyll i</button></div>
-      <div class="ad-table-wrap"><table class="ad-laps ad-belt-table"><thead><tr><th>Varv</th><th>Tid</th><th>Puls</th><th>km/h</th><th>Tempo</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="ad-belt-list">${rows}</div>
       <div class="ad-feedback-save"><small id="activity-belt-status">Lämna tomt för varv där klockans värde duger, t.ex. joggvila.</small><button type="button" data-action="save-belt-speeds">Spara fart</button></div>
     </section>`;
   }
@@ -6393,7 +6400,7 @@ document.addEventListener('keydown', event => {
   }
 
   function updateBeltPace(input) {
-    const cell = input.closest('tr')?.querySelector('.ad-belt-pace');
+    const cell = input.closest('.ad-belt-row')?.querySelector('.ad-belt-pace');
     if (cell) cell.textContent = beltPaceText(input.value);
   }
 

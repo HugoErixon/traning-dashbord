@@ -5487,9 +5487,20 @@
 .ad-belt-fill label { flex:1 1 auto; }
 .ad-belt input { box-sizing:border-box; width:100%; border:1px solid var(--border2); border-radius:8px; background:var(--bg3); color:var(--text); padding:9px 10px; font:12px var(--font); }
 .ad-belt-fill-btn { border:1px solid var(--border2); border-radius:8px; padding:9px 14px; background:var(--bg3); color:var(--text); font-weight:650; cursor:pointer; }
-.ad-belt-table { margin-top:10px; }
-.ad-belt-table input { max-width:90px; padding:6px 8px; }
-.ad-belt-pace { color:var(--muted2); white-space:nowrap; }
+/* En rad per varv: varv och fakta, ett eget fartfält, tempot. Ståvila utan fält. */
+.ad-belt-list { display:flex; flex-direction:column; margin-top:12px; border-top:1px solid var(--border); }
+.ad-belt-row { display:grid; grid-template-columns:minmax(0,1fr) 104px 74px; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--border); }
+.ad-belt-row.is-rest { grid-template-columns:1fr; padding:6px 0; opacity:.6; }
+.ad-belt-lap { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.ad-belt-lap b { font-size:14px; color:var(--text); }
+.ad-belt-lap small { font-size:12px; color:var(--muted2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ad-belt-row.is-rest .ad-belt-lap { flex-direction:row; align-items:baseline; gap:8px; }
+.ad-belt-row.is-rest .ad-belt-lap b { font-size:12.5px; font-weight:600; color:var(--muted2); }
+.ad-belt-field { position:relative; display:block; }
+.ad-belt .ad-belt-field input { padding:10px 40px 10px 10px; font:700 17px var(--font-num, var(--font)); text-align:right; }
+.ad-belt-field input:focus { outline:none; border-color:var(--accent); }
+.ad-belt-field span { position:absolute; right:9px; top:50%; transform:translateY(-50%); font-size:11px; color:var(--muted2); pointer-events:none; }
+.ad-belt-pace { color:var(--muted2); font-size:12.5px; text-align:right; white-space:nowrap; }
 
 /* === gemini: profil (kortstilarna kommer från Geminis Kropp-block) === */
 .kr-card {

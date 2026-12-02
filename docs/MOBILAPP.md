@@ -226,6 +226,13 @@ och behåller Garmins i `originalName`. Garmin och `activities.raw` rörs inte, 
 och produktionen (som delar databas med betan) ignorerar nyckeln. Bara Garminpass; Strava-passen ligger inte i
 databasen. Coachens prompter använder fortfarande Garmins namn. Mock i `dev_shell` (även en enkel passvy).
 
+## Bandets fart per varv (2026-12-02)
+
+Kortet "Ange bandets fart" i passvyn för löpbandspass (`activityTreadmillCard` i `app.js`, `PUT /api/activities/<id>/treadmill`,
+`treadmill.py`) var en tabell där km/h-fältet krympte till ett par pixlar på telefonen. Nu är det en lista med en rad per
+varv: varv, tid och puls, ett eget fartfält (km/h eller tempo "4:00") och tempot, uträknat medan man skriver. Ståvila
+(< 50 m) är en smal grå rad utan fält. "Fyll i" fyller fortfarande alla tomma fält med samma fart.
+
 ## Språk och översättningar
 
 - `/app/` serveras på engelska som standard. Svenska går att välja under

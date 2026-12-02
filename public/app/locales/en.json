@@ -3321,5 +3321,6 @@
   "Passets namn": "Workout name",
   "Tomt = Garmins namn": "Empty = Garmin's name",
   "Namnet kunde inte sparas.": "The name could not be saved.",
-  "Namnet får vara högst 80 tecken.": "The name can be at most 80 characters."
+  "Namnet får vara högst 80 tecken.": "The name can be at most 80 characters.",
+  "Ståvila · {0}": "Standing rest · {0}"
 }
