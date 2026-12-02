@@ -43,6 +43,7 @@ from urllib.parse import parse_qsl, urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+import activity_names
 import adaptive_plan
 import pace_adapt
 import plan_adjust
@@ -263,7 +264,25 @@ def mock_activities():
         d = today - timedelta(days=1 + i * 2)
         out.append({'activityId': 9000 + i, 'activityName': name, 'startTimeLocal': f'{d.isoformat()} 17:30:00',
                     'distance': dist, 'duration': dur, 'averageHR': hr, 'activityType': {'typeKey': typ}})
-    return {'activities': out, 'source': 'mock'}
+    return {'activities': activity_names.apply_all(out, MOCK_ACTIVITY_NAMES), 'source': 'mock'}
+
+
+MOCK_ACTIVITY_NAMES = {}
+
+
+def mock_activity_detail(activity_id):
+    """Passvyn för ett påhittat pass: bara rubrik och nyckeltal, ingen karta."""
+    raw = next((a for a in mock_activities()['activities'] if a['activityId'] == activity_id), None)
+    if raw is None:
+        return None
+    dist, dur = raw['distance'], raw['duration']
+    return {'activity': {
+        'id': activity_id, 'name': raw['activityName'], 'type': raw['activityType']['typeKey'],
+        'date': raw['startTimeLocal'], 'location': 'Göteborg',
+        'overview': {'distance': dist, 'movingDuration': dur, 'averageHR': raw['averageHR'],
+                     'pace': dur / (dist / 1000) if dist else None},
+        'route': [], 'series': [], 'heartRateZones': [], 'powerZones': [], 'laps': [],
+    }}
 
 
 def mock_training_status():
@@ -603,6 +622,21 @@ class Handler(BaseHTTPRequestHandler):
                          'secondary_goal': body.get('secondaryGoal') or None,
                          'start_date': date.today().isoformat()}
             return self._json({'ok': True, 'goal': MOCK_GOAL})
+        renamed = path.removeprefix('/api/activities/').removesuffix('/name')
+        if self.command == 'PUT' and path.endswith('/name') and renamed.isdigit():
+            raw = next((a for a in mock_activities()['activities'] if a['activityId'] == int(renamed)), None)
+            if raw is None:
+                return self._json({'error': 'Aktiviteten hittades inte.'}, status=404)
+            try:
+                name = activity_names.clean_name(body.get('name'))
+            except ValueError as exc:
+                return self._json({'error': str(exc), 'code': 'invalid_name'}, status=400)
+            MOCK_ACTIVITY_NAMES.update(activity_names.with_name(MOCK_ACTIVITY_NAMES, renamed, name))
+            if name is None:
+                MOCK_ACTIVITY_NAMES.pop(renamed, None)
+            original = raw.get('originalName', raw['activityName'])
+            return self._json({'ok': True, 'activityId': int(renamed), 'name': name or original,
+                               'originalName': original, 'customName': name is not None})
         plan_id = path.removeprefix('/api/plan/')
         if self.command == 'DELETE' and plan_id.isdigit():
             session = next((s for s in mock_plan()['sessions'] if s['id'] == int(plan_id)), None)
@@ -652,6 +686,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/api/health/cns-history':
             query = dict(parse_qsl(urlparse(self.path).query))
             return self._json(mock_cns_history(max(7, min(90, int(query.get('days') or 30)))))
+        detail = path.removeprefix('/api/activities/')
+        if detail.isdigit():
+            data = mock_activity_detail(int(detail))
+            return self._json(data) if data else self._json({'error': 'Aktiviteten hittades inte.'}, status=404)
         maker = MOCK_GET.get(path)
         return self._json(maker() if maker else {})
 

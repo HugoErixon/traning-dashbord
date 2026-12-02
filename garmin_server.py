@@ -71,6 +71,7 @@ from strength_progression import (
     recommendation_summary,
 )
 import session_analysis
+import activity_names
 import treadmill
 import pace_progression
 import vdot as vdot_model
@@ -4019,6 +4020,18 @@ def _add_calendar_activity_summaries(activities):
 
 @app.get('/api/activities')
 def activities():
+    response = _activities_response()
+    if isinstance(response, tuple):  # felsvar från _server_error
+        return response
+    data = response.get_json(silent=True) or {}
+    names = _activity_names(uid()) if data.get('activities') else {}
+    if not names:
+        return response
+    data['activities'] = activity_names.apply_all(data['activities'], names)
+    return jsonify(data)
+
+
+def _activities_response():
     try:
         days = max(1, min(365, int(request.args.get('days', 50))))
     except (TypeError, ValueError):
@@ -4274,7 +4287,7 @@ def activity_details(activity_id):
             if strength_activity:
                 cached_activity['strengthExercises'] = strength_exercises
             enriched = _with_belt_speeds(cached_activity, raw, activity_id)
-            return jsonify({'activity': _attach_trainyze_load(enriched, raw, uid()),
+            return jsonify({'activity': _named_detail(_attach_trainyze_load(enriched, raw, uid()), activity_id),
                             'source': 'cache'})
 
         if not _garmin_connected(uname()):
@@ -4300,7 +4313,7 @@ def activity_details(activity_id):
         )
         set_cache(cache_key, normalized, uid())
         enriched = _with_belt_speeds(normalized, raw, activity_id)
-        return jsonify({'activity': _attach_trainyze_load(enriched, raw, uid()),
+        return jsonify({'activity': _named_detail(_attach_trainyze_load(enriched, raw, uid()), activity_id),
                         'source': 'garmin'})
     except Exception as exc:
         return _server_error(exc, 'activity.detail_failed',
@@ -4383,6 +4396,39 @@ def activity_treadmill_save(activity_id):
     except Exception as exc:
         return _server_error(exc, 'treadmill.save_failed',
                              message='Bandets fart kunde inte sparas.')
+
+
+def _activity_names(user_id):
+    """Atletens egna passnamn (activity_names.py), {"<activityId>": namn}."""
+    row = get_cache(activity_names.CACHE_KEY, user_id)
+    return row[0] if row and isinstance(row[0], dict) else {}
+
+
+def _named_detail(detail, activity_id):
+    detail = dict(detail)
+    detail.setdefault('id', activity_id)
+    return activity_names.apply(detail, _activity_names(uid()), key='name')
+
+
+@app.put('/api/activities/<int:activity_id>/name')
+def activity_name_save(activity_id):
+    """Ge ett Garminpass ett eget namn; tomt namn återställer Garmins."""
+    raw = _stored_activity_for_user(activity_id, uid())
+    if raw is None:
+        return _api_error('activity_not_found', 'Aktiviteten hittades inte.', 404)
+    try:
+        name = activity_names.clean_name((request.get_json(silent=True) or {}).get('name'))
+    except ValueError as exc:
+        return _api_error('invalid_name', str(exc), 400)
+    try:
+        names = activity_names.with_name(_activity_names(uid()), activity_id, name)
+        set_cache(activity_names.CACHE_KEY, names, uid())
+        original = raw.get('activityName') or ''
+        return jsonify({'ok': True, 'activityId': activity_id, 'name': name or original,
+                        'originalName': original, 'customName': name is not None})
+    except Exception as exc:
+        return _server_error(exc, 'activity_name.save_failed',
+                             message='Namnet kunde inte sparas.')
 
 
 def _refresh_executions_for_activity(raw, activity_id, user_id, username):
@@ -13111,7 +13157,7 @@ def _asset_version():
                  'app/kropp.js', 'app/kropp.css', 'app/traning.js', 'app/traning.css', 'app/morgon.js', 'app/morgon.css',
                  'app/start.js', 'app/start.css', 'app/start-detalj.js', 'app/start-detalj.css', 'app/prognos.js', 'app/prognos.css', 'app/training-status.js', 'app/training-status.css',
                  'app/integrations.js', 'app/integrations.css',
-                 'app/intro.css', 'app/manifest.json', 'app/halsa.js', 'app/halsa.css', 'app/lopning.js', 'app/lopning.css', 'app/plan-rum.js', 'app/plan-rum.css', 'app/skal.js', 'app/skal.css', 'app/kalender.js', 'app/kalender.css', 'app/planflytt.js', 'app/planflytt.css', 'app/tabort.js', 'app/tabort.css', 'app/snabbdata.js', 'app/varv.js', 'app/varv.css', 'app/halsa-rum.js', 'app/halsa-rum.css', 'app/nutrition.js', 'app/nutrition.css', 'app/chatt.js', 'app/chatt.css', 'app/styrka.js', 'app/styrka.css', 'app/installningar.js', 'app/installningar.css', 'app/min-sida.js', 'app/min-sida.css', 'app/profil.js', 'app/profil.css'):
+                 'app/intro.css', 'app/manifest.json', 'app/halsa.js', 'app/halsa.css', 'app/lopning.js', 'app/lopning.css', 'app/plan-rum.js', 'app/plan-rum.css', 'app/skal.js', 'app/skal.css', 'app/kalender.js', 'app/kalender.css', 'app/planflytt.js', 'app/planflytt.css', 'app/tabort.js', 'app/tabort.css', 'app/snabbdata.js', 'app/varv.js', 'app/varv.css', 'app/halsa-rum.js', 'app/halsa-rum.css', 'app/nutrition.js', 'app/nutrition.css', 'app/chatt.js', 'app/chatt.css', 'app/styrka.js', 'app/styrka.css', 'app/installningar.js', 'app/installningar.css', 'app/min-sida.js', 'app/min-sida.css', 'app/profil.js', 'app/profil.css', 'app/passnamn.js', 'app/passnamn.css'):
         try:
             digest.update((PUBLIC_DIR / name).read_bytes())
         except OSError:

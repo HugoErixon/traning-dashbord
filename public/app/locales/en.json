@@ -3316,5 +3316,10 @@
   "v {0} av {1}": "wk {0} of {1}",
   "Sätt ett mål": "Set a goal",
   "Ingen prognos ännu": "No prediction yet",
-  "Mål {0}": "Goal {0}"
+  "Mål {0}": "Goal {0}",
+  "Byt namn på passet": "Rename workout",
+  "Passets namn": "Workout name",
+  "Tomt = Garmins namn": "Empty = Garmin's name",
+  "Namnet kunde inte sparas.": "The name could not be saved.",
+  "Namnet får vara högst 80 tecken.": "The name can be at most 80 characters."
 }

@@ -217,6 +217,15 @@ har bekräftat.
   bedömts mot passet blir planerade igen, eller missade om dagen har passerat. Omdömet i
   `session_verdicts` och passets cache tas bort.
 
+## Egna passnamn (2026-12-02)
+
+En penna vid rubriken i passvyn (`passnamn.js`, `passnamn.css`, prefix `pn-`) gör rubriken till ett textfält.
+`PUT /api/activities/<id>/name` sparar namnet i cache `activity-names:v1` ({"<activityId>": namn}, `activity_names.py`);
+tomt namn återställer Garmins. `GET /api/activities` och passvyn lägger det egna namnet över `activityName`/`name`
+och behåller Garmins i `originalName`. Garmin och `activities.raw` rörs inte, så synken kan inte skriva över namnet,
+och produktionen (som delar databas med betan) ignorerar nyckeln. Bara Garminpass; Strava-passen ligger inte i
+databasen. Coachens prompter använder fortfarande Garmins namn. Mock i `dev_shell` (även en enkel passvy).
+
 ## Språk och översättningar
 
 - `/app/` serveras på engelska som standard. Svenska går att välja under
