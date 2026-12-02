@@ -1,15 +1,31 @@
-/* Löpning-fliken: fyra rutor överst. Rutorna använder startsidans st-* (start.css);
-   här finns bara det som skiljer. Kod i lopning.js. */
+/* Löpning-fliken: stapelgraf med löpta km per vecka överst. Kortet använder
+   startsidans st-pass (start.css); här finns bara grafen. Kod i lopning.js. */
 
 .lp-home { margin-bottom: var(--section-gap); }
+.lp-home > .lp-km { margin-bottom: 12px; }
 
-/* 80/20: den hårda delen ligger under den lugna, och ett streck markerar 80 %. */
-.lp-hard { fill: none; stroke: color-mix(in srgb, var(--amber) 70%, var(--border2)); stroke-width: 6; }
-.lp-mark { stroke: var(--text); stroke-width: 2; stroke-linecap: round; opacity: 0.8; }
-.lp-pct small { font-size: 11px; font-weight: 700; margin-left: 1px; color: var(--muted3); }
+.lp-km-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.lp-km-title { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.lp-km-title small { font-size: 12.5px; color: var(--muted2); }
+.lp-km-now { display: flex; flex-direction: column; align-items: flex-end; line-height: 1; }
+.lp-km-now strong { font-family: var(--font-num); font-size: 28px; font-weight: 700; color: var(--text); }
+.lp-km-now small { margin-top: 4px; font-size: 12px; color: var(--muted2); }
+.lp-km-empty { margin: 0; font-size: 14px; color: var(--muted2); }
 
-/* Form: zonen "I balans" i accentfärgen. */
-.lp-zone[data-tone="calm"] { stroke: var(--accent); }
-
-/* VDOT: talet i en ring i accentfärgen, som Status på startsidan. */
-.lp-vdot { color: var(--text); font-family: var(--font-num); font-size: 17px; font-weight: 700; }
+/* Tio kolumner: värde, stapel, vecka. Snittlinjen ligger i ett eget lager med
+   samma höjd som stapelytan, så att procenten stämmer med staplarna. */
+.lp-chart { --label: 16px; --val: 17px; position: relative; display: grid; grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 5px; height: 150px; padding-top: 4px; }
+.lp-col { display: grid; grid-template-rows: 1fr var(--label); align-items: end; justify-items: center;
+  min-width: 0; height: 100%; }
+.lp-val { line-height: 14px; font-family: var(--font-num); font-size: 11px; font-weight: 700; color: var(--muted3); white-space: nowrap; }
+.lp-bar-wrap { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 3px;
+  width: 100%; height: 100%; }
+.lp-bar { display: block; width: 100%; min-height: 2px; border-radius: 5px 5px 2px 2px;
+  background: color-mix(in srgb, var(--accent) 45%, var(--bg3)); }
+.lp-col[data-now] .lp-bar { background: var(--accent); }
+.lp-col[data-now] .lp-val, .lp-col[data-now] .lp-wk { color: var(--text); }
+.lp-wk { font-size: 11px; color: var(--muted2); white-space: nowrap; }
+.lp-avg-area { position: absolute; left: 0; right: 0; top: calc(4px + var(--val)); bottom: var(--label);
+  pointer-events: none; }
+.lp-avg { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--muted2); opacity: 0.7; }

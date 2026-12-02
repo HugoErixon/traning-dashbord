@@ -3300,5 +3300,11 @@
   "Hur det går": "How it is going",
   "Logga dagens pass": "Log today's session",
   "Öppna utvecklingen": "Open progress",
-  "Öppna nästa styrkepass": "Open the next strength session"
+  "Öppna nästa styrkepass": "Open the next strength session",
+  "Löpta km": "Distance run",
+  "{0} veckor · snitt {1} km/v": "{0} weeks · avg {1} km/wk",
+  "km i veckan": "km this week",
+  "Löpta km per vecka: {0}. Snitt {1} km": "Km run per week: {0}. Average {1} km",
+  "Löpta km, snitt {0} km per vecka. Öppna intensiteten": "Distance run, average {0} km per week. Open intensity",
+  "Öppna intensiteten": "Open intensity"
 }
