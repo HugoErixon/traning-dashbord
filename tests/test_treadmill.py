@@ -97,6 +97,19 @@ class TreadmillAnalysisTests(unittest.TestCase):
         self.assertTrue(out['beltSpeeds'])
         self.assertEqual(detail['laps'][0]['pace'], 225.9)  # cachen rörs inte
 
+    def test_apply_to_race_laps_uses_only_entered_non_rest_laps(self):
+        rows = [
+            [660.0, 2270.0, 140.0, 3.44, 'WARMUP', 149.0],    # ej ifylld -> ska bort
+            [480.0, 2125.0, 165.0, 4.43, 'INTERVAL', 174.0],  # 15 km/h -> 4.1667 m/s, 2000 m
+            [60.0, 20.0, 142.0, 0.33, 'REST', 168.0],         # ståvila (< 50 m) -> ska bort trots fart
+            [180.0, 820.0, 172.0, 4.55, '', 184.0],           # 16,2 km/h, tom typ -> ACTIVE
+        ]
+        out = treadmill.apply_to_race_laps(rows, {1: 15.0, 2: 15.0, 3: 16.2})
+        self.assertEqual(len(out), 2)
+        self.assertEqual(out[0], [480.0, 2000.0, 165.0, round(15.0 / 3.6, 4), 'INTERVAL', 174.0])
+        self.assertEqual(out[1], [180.0, 810.0, 172.0, round(16.2 / 3.6, 4), 'ACTIVE', 184.0])
+        self.assertEqual(treadmill.apply_to_race_laps(rows, {}), [])
+
 
 class TreadmillApiTests(unittest.TestCase):
     def setUp(self):
@@ -146,6 +159,21 @@ class TreadmillApiTests(unittest.TestCase):
             execution = garmin_server._build_session_execution(PLANNED, [ACTIVITY], None, 1, 'hugo')
         self.assertEqual(execution['paceSource'], 'belt')
         self.assertEqual(execution['repVerdict'], 'on_target')
+
+    def test_saving_belt_speeds_refreshes_race_prediction(self):
+        csrf = self.login()
+        raw = dict(ACTIVITY, startTimeLocal='2025-11-25 06:52:30')
+        with patch.object(garmin_server, 'APP_TESTING', False), \
+             patch.object(garmin_server, '_stored_activity_for_user', return_value=raw), \
+             patch.object(garmin_server, 'set_cache'), \
+             patch.object(garmin_server, 'clear_cache'), \
+             patch.object(garmin_server, '_refresh_executions_for_activity', return_value=[]), \
+             patch.object(garmin_server, 'refresh_race_prediction_async') as refresh_rp:
+            response = self.client.put('/api/activities/7/treadmill',
+                                       json={'laps': {'1': '15'}},
+                                       headers={'X-CSRF-Token': csrf})
+        self.assertEqual(response.status_code, 200)
+        refresh_rp.assert_called_once_with(1, 'hugo', force_garmin=False)
 
 
 if __name__ == '__main__':

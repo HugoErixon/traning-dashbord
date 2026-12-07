@@ -231,7 +231,9 @@ databasen. Coachens prompter använder fortfarande Garmins namn. Mock i `dev_she
 Kortet "Ange bandets fart" i passvyn för löpbandspass (`activityTreadmillCard` i `app.js`, `PUT /api/activities/<id>/treadmill`,
 `treadmill.py`) var en tabell där km/h-fältet krympte till ett par pixlar på telefonen. Nu är det en lista med en rad per
 varv: varv, tid och puls, ett eget fartfält (km/h eller tempo "4:00") och tempot, uträknat medan man skriver. Ståvila
-(< 50 m) är en smal grå rad utan fält. "Fyll i" fyller fortfarande alla tomma fält med samma fart.
+(< 50 m) är en smal grå rad utan fält. "Fyll i" fyller fortfarande alla tomma fält med samma fart. Varv med angiven
+bandfart räknas nu också med i `race_predictor` (ej ifyllda varv och ståvila utelämnas) och uppdaterar loppprognosen
+när man sparar.
 
 ## Lägg till pass själv (2026-12-02, ingår för alla)
 

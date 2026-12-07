@@ -12,6 +12,8 @@ Prognosen bygger inte på Garmins prognos. Den räknas ur löparens egna varv:
    tydligt snabbare än löparens vanliga varv räknas — en jogg- eller gångvila
    märkt "aktiv" är ingen intervall. Kortare drag än två minuter hoppas över;
    där hinner inte ens slutpulsen upp.
+   Löpbandspass hoppas över när bara klockans gissning finns, men varv med
+   angiven bandfart räknas med på samma sätt som övriga varv.
 2. Varven från de senaste sex veckorna vägs ihop i en linje fart = a + b·puls,
    där nyare och längre varv väger tyngre (halveringstid tre veckor).
 3. Halvmaratonfarten är linjens fart vid 97 % av tröskelpulsen. Det är ett
@@ -30,6 +32,8 @@ Rena funktioner utan databas, nätverk eller AI.
 
 import math
 from datetime import date, datetime, timedelta
+
+import treadmill
 
 DISTANCES = (('5k', 5.0, '5 km'), ('10k', 10.0, '10 km'),
              ('half', 21.0975, 'Halvmaraton'), ('marathon', 42.195, 'Maraton'))
@@ -108,12 +112,16 @@ def lap_points(activities):
     for row in activities or []:
         if _is_race(row) or 'run' not in str(row.get('type') or '').lower():
             continue
-        if 'treadmill' in str(row.get('type') or ''):
-            continue
+        if treadmill.is_treadmill(row):
+            laps = treadmill.apply_to_race_laps(row.get('laps'), row.get('beltSpeeds'))
+            if not laps:
+                continue
+        else:
+            laps = row.get('laps') or []
         day = _day(row.get('date'))
         if not day:
             continue
-        for lap in row.get('laps') or []:
+        for lap in laps:
             if not isinstance(lap, (list, tuple)) or len(lap) < 4:
                 continue
             seconds, meters, hr, speed = (_num(lap[0]), _num(lap[1]), _num(lap[2]), _num(lap[3]))

@@ -295,7 +295,9 @@ Trainyze has two frontends against the **same API** (`garmin_server.py`):
   athlete enters the belt speed per lap in the activity view (km/h or "4:00"; standing-rest laps < 50 m get none),
   `PUT /api/activities/<id>/treadmill`, cache `treadmill-speeds:v1:<id>`, keyed by Garmin lap position. It replaces
   speed and distance for those laps in `analyze_run` (`paceSource: 'belt'`), the activity detail and its AI overview,
-  and the save recomputes `plan_sessions.execution` for that activity. Without speeds a treadmill run is judged on
+  and the save recomputes `plan_sessions.execution` for that activity. Laps with entered belt speeds (excluding
+  unentered laps and `< 50 m` standing rests) also feed `race_predictor`, and saving belt speeds refreshes the stored
+  race prediction (`_race_marker` tracks saved belt-speed entries too). Without speeds a treadmill run is judged on
   heart rate only: no pace, rep verdict or fade, flag `treadmill_speed_missing` (headline "Ange bandets fart").
 - **Session analysis (`training_insights.py`):** `GET /api/training-insights`. Easy runs trend on
   meters per heartbeat (grade-adjusted speed / HR); threshold and intervals on *work-rep* pace from

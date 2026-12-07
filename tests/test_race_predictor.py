@@ -130,6 +130,59 @@ class RacePredictorTests(unittest.TestCase):
         self.assertEqual(t['gapSec'], half - 4920)
         self.assertAlmostEqual(t['neededPerWeekSec'], max(half - 4920, 0) / t['weeksLeft'], places=0)
 
+    def test_treadmill_without_belt_speeds_is_ignored(self):
+        day = TODAY - timedelta(days=1)
+        tm = {**training_run(day, [168, 172, 174], name='Band'), 'type': 'treadmill_running'}
+        self.assertEqual(rp.lap_points([tm]), [])
+        base = rp.predictor([], lthr_rows(), steady_block(), TODAY)['predictions']
+        self.assertEqual(rp.predictor([], lthr_rows(), steady_block() + [tm], TODAY)['predictions'], base)
+
+    def test_treadmill_with_belt_speeds_contributes_steady_laps_and_reps(self):
+        day = TODAY - timedelta(days=1)
+        laps = [
+            [600, 2100, 140, 3.5, 'WARMUP', 148],        # ej ifylld -> ska inte tas med
+            [480, 2125, 168, 4.43, 'INTERVAL', 175],     # 15 km/h (4.1667 m/s) -> stabilt varv
+            [60, 15, 145, 0.25, 'REST', 170],            # ståvila (< 50 m) -> ignoreras
+            [180, 820, 173, 4.55, 'INTERVAL', 186],      # 16,56 km/h (4.6 m/s) -> intervalldrag
+        ]
+        tm = {
+            'id': 999, 'date': day.isoformat(), 'type': 'treadmill_running', 'name': 'Bandtröskel',
+            'distance': 5060, 'duration': 1320, 'raw': {},
+            'laps': laps, 'beltSpeeds': {1: 15.0, 2: 15.0, 3: 16.56},
+        }
+        points = rp.lap_points(steady_block() + [tm])
+        tm_pts = [p for p in points if p[0] == day]
+        # steady_block har inte någon punkt på TODAY - 1 dag (step=3: 0, 3, 6...)
+        self.assertEqual(len(tm_pts), 2)
+        steady_pt = next(p for p in tm_pts if p[4] == 'lap')
+        rep_pt = next(p for p in tm_pts if p[4] == 'rep')
+        self.assertEqual(steady_pt[1], 168)
+        self.assertAlmostEqual(steady_pt[2], 15.0 / 3.6, places=3)
+        self.assertEqual(rep_pt[1], 186 - rp.REP_MAX_HR_OFFSET)
+        self.assertAlmostEqual(rep_pt[2], 16.56 / 3.6, places=3)
+
+    def test_backfill_laps_fetches_treadmill_only_when_belt_speeds_exist(self):
+        runs = [
+            {'id': 1, 'type': 'treadmill_running', 'laps': None},
+            {'id': 2, 'type': 'treadmill_running', 'laps': None, 'beltSpeeds': {1: 15.0}},
+            {'id': 3, 'type': 'running', 'laps': None},
+        ]
+        fake_client = mock.Mock()
+        fake_client.get_activity_splits.return_value = {'lapDTOs': [
+            {'duration': 480, 'distance': 2000, 'averageHR': 168, 'averageSpeed': 4.17,
+             'intensityType': 'INTERVAL', 'maxHR': 175},
+        ]}
+        with mock.patch.object(garmin_server, '_garmin_connected', return_value=True), \
+             mock.patch.object(garmin_server, 'get_garmin', return_value=fake_client), \
+             mock.patch.object(garmin_server, 'set_cache'), \
+             mock.patch.object(garmin_server.time, 'sleep'):
+            fetched = garmin_server._backfill_laps(1, 'hugo', runs)
+        self.assertEqual(fetched, 2)
+        fetched_ids = [call.args[0] for call in fake_client.get_activity_splits.call_args_list]
+        self.assertEqual(set(fetched_ids), {2, 3})
+        self.assertIsNone(runs[0]['laps'])
+        self.assertIsNotNone(runs[1]['laps'])
+
 
 def run(day, label, km=10, seconds=3300, hr=150, speed=None, splits=None, event='uncategorized'):
     raw = {'trainingEffectLabel': label, 'eventType': {'typeKey': event}}

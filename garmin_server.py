@@ -4262,6 +4262,7 @@ def delete_activity(activity_id):
                     WHERE id=%s AND user_id=%s''', (status, time.time(), session_id, user_id))
         conn.commit()
     clear_cache(f'activity-detail:v2:{activity_id}', RACE_LAPS_KEY.format(activity_id),
+                treadmill.CACHE_KEY.format(activity_id),
                 'training_review', 'analysis', user_id=user_id)
     logger.info('Activity deleted', extra={
         'event': 'activity.deleted', 'user_id': user_id, 'activity_id': activity_id})
@@ -4392,6 +4393,12 @@ def activity_treadmill_save(activity_id):
         if activity_day == datetime.now(LOCAL_TZ).date().isoformat():
             # Dagens analys bygger på passets tempo och ska inte leva kvar med klockans.
             clear_cache('training_review', user_id=uid())
+        if not APP_TESTING:
+            try:
+                refresh_race_prediction_async(uid(), uname(), force_garmin=False)
+            except Exception:
+                logger.exception('Race prediction refresh could not start', extra={
+                    'event': 'race_predictor.refresh_start_failed', 'user_id': uid()})
         return jsonify({'ok': True, 'activityId': activity_id,
                         'laps': speeds, 'executions': updated})
     except Exception as exc:
@@ -6436,32 +6443,65 @@ def _lap_rows(splits):
     """Garmins varv i kompakt form: [sekunder, meter, puls, terrängjusterad fart, typ, maxpuls]."""
     rows = []
     for lap in (splits or {}).get('lapDTOs') or (splits or {}).get('laps') or []:
+        if not isinstance(lap, dict):
+            continue
         rows.append([round(lap.get('duration') or 0, 1), round(lap.get('distance') or 0, 1),
                      lap.get('averageHR'), lap.get('avgGradeAdjustedSpeed') or lap.get('averageSpeed'),
                      lap.get('intensityType'), lap.get('maxHR')])
     return rows
 
 
+def _lap_rows_from_detail(detail):
+    """Samma kompakta varvrader ur redan sparad passdetalj (activity-detail:v2)."""
+    rows = []
+    for lap in (detail or {}).get('laps') or []:
+        if not isinstance(lap, dict):
+            continue
+        dur = lap.get('duration') or 0
+        dist = lap.get('distance') or 0
+        speed = round(dist / dur, 4) if dur > 0 and dist > 0 else None
+        rows.append([round(dur, 1), round(dist, 1), lap.get('averageHR'),
+                     speed, lap.get('type') or None, lap.get('maxHR')])
+    return rows or None
+
+
 def _race_runs(user_id, since):
-    """Löppass med sparade varv. Varven ändras aldrig, så de hämtas en gång per pass."""
+    """Löppass med sparade varv (och inmatade bandfarter för löpbandspass)."""
     with db() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute('''SELECT id, date, type, name, distance, duration, avg_hr, raw FROM activities
                 WHERE user_id=%s AND date >= %s AND type ILIKE %s ORDER BY date''',
                         (user_id, since, '%run%'))
             runs = [dict(r) for r in cur.fetchall()]
-            keys = [f'{user_id}:' + RACE_LAPS_KEY.format(r['id']) for r in runs]
-            cur.execute('SELECT key, value FROM cache WHERE key = ANY(%s)', (keys,))
-            laps = {row['key']: row['value'] for row in cur.fetchall()}
-    for run in runs:
-        run['laps'] = laps.get(f'{user_id}:' + RACE_LAPS_KEY.format(run['id']))
+            lap_keys = [f'{user_id}:' + RACE_LAPS_KEY.format(r['id']) for r in runs]
+            belt_keys = [f'{user_id}:' + treadmill.CACHE_KEY.format(r['id'])
+                         for r in runs if treadmill.is_treadmill(r)]
+            cur.execute('SELECT key, value FROM cache WHERE key = ANY(%s)', (lap_keys + belt_keys,))
+            cached = {row['key']: row['value'] for row in cur.fetchall()}
+            need_detail = []
+            for run in runs:
+                run['laps'] = cached.get(f'{user_id}:' + RACE_LAPS_KEY.format(run['id']))
+                if treadmill.is_treadmill(run):
+                    speeds = treadmill.lap_speeds(
+                        cached.get(f'{user_id}:' + treadmill.CACHE_KEY.format(run['id'])))
+                    if speeds:
+                        run['beltSpeeds'] = speeds
+                        if run['laps'] is None:
+                            need_detail.append(run)
+            if need_detail:
+                detail_keys = [f'{user_id}:activity-detail:v2:{r["id"]}' for r in need_detail]
+                cur.execute('SELECT key, value FROM cache WHERE key = ANY(%s)', (detail_keys,))
+                details = {row['key']: row['value'] for row in cur.fetchall()}
+                for run in need_detail:
+                    run['laps'] = _lap_rows_from_detail(
+                        details.get(f'{user_id}:activity-detail:v2:{run["id"]}'))
     return runs
 
 
 def _backfill_laps(user_id, username, runs, limit=LAP_BACKFILL_LIMIT):
     """Hämta varv för pass som saknar dem; nyaste först, högst `limit` per gång."""
     missing = [r for r in reversed(runs) if r.get('laps') is None
-               and 'treadmill' not in str(r.get('type') or '')][:limit]
+               and (not treadmill.is_treadmill(r) or r.get('beltSpeeds'))][:limit]
     if not missing or not username or not _garmin_connected(username):
         return 0
     client = get_garmin(username)
@@ -6662,7 +6702,11 @@ def _race_marker(user_id):
             cur.execute('''SELECT count(*), coalesce(max(id), 0) FROM activities
                 WHERE user_id=%s AND type ILIKE %s''', (user_id, '%run%'))
             count, last = cur.fetchone()
-    return f'{count}:{last}'
+            cur.execute('''SELECT count(*), coalesce(max(updated_at), 0) FROM cache
+                WHERE key LIKE %s''', (f'{user_id}:' + treadmill.CACHE_KEY.format('%'),))
+            belt_count, belt_updated = cur.fetchone()
+    marker = f'{count}:{last}'
+    return f'{marker}:belt:{belt_count}:{int(belt_updated)}' if belt_count else marker
 
 
 def _store_race_prediction(user_id, username, force_garmin=False):
