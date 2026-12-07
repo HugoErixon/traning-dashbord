@@ -46,6 +46,7 @@ sys.path.insert(0, str(ROOT))
 import activity_names
 import plan_add
 import adaptive_plan
+import endurance_score
 import pace_adapt
 import plan_adjust
 import plan_calendar
@@ -272,6 +273,17 @@ def mock_activities():
 MOCK_ACTIVITY_NAMES = {}
 
 
+def mock_endurance_score():
+    today = date.today()
+    recent = mock_activities()['activities']
+    history = [
+        {**activity, 'date': today - timedelta(days=1 + i * 2 + week * 7)}
+        for week in range(12)
+        for i, activity in enumerate(recent)
+    ]
+    return endurance_score.compute(history, today)
+
+
 def mock_activity_detail(activity_id):
     """Passvyn för ett påhittat pass: bara rubrik och nyckeltal, ingen karta."""
     raw = next((a for a in mock_activities()['activities'] if a['activityId'] == activity_id), None)
@@ -422,6 +434,7 @@ MOCK_GET = {
     '/api/vdot': lambda: vdot.current(manual=MOCK_VDOT),
     '/api/today': mock_today,
     '/api/training-status': mock_training_status,
+    '/api/endurance-score': mock_endurance_score,
     '/api/health': mock_health,
     '/api/strength/overview': mock_strength_overview,
     '/api/strength/program': mock_strength_program,

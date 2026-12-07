@@ -55,3 +55,8 @@ Genvägen ligger under de fyra korten på Start och flyttas till Hälsa när dag
 `/api/adaptive-plan/checkin` och kan sparas i simulatorns demoläge.
 Gryningens väder hämtas från Open-Meteo med ungefärlig plats efter tillåtelse
 i webbläsaren. Vädret laddas separat från sömn- och planflödet.
+
+## 2026-12-07, Codex: uthållighetspoäng på Start
+
+`start.js` startar hämtningen av uthållighetspoängen. Kortets visningslogik och stil
+ligger i `start-endurance.js` och `start-endurance.css`, direkt ovanför Yze.

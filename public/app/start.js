@@ -456,6 +456,7 @@
     renderHeader();
     loading = (async () => {
       loadGoal();
+      window.loadStartEndurance?.();
       const [health, today] = await Promise.allSettled([getJson('/api/health'), getJson('/api/today')]);
       todayData = today.status === 'fulfilled' ? today.value : todayData;
       renderTiles(health.status === 'fulfilled' ? health.value : null, todayData);

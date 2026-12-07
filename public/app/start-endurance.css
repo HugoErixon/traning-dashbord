@@ -1,0 +1,29 @@
+.st-endurance {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 14px 16px;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+}
+
+.st-endurance h3 {
+  margin: 0 0 3px;
+  color: var(--text);
+  font-size: 15px;
+}
+
+.st-endurance span {
+  color: var(--muted2);
+  font-size: 12px;
+}
+
+.st-endurance-values { text-align: right; white-space: nowrap; }
+.st-endurance-values strong:not([hidden]) {
+  display: block;
+  color: var(--text);
+  font: 700 24px/1.1 var(--font-num);
+}
