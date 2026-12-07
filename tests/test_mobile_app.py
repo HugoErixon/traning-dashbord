@@ -167,7 +167,8 @@ class MobileAppTests(unittest.TestCase):
                      '/app/halsa.js', '/app/halsa.css', '/app/nutrition.js', '/app/nutrition.css', '/app/lopning.js', '/app/lopning.css', '/app/plan-rum.js', '/app/plan-rum.css', '/app/skal.js', '/app/skal.css', '/app/kalender.js', '/app/kalender.css', '/app/planflytt.js', '/app/planflytt.css', '/app/tabort.js', '/app/tabort.css', '/app/snabbdata.js', '/app/varv.js', '/app/varv.css', '/app/halsa-rum.js', '/app/halsa-rum.css', '/app/chatt.js', '/app/chatt.css', '/app/styrka.js', '/app/styrka.css', '/app/installningar.js', '/app/installningar.css', '/app/min-sida.js', '/app/min-sida.css', '/app/profil.js', '/app/profil.css', '/app/passnamn.js', '/app/passnamn.css', '/app/nytt-pass.js', '/app/nytt-pass.css',
                      '/app/training-status.js', '/app/training-status.css',
                      '/app/kropp.js', '/app/kropp.css', '/app/morgon.js', '/app/morgon.css', '/app/intro.css',
-                     '/app/start.js', '/app/start.css', '/app/start-detalj.js', '/app/start-detalj.css', '/app/prognos.js', '/app/prognos.css',
+                     '/app/start.js', '/app/start.css', '/app/start-endurance.js', '/app/start-endurance.css',
+                     '/app/start-detalj.js', '/app/start-detalj.css', '/app/prognos.js', '/app/prognos.css',
                      '/app/integrations.js', '/app/integrations.css',
                      '/app/icons/icon-192.png', '/app/icons/apple-touch-icon.png',
                      '/app/sw.js'):
