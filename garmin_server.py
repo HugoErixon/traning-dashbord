@@ -32,6 +32,7 @@ import plan_calendar
 import season_plan
 import training_engine
 import plan_styles
+import plan_builder
 import pace_adapt
 import training_load as load_model
 import training_status
@@ -9812,9 +9813,9 @@ def _season_weeks(user_id, rebuild=False, peak_km=None):
     info = _pace_context(user_id).get('vdot') or {}
     zones = info.get('paces') if info.get('available') else None
     goal_zones = (info.get('goal') or {}).get('paces')
-    name = None
+    name = (_plan_setup(user_id) or {}).get('raceName') or None
     try:
-        goal = get_user_goal(user_id)
+        goal = None if name else get_user_goal(user_id)
         if goal and goal.get('goal_title'):
             # "Málaga halvmaraton 7 mars 2027 under 1:22:00" → "Málaga halvmaraton"
             name = re.split(r'\s+(?:under|på|\d)', goal['goal_title'], maxsplit=1)[0].strip()[:40] or None
@@ -9966,6 +9967,17 @@ def _training_options(data, maximum=4, default=4):
     return count, start
 
 
+def _plan_setup(user_id):
+    """Löparens val från planbyggaren (plan_builder), eller None."""
+    try:
+        row = get_cache(plan_builder.CACHE_KEY, user_id)
+    except Exception as exc:
+        print('plan setup:', exc)
+        return None
+    value = row[0] if row and isinstance(row[0], dict) else None
+    return value if value and value.get('days') else None
+
+
 def _plan_style(user_id):
     """Det upplägg löparen valt (plan_styles), eller None = efter löparprofilen."""
     row = get_cache(plan_styles.CACHE_KEY, user_id)
@@ -10019,7 +10031,8 @@ def _training_preview(user_id, count, start, today, style=None, skeleton=False):
         return {'available': False, 'reason': _TRAINING_SEASON_REASON}
     style = style if plan_styles.valid(style) else _plan_style(user_id)
     athlete = _training_profile(user_id)
-    profile = plan_styles.profile_for(style, athlete)
+    setup = _plan_setup(user_id)
+    profile = plan_builder.profile_for(setup, athlete) if setup else plan_styles.profile_for(style, athlete)
     info = _pace_context(user_id).get('vdot') or {}
     zones, adapted = _adapted_zones(user_id, info, today)
     if not zones:
@@ -10045,7 +10058,8 @@ def _training_preview(user_id, count, start, today, style=None, skeleton=False):
         goal_zones = (info.get('goal') or {}).get('paces') if phase in ('sharpen', 'taper', 'race') else None
         built = training_engine.build_week(frame, zones, profile, distance, hr,
                                             goal_zones, from_dow, race_day.weekday(), label,
-                                            **plan_styles.engine_options(style, frame))
+                                            **(plan_builder.engine_options(setup, frame) if setup
+                                               else plan_styles.engine_options(style, frame)))
         monday = plan_calendar.plan_monday(week)
         sessions = [{**s, 'date': (monday + timedelta(days=s['dow'])).isoformat()}
                     for s in built['sessions']]
@@ -10083,7 +10097,7 @@ def _training_preview(user_id, count, start, today, style=None, skeleton=False):
         'style': plan_styles.catalogue(style, athlete['experience']),
         'profile': {'experience': profile['experience'], 'days': profile['preferredDays'],
                     'longRunDay': profile['longRunDay'], 'sessionsPerWeek': profile['sessionsPerWeek']},
-        'from': start, 'skeleton': skeleton, 'weeks': selected,
+        'from': start, 'skeleton': skeleton, 'weeks': selected, 'setup': setup,
     }
 
 
@@ -10137,6 +10151,49 @@ def plan_style_save():
         return _server_error(exc, 'plan_style.save_failed', message='Upplägget kunde inte sparas.')
 
 
+def _write_training_weeks(user_id, preview, today, clear_future=False):
+    """Skriv planmotorns veckor i plan_sessions. Genomförda pass ligger kvar.
+
+    `clear_future` tar först bort alla planerade pass från i dag och framåt
+    (planbyggaren ersätter hela planen, inte bara veckorna den skriver)."""
+    current = plan_calendar.plan_week(today)
+    applied = removed = 0
+    # One transaction for all weeks: a failed insert rolls back every deletion.
+    with db() as conn:
+        with conn.cursor() as cur:
+            if clear_future:
+                removed += _delete_future_plan(cur, user_id, today)
+            for week in preview['weeks']:
+                number = week['week']
+                start_day = today.weekday() if number == current else 0
+                cur.execute('''SELECT dow, type FROM plan_sessions
+                    WHERE user_id=%s AND week=%s AND status='completed' ''', (user_id, number))
+                completed = set(cur.fetchall())
+                cur.execute('''DELETE FROM plan_sessions
+                    WHERE user_id=%s AND week=%s AND status='planned' AND dow >= %s''',
+                            (user_id, number, start_day))
+                removed += cur.rowcount
+                for s in week['sessions']:
+                    if s['dow'] < start_day or (s['dow'], s['type']) in completed:
+                        continue
+                    cur.execute('''INSERT INTO plan_sessions
+                        (user_id, week, dow, type, km, title, detail, status, ai_note, modified_at)
+                        VALUES (%s,%s,%s,%s,%s,%s,%s,'planned',%s,%s)''',
+                                (user_id, number, s['dow'], s['type'], s['km'], s['title'],
+                                 s['detail'] + ' · Syfte: ' + s['purpose'],
+                                 'Trainyze planmotor', time.time()))
+                    applied += 1
+    return applied, removed
+
+
+def _delete_future_plan(cur, user_id, today):
+    """Ta bort alla planerade pass från i dag och framåt. Historiken ligger kvar."""
+    current = plan_calendar.plan_week(today)
+    cur.execute('''DELETE FROM plan_sessions WHERE user_id=%s AND status='planned'
+        AND (week > %s OR (week = %s AND dow >= %s))''', (user_id, current, current, today.weekday()))
+    return cur.rowcount
+
+
 @app.post('/api/training-plan/apply')
 def training_plan_apply():
     data = request.get_json(silent=True)
@@ -10153,31 +10210,7 @@ def training_plan_apply():
         preview = _training_preview(user_id, count, start, today, style)
         if not preview['available']:
             return jsonify(preview), 400
-        current = plan_calendar.plan_week(today)
-        applied = removed = 0
-        # One transaction for all weeks: a failed insert rolls back every deletion.
-        with db() as conn:
-            with conn.cursor() as cur:
-                for week in preview['weeks']:
-                    number = week['week']
-                    start_day = today.weekday() if number == current else 0
-                    cur.execute('''SELECT dow, type FROM plan_sessions
-                        WHERE user_id=%s AND week=%s AND status='completed' ''', (user_id, number))
-                    completed = set(cur.fetchall())
-                    cur.execute('''DELETE FROM plan_sessions
-                        WHERE user_id=%s AND week=%s AND status='planned' AND dow >= %s''',
-                                (user_id, number, start_day))
-                    removed += cur.rowcount
-                    for s in week['sessions']:
-                        if s['dow'] < start_day or (s['dow'], s['type']) in completed:
-                            continue
-                        cur.execute('''INSERT INTO plan_sessions
-                            (user_id, week, dow, type, km, title, detail, status, ai_note, modified_at)
-                            VALUES (%s,%s,%s,%s,%s,%s,%s,'planned',%s,%s)''',
-                                    (user_id, number, s['dow'], s['type'], s['km'], s['title'],
-                                     s['detail'] + ' · Syfte: ' + s['purpose'],
-                                     'Trainyze planmotor', time.time()))
-                        applied += 1
+        applied, removed = _write_training_weeks(user_id, preview, today)
         numbers = [w['week'] for w in preview['weeks']]
         logger.info('Rule-based training plan applied', extra={
             'event': 'training_plan.applied', 'user_id': user_id, 'weeks': numbers,
@@ -10186,6 +10219,145 @@ def training_plan_apply():
     except Exception as exc:
         return _server_error(exc, 'training_plan.apply_failed', message='Planen kunde inte sparas.')
 
+
+
+# ─── Planbyggaren (plan_builder.py) ───────────────────────────────────
+# Löparen väljer mål, löpdagar, långpassdag och kvalitetsdagar; Trainyze säger
+# vad målet kräver och bygger säsongen och de första fyra veckorna med
+# planmotorn. Regelbaserat, inga AI-anrop.
+
+PLAN_BUILDER_WEEKS = 4
+
+
+def _future_plan_count(user_id, today):
+    current = plan_calendar.plan_week(today)
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute('''SELECT COUNT(*) FROM plan_sessions WHERE user_id=%s AND status='planned'
+                AND (week > %s OR (week = %s AND dow >= %s))''', (user_id, current, current, today.weekday()))
+            return cur.fetchone()[0]
+
+
+def _builder_context(user_id, today):
+    athlete = _training_profile(user_id)
+    base_km, base_long = _season_base(user_id, today)
+    info = _pace_context(user_id).get('vdot') or {}
+    return athlete, base_km, base_long, info.get('vdot')
+
+
+@app.get('/api/plan-builder')
+def plan_builder_view():
+    """Det planbyggaren behöver för att fylla i förslagen."""
+    try:
+        user_id, today = uid(), datetime.now(LOCAL_TZ).date()
+        athlete, base_km, base_long, current_vdot = _builder_context(user_id, today)
+        setup = _plan_setup(user_id)
+        target = _race_target(user_id) or {}
+        requirements = None
+        try:
+            race_day = date.fromisoformat(str(target.get('deadline') or '')[:10])
+        except ValueError:
+            race_day = None
+        if target.get('distance') in season_plan.RACE_KM and race_day and race_day > today:
+            requirements = plan_builder.requirements(
+                target['distance'], target.get('seconds'), race_day, today, base_km,
+                current_vdot, athlete['experience'])
+        return jsonify({
+            'setup': setup, 'hasPlan': bool(setup) or _future_plan_count(user_id, today) > 0,
+            'plannedSessions': _future_plan_count(user_id, today),
+            'target': {'distance': target.get('distance'), 'goalSeconds': target.get('seconds'),
+                       'raceDate': target.get('deadline')} if target else None,
+            'profile': {'days': athlete['preferredDays'], 'longRunDay': athlete['longRunDay'],
+                        'experience': athlete['experience']},
+            'baseKm': round(base_km), 'baseLongKm': round(base_long), 'vdot': current_vdot,
+            'requirements': requirements,
+        })
+    except Exception as exc:
+        return _server_error(exc, 'plan_builder.view_failed', message='Planbyggaren kunde inte laddas.')
+
+
+@app.post('/api/plan-builder/check')
+def plan_builder_check():
+    """Vad målet kräver, utan att något sparas."""
+    data = request.get_json(silent=True) or {}
+    today = datetime.now(LOCAL_TZ).date()
+    try:
+        distance = data.get('distance')
+        if distance not in season_plan.RACE_KM:
+            raise ValueError('Välj en distans.')
+        seconds = int(data.get('goalSeconds') or 0) or None
+        if seconds is not None and not 600 <= seconds <= 43200:
+            raise ValueError('Måltiden ser inte rimlig ut.')
+        race_day = date.fromisoformat(str(data.get('raceDate') or '')[:10])
+        if race_day <= today:
+            raise ValueError('Loppet måste ligga framåt i tiden.')
+    except (TypeError, ValueError) as exc:
+        return _api_error('invalid_plan_setup', str(exc) if str(exc) else 'Ange distans, mål och datum.', 400)
+    try:
+        user_id = uid()
+        athlete, base_km, _, current_vdot = _builder_context(user_id, today)
+        return jsonify(plan_builder.requirements(distance, seconds, race_day, today, base_km,
+                                                 current_vdot, athlete['experience']))
+    except Exception as exc:
+        return _server_error(exc, 'plan_builder.check_failed', message='Kraven kunde inte räknas.')
+
+
+@app.post('/api/plan-builder/build')
+def plan_builder_build():
+    """Spara valen och bygg planen: säsongen till loppet och de första veckorna."""
+    today = datetime.now(LOCAL_TZ).date()
+    try:
+        setup = plan_builder.normalize(request.get_json(silent=True), today)
+    except ValueError as exc:
+        return _api_error('invalid_plan_setup', str(exc), 400)
+    try:
+        user_id = uid()
+        athlete, base_km, _, current_vdot = _builder_context(user_id, today)
+        if not current_vdot:
+            return _api_error('vdot_missing', _TRAINING_VDOT_REASON, 400)
+        race_day = date.fromisoformat(setup['raceDate'])
+        req = plan_builder.requirements(setup['distance'], setup['goalSeconds'], race_day, today,
+                                        base_km, current_vdot, athlete['experience'])
+        setup['peakKm'] = setup['peakKm'] or req['suggestedPeakKm']
+        set_cache(RACE_TARGET_KEY, {'distance': setup['distance'], 'seconds': setup['goalSeconds'],
+                                    'deadline': setup['raceDate']}, user_id)
+        set_cache(plan_builder.CACHE_KEY, {**setup, 'createdAt': time.time()}, user_id)
+        set_cache(plan_styles.CACHE_KEY, {'style': plan_builder.style_for(setup)}, user_id)
+        _season_params(user_id, rebuild=True, peak_km=setup['peakKm'])
+        preview = _training_preview(user_id, PLAN_BUILDER_WEEKS, 'current', today)
+        if not preview['available']:
+            return _api_error('plan_unavailable', preview.get('reason') or 'Planen kunde inte räknas.', 400)
+        applied, removed = _write_training_weeks(user_id, preview, today, clear_future=True)
+        numbers = [w['week'] for w in preview['weeks']]
+        logger.info('Plan built with the plan builder', extra={
+            'event': 'plan_builder.built', 'user_id': user_id, 'weeks': numbers,
+            'applied': applied, 'removed': removed, 'distance': setup['distance']})
+        try:
+            # Målet styr prognosens jämförelse; samma omräkning som när målet sparas.
+            _store_race_prediction(user_id, uname())
+        except Exception as exc:
+            print('plan builder prediction:', exc)
+        return jsonify({'applied': applied, 'removed': removed, 'weeks': numbers,
+                        'setup': setup, 'requirements': req})
+    except Exception as exc:
+        return _server_error(exc, 'plan_builder.build_failed', message='Planen kunde inte byggas.')
+
+
+@app.delete('/api/plan-builder')
+def plan_builder_delete():
+    """Ta bort planen: alla planerade pass från i dag och framåt och valen.
+    Genomförda pass, målet och säsongsramen ligger kvar."""
+    try:
+        user_id, today = uid(), datetime.now(LOCAL_TZ).date()
+        with db() as conn:
+            with conn.cursor() as cur:
+                removed = _delete_future_plan(cur, user_id, today)
+        clear_cache(plan_builder.CACHE_KEY, user_id=user_id)
+        logger.info('Plan removed', extra={'event': 'plan_builder.removed', 'user_id': user_id,
+                                           'removed': removed})
+        return jsonify({'removed': removed})
+    except Exception as exc:
+        return _server_error(exc, 'plan_builder.delete_failed', message='Planen kunde inte tas bort.')
 
 def _physiology_zones(zones, lthr):
     heart = (training_engine.hr_zones(lthr) or {}).get('zones', {})
@@ -13236,7 +13408,7 @@ def _asset_version():
                  'app/kropp.js', 'app/kropp.css', 'app/traning.js', 'app/traning.css', 'app/morgon.js', 'app/morgon.css',
                  'app/start.js', 'app/start.css', 'app/start-detalj.js', 'app/start-detalj.css', 'app/prognos.js', 'app/prognos.css', 'app/training-status.js', 'app/training-status.css',
                  'app/integrations.js', 'app/integrations.css', 'app/start-endurance.js', 'app/start-endurance.css',
-                 'app/intro.css', 'app/manifest.json', 'app/halsa.js', 'app/halsa.css', 'app/lopning.js', 'app/lopning.css', 'app/plan-rum.js', 'app/plan-rum.css', 'app/skal.js', 'app/skal.css', 'app/kalender.js', 'app/kalender.css', 'app/planflytt.js', 'app/planflytt.css', 'app/tabort.js', 'app/tabort.css', 'app/snabbdata.js', 'app/varv.js', 'app/varv.css', 'app/halsa-rum.js', 'app/halsa-rum.css', 'app/nutrition.js', 'app/nutrition.css', 'app/chatt.js', 'app/chatt.css', 'app/styrka.js', 'app/styrka.css', 'app/installningar.js', 'app/installningar.css', 'app/min-sida.js', 'app/min-sida.css', 'app/profil.js', 'app/profil.css', 'app/passnamn.js', 'app/passnamn.css', 'app/nytt-pass.js', 'app/nytt-pass.css'):
+                 'app/intro.css', 'app/manifest.json', 'app/halsa.js', 'app/halsa.css', 'app/lopning.js', 'app/lopning.css', 'app/plan-rum.js', 'app/plan-rum.css', 'app/planbyggare.js', 'app/planbyggare.css', 'app/skal.js', 'app/skal.css', 'app/kalender.js', 'app/kalender.css', 'app/planflytt.js', 'app/planflytt.css', 'app/tabort.js', 'app/tabort.css', 'app/snabbdata.js', 'app/varv.js', 'app/varv.css', 'app/halsa-rum.js', 'app/halsa-rum.css', 'app/nutrition.js', 'app/nutrition.css', 'app/chatt.js', 'app/chatt.css', 'app/styrka.js', 'app/styrka.css', 'app/installningar.js', 'app/installningar.css', 'app/min-sida.js', 'app/min-sida.css', 'app/profil.js', 'app/profil.css', 'app/passnamn.js', 'app/passnamn.css', 'app/nytt-pass.js', 'app/nytt-pass.css'):
         try:
             digest.update((PUBLIC_DIR / name).read_bytes())
         except OSError:

@@ -33,7 +33,7 @@ fortfarande av morgonnotisen, och Översikt (`overview`) finns kvar som sida men
 | Flik | Sida | Innehåll |
 |---|---|---|
 | **Start** | `home` | Den nya startsidan med rutor, dagens pass och Mot målet. Rutorna leder till `night`, `trainingstatus`, `stress` och `prognosis`. |
-| **Löpning** | `running` | Överst en stapelgraf med löpta km per vecka de senaste tio veckorna (`lopning.js`, `runKm` från `/api/intensity?weeks=10`, snittlinje över de nio hela veckorna; ett tryck öppnar Intensitet). Sedan 2026-12-02 i stället för rutorna Veckan · 80/20 · Form · VDOT. Under den veckoremsan och "Hur det går" med samma rader som på Styrka (klasserna `sy-how-*`): Senaste passet (tempo på tid i rörelse, öppnar passet), 80/20, Form, Tempon (VDOT och tröskelfart), Säsongsplan (`window.seasonPlanNow()` i `plan-rum.js`, öppnar `planroom`) och Prognos (öppnar `prognosis`). Plan, Fysiologi, Intensitet och Utveckling (`upcoming`, `physiology`, `intensity`, `analysis`) markerar den här fliken. |
+| **Löpning** | `running` | **Sedan 2026-12-07 (gren `app/planbyggare`):** överst kortet "Din plan" (`planbyggare.js`), sedan veckan som en dagslista uppifrån och ner (`kalender.js`), "+ Lägg till pass" och därefter km-grafen. Se "Planbyggaren" nedan. Tidigare: överst en stapelgraf med löpta km per vecka de senaste tio veckorna (`lopning.js`, `runKm` från `/api/intensity?weeks=10`, snittlinje över de nio hela veckorna; ett tryck öppnar Intensitet). Sedan 2026-12-02 i stället för rutorna Veckan · 80/20 · Form · VDOT. Under den veckoremsan och "Hur det går" med samma rader som på Styrka (klasserna `sy-how-*`): Senaste passet (tempo på tid i rörelse, öppnar passet), 80/20, Form, Tempon (VDOT och tröskelfart), Säsongsplan (`window.seasonPlanNow()` i `plan-rum.js`, öppnar `planroom`) och Prognos (öppnar `prognosis`). Plan, Fysiologi, Intensitet och Utveckling (`upcoming`, `physiology`, `intensity`, `analysis`) markerar den här fliken. |
 | **Styrka** | `strength-tab` | Styrkeutvecklingen, nästa styrkepass och "Hur det går" (`styrka.js`). Se nedan. |
 | **Hälsa** | `health-tab` | Tom än så länge. Läget, Sömn, Känningar och Vanor markerar fliken. |
 
@@ -244,6 +244,35 @@ engelska, ingen AI) och fyller i knapparna för dag (14 dagar), sort och km, som
 `POST /api/plan/sessions` (`plan_add.py`) lägger till ett planerat pass bredvid det som redan finns den dagen:
 sort → planens `type` och en rubrik som `classify_session` känner igen ("Lugnt 8 km", "Tröskel 10 km"), och
 detaljen får tempot ur VDOT-zonerna. Bara i dag och upp till tolv veckor framåt. Mock i `dev_shell`.
+
+## Planbyggaren (2026-12-07, gren `app/planbyggare`)
+
+Hugos önskan: ta bort den nuvarande planen, och om man inte har någon plan ska det finnas en knapp på
+Löpning där man väljer en plan och Trainyze bygger den. Användaren bestämmer dagar, långpassdag och vilka
+dagar som passar för kvalitet; Trainyze säger vad målet kräver ("halvmara på 1:22 kräver runt 70 km/vecka
+på toppen, minst två kvalitetspass med progression, volymen byggs sakta") utan att nämna källorna.
+
+- **Kortet "Din plan"** (`#lp-plan`, `planbyggare.js`/`.css`): utan plan "Ingen plan än" och knappen
+  "Skapa min plan". Med plan: loppet, veckor kvar, fasremsan, fas och veckans km, knapparna Hela säsongen ·
+  Ändra planen · papperskorg (frågar först). Ta bort = `DELETE /api/plan-builder`: alla planerade pass från
+  i dag och framåt och valen. Genomförda pass, målet och säsongsramen ligger kvar.
+- **Sidan `planbuilder`**, fyra steg: Mål (distans, måltid, loppdag, namn) → Dagar (löpdagar, långpassdag) →
+  Kvalitet (1–3 pass, vilka dagar, tröskel + intervaller eller norsk tröskel) → Planen (vad som krävs, ditt
+  läge, toppvolym med − / +, sammanfattning, "Bygg planen").
+- **Servern:** `plan_builder.py` (ren). `requirements()` ger toppvolym ur en tabell mot målets VDOT per distans
+  (HM 1:22 ≈ 70 km), vad som hinns med ≤ 10 %/vecka och var 4:e vecka lättare (tak bas × 1,6 som
+  `season_plan`), kvalitetspass (1 för nybörjare/låg volym, annars 2), långpassets tak och en bedömning av målet
+  mot dagens VDOT (~0,15 VDOT/vecka är realistiskt). Valen sparas i cache `plan-setup:v1` och går före
+  löparprofilen och upplägget i `_training_preview()`; `training_engine.build_week(quality_days=…)` lägger bara
+  kvalitet på de valda dagarna. `POST /api/plan-builder/build` sparar `race-target:v1`, valen och upplägget,
+  bygger om säsongen med toppvolymen och skriver de fyra första veckorna (`_write_training_weeks`,
+  `clear_future=True`). `GET /api/plan-builder`, `POST /api/plan-builder/check` (bara kraven, sparar inget).
+- **Veckokortet** är en dagslista: varje pass ett kort med typfärg till vänster (lugnt grönt, kvalitet gult,
+  långpass turkos, styrka blått) och läget till höger; vilodagar en smal rad; i dag markerad; överst km mot planen.
+  Den gamla remsan med sju rutor är borta.
+- **Mockläget** (`tools/dev_shell.py`) har hela flödet: börjar med den påhittade planen, "Ta bort" tömmer den
+  och "Bygg planen" fyller kalendern med motorns pass för valen.
+- Tester: `tests/test_plan_builder.py` och planbyggartesterna i `tests/test_training_api.py`.
 
 ## Språk och översättningar
 

@@ -16,7 +16,7 @@
   const MONTHS = Array.from({ length: 12 }, (_, month) =>
     new Date(2020, month, 1).toLocaleDateString(appLocale, { month: 'short' }).replace('.', ''));
   const KIND = { easy: appText('Lugnt'), run: appText('Löpning'), long: appText('Långpass'), threshold: appText('Tröskel'), interval: appText('Intervaller'),
-    race: appText('Lopp'), recovery: appText('Återhämtning'), lift: appText('Styrka'), bike: appText('Cykel'), rest: appText('Vila') };
+    race: appText('Lopp'), recovery: appText('Återhämtning'), quality: appText('Kvalitet'), lift: appText('Styrka'), bike: appText('Cykel'), rest: appText('Vila') };
   const WEEKS_BACK = 12;
 
   // ─── Datum ────────────────────────────────────────────────────
@@ -112,6 +112,19 @@
     return 'planned';
   }
 
+  // Planen sparar ingen passtyp utöver type: långpasset och kvalitetspassen är
+  // båda 'run'. Långpasset känns igen på titeln (svensk eller översatt).
+  function sessionKind(s) {
+    if (s.kind) return s.kind;
+    if (s.type === 'run' && /långpass|long run/i.test(`${s.title} ${s.displayTitle || ''}`)) return 'long';
+    if (s.type === 'run' && s.ai_note === 'Trainyze planmotor') return 'quality';
+    return s.type;
+  }
+  const sessionTone = s => {
+    const kind = sessionKind(s);
+    return s.type === 'lift' ? 'lift' : kind === 'long' ? 'long' : (s.type === 'run' || s.type === 'race') ? 'quality' : 'easy';
+  };
+
   function sessionMeta(s, state) {
     const ex = s.execution || {};
     if (state === 'done') {
@@ -119,7 +132,7 @@
       return [ex.distanceKm ? num(ex.distanceKm) + ' km' : '', ex.avgPace || '', ex.avgHr ? ex.avgHr + ' bpm' : '']
         .filter(Boolean).join(' · ') || appText('Klart');
     }
-    const kind = KIND[s.kind] || KIND[s.type] || appText('Pass');
+    const kind = KIND[sessionKind(s)] || KIND[s.type] || appText('Pass');
     const km = s.km ? num(s.km) + ' km' : '';
     if (state === 'missed') return [appText('Missat'), km ? appText`${km} planerat` : kind].join(' · ');
     return [km, kind].filter(Boolean).join(' · ');
@@ -140,15 +153,14 @@
       </button>`;
   }
 
-  function dayRow(key, entry, todayKey) {
-    const d = parseKey(key);
+  function dayItemsHtml(key, entry, todayKey) {
     const items = [];
     for (const s of entry?.sessions || []) {
       if (s.type === 'rest') continue;
       const state = sessionState(s, key, todayKey);
       items.push(item({
         state, title: s.displayTitle || s.title || KIND[s.type] || appText('Pass'), meta: sessionMeta(s, state),
-        tone: s.type === 'lift' ? 'lift' : (s.type === 'run' || s.type === 'race') ? 'quality' : 'easy',
+        tone: sessionTone(s),
         attrs: `data-kl-session="${esc(s.id)}"`,
       }));
     }
@@ -158,10 +170,15 @@
         attrs: `data-kl-activity="${esc(a.activityId || a.id)}" data-kl-source="${a.source === 'strava' ? 'strava' : 'garmin'}"`,
       }));
     }
+    return items.join('');
+  }
+
+  function dayRow(key, entry, todayKey) {
+    const d = parseKey(key);
     const when = key === todayKey ? ' data-today' : key < todayKey ? ' data-past' : '';
     return `<li class="kl-day"${when}>
         <span class="kl-date"><b>${DAYS[(d.getDay() + 6) % 7]}</b><small>${d.getDate()}</small></span>
-        <div class="kl-items">${items.join('') || appMarkup('<span class="kl-rest">Vila</span>')}</div>
+        <div class="kl-items">${dayItemsHtml(key, entry, todayKey) || appMarkup('<span class="kl-rest">Vila</span>')}</div>
       </li>`;
   }
 
@@ -216,82 +233,28 @@
   }
 
   // ─── Veckokortet på Löpning ───────────────────────────────────
-  // Sju rutor på bredden, en per dag. Rutan visar dagens läge (klart, missat,
-  // planerat, extra eller vila) och km. Ett tryck på en dag visar dagens pass
-  // under remsan, och därifrån öppnas detaljerna.
+  // En rad per dag, uppifrån och ner: dagens pass med typfärg, längd och läge
+  // (klart, missat, planerat eller extra). Vilodagar är en smal rad. I dag är
+  // markerad. Ett tryck på ett pass öppnar detaljerna.
 
-  let weekData = null;
-  let selectedDay = null;
-
-  function dayItems(entry) {
-    return [...(entry?.sessions || []).filter(s => s.type !== 'rest'), ...(entry?.extras || [])];
-  }
-
-  function daySummary(key, entry, todayKey) {
-    const sessions = (entry?.sessions || []).filter(s => s.type !== 'rest');
-    const extras = entry?.extras || [];
-    const states = sessions.map(s => sessionState(s, key, todayKey));
-    let km = 0;
-    for (const s of sessions) {
-      const st = sessionState(s, key, todayKey);
-      if (st === 'done' && s.execution?.distanceKm && s.execution.discipline !== 'strength') km += Number(s.execution.distanceKm) || 0;
-      else if (st === 'planned' && s.type !== 'lift') km += Number(s.km) || 0;
-    }
-    for (const a of extras) if (calendarActivityType(a) === 'run') km += (a.distance || 0) / 1000;
-    const state = states.includes('done') ? 'done' : states.includes('planned') ? 'planned'
-      : states.includes('missed') ? 'missed' : extras.length ? 'done' : 'rest';
-    const main = sessions[0];
-    const tone = !main ? (extras.length ? 'extra' : '') : main.type === 'lift' ? 'lift'
-      : (main.type === 'run' || main.type === 'race') ? 'quality' : 'easy';
-    const onlyLift = sessions.length && sessions.every(s => s.type === 'lift') && !extras.some(a => calendarActivityType(a) === 'run');
-    const label = state === 'rest' ? appText('Vila') : onlyLift ? appText('Styrka') : km > 0 ? num(km, km >= 10 ? 0 : 1) : state === 'missed' ? '–' : '';
-    return { state, tone, label, unit: !onlyLift && km > 0 ? 'km' : '', count: sessions.length + extras.length };
-  }
-
-  function dayCell(key, entry, todayKey) {
+  function agendaDay(key, entry, todayKey) {
     const d = parseKey(key);
-    const sum = daySummary(key, entry, todayKey);
+    const items = dayItemsHtml(key, entry, todayKey);
     const when = key === todayKey ? ' data-today' : key < todayKey ? ' data-past' : '';
-    const sel = key === selectedDay ? ' aria-pressed="true"' : ' aria-pressed="false"';
-    return `<button type="button" class="kl-cell" data-kl-day="${key}" data-state="${sum.state}"${sum.tone ? ` data-tone="${sum.tone}"` : ''}${when}${sel}
-        aria-label="${DAYS[(d.getDay() + 6) % 7]} ${d.getDate()}: ${sum.state === 'rest' ? appText('Vila') : sum.label + ' ' + sum.unit}">
-        <span class="kl-cell-day">${DAYS[(d.getDay() + 6) % 7]}</span>
-        <span class="kl-cell-date">${d.getDate()}</span>
-        <span class="kl-dot">${sum.state === 'rest' ? '' : icon(sum.state === 'done' && !sum.tone ? 'extra' : sum.state)}</span>
-        <span class="kl-cell-km">${esc(sum.label)}${sum.unit ? `<small>${sum.unit}</small>` : ''}</span>
-        ${sum.count > 1 ? `<i class="kl-cell-more" aria-hidden="true">${sum.count}</i>` : ''}
-      </button>`;
+    return `<li class="kl-ag"${when}${items ? '' : ' data-rest'}>
+        <span class="kl-ag-date"><b>${key === todayKey ? appText('I dag') : DAYS[(d.getDay() + 6) % 7]}</b><small>${d.getDate()}</small></span>
+        <div class="kl-items">${items || appMarkup('<span class="kl-rest">Vila</span>')}</div>
+      </li>`;
   }
-
-  function renderSelectedDay() {
-    const box = $('kl-selected');
-    if (!box || !weekData) return;
-    const todayKey = keyOf(new Date());
-    const entry = weekData.days.get(selectedDay);
-    const d = parseKey(selectedDay);
-    const name = [appText('Söndag'), appText('Måndag'), appText('Tisdag'), appText('Onsdag'), appText('Torsdag'), appText('Fredag'), appText('Lördag')][d.getDay()];
-    box.innerHTML = `<span class="kl-selected-name">${selectedDay === todayKey ? appText('I dag') : name} ${d.getDate()} ${MONTHS[d.getMonth()]}</span>
-      ${dayItems(entry).length ? `<div class="kl-items">${dayRow(selectedDay, entry, todayKey).match(/<div class="kl-items">([\s\S]*)<\/div>\s*<\/li>/)[1]}</div>`
-        : appMarkup('<span class="kl-rest">Vila. Inget pass planerat.</span>')}`;
-  }
-
-  document.addEventListener('click', event => {
-    const cell = event.target.closest('[data-kl-day]');
-    if (!cell) return;
-    selectedDay = cell.dataset.klDay;
-    document.querySelectorAll('#lp-week [data-kl-day]').forEach(el =>
-      el.setAttribute('aria-pressed', String(el.dataset.klDay === selectedDay)));
-    renderSelectedDay();
-  });
 
   window.loadWeekCard = async () => {
     const root = $('lp-week');
     if (!root) return;
     const todayKey = keyOf(new Date());
     const monday = mondayOf(todayKey);
-    const head = (km = '') => appMarkup`<header class="kl-card-head">
+    const head = (sw = null) => appMarkup`<header class="kl-card-head">
         <span class="kl-card-title"><span class="st-pass-kicker">Den här veckan</span>
-          <small>v. ${isoWeekOf(monday)} · ${esc(range(monday))}${km ? ' · ' + esc(km) : ''}</small></span>
+          <small>v. ${isoWeekOf(monday)} · ${esc(range(monday))}${sw ? ' · ' + esc(sw.phaseLabel) : ''}</small></span>
         <button type="button" class="kl-open" data-action="goto" data-page="calendar" aria-label="Öppna hela kalendern">
           <span>Kalender</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4"
             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
@@ -300,14 +263,17 @@
     try {
       const data = await loadData();
       const { done, planned } = weekKm(data, monday);
-      const km = planned > 0 ? appText`${num(done, 0)} av ${num(planned, 0)} km` : '';
-      weekData = data;
-      if (!selectedDay || mondayOf(selectedDay) !== monday) selectedDay = todayKey;
+      // Utan planerade pass finns ingen plan att mäta mot (borttagen eller aldrig byggd).
+      const sw = planned > 0 ? data.seasonWeeks.get(monday) || null : null;
+      const goal = planned;
+      const pct = goal > 0 ? Math.min(100, Math.round(100 * done / goal)) : 0;
+      const progress = goal > 0 || done > 0 ? appMarkup`<div class="kl-progress">
+          <span class="kl-progress-text"><b>${num(done, 0)}</b> ${goal > 0 ? appText`av ${num(goal, 0)} km` : 'km'}</span>
+          ${goal > 0 ? `<span class="kl-progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></span>` : ''}
+        </div>` : '';
       const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
-      root.innerHTML = head(km)
-        + `<div class="kl-strip">${days.map(key => dayCell(key, data.days.get(key), todayKey)).join('')}</div>`
-        + '<div class="kl-selected" id="kl-selected" aria-live="polite"></div>';
-      renderSelectedDay();
+      root.innerHTML = head(sw) + progress
+        + `<ul class="kl-agenda">${days.map(key => agendaDay(key, data.days.get(key), todayKey)).join('')}</ul>`;
     } catch {
       root.innerHTML = head() + appMarkup('<p class="kl-muted">Veckan kunde inte hämtas.</p>');
     }

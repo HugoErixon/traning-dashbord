@@ -51,6 +51,7 @@ import pace_adapt
 import plan_adjust
 import plan_calendar
 import plan_styles
+import plan_builder
 import recovery_model
 import runner_profile
 import season_plan
@@ -125,8 +126,11 @@ def mock_plan():
         ('easy', 'Långpass', 16, 'Jämnt och lugnt, sista 2 km lite snabbare.'),
     ]
     sessions = []
+    mode = MOCK_PLAN_MODE['mode']
     for offset in range(21):
         d = monday + timedelta(days=offset)
+        if mode != 'demo' and d >= today:
+            continue  # borttagen eller ersatt av planbyggaren; historiken ligger kvar
         typ, title, km, detail = pattern[offset % 7]
         week, dow = plan_week_dow(d)
         status = 'planned'
@@ -143,6 +147,8 @@ def mock_plan():
             'ai_note': 'Trainyze planmotor',
             'strength_recommendations': [], 'strength_recommendation_text': '',
         })
+    if mode == 'built':
+        sessions += [s for s in mock_built_sessions() if s['id'] not in MOCK_DELETED]
     return {'sessions': sessions + [dict(s) for s in MOCK_ADDED]}
 
 
@@ -353,6 +359,30 @@ def mock_strength_program():
 # riktiga planmotorn. Två kvalitetspass på måltempo ger tempoanpassningen något att visa.
 MOCK_RACE = {'date': date(2027, 5, 22), 'distance': 'half', 'seconds': 6300, 'label': 'Göteborgsvarvet'}
 MOCK_PLAN_STYLE = {'style': None}
+# Planbyggaren: valen (None = inga) och planens läge. 'demo' = den påhittade
+# planen i mock_plan(), 'cleared' = borttagen, 'built' = byggd av planbyggaren.
+MOCK_SETUP = {'value': None}
+MOCK_PLAN_MODE = {'mode': 'demo'}
+MOCK_BASE_KM = 32
+MOCK_VDOT_NOW = 42.6
+
+
+def mock_race():
+    setup = MOCK_SETUP['value']
+    if not setup:
+        return MOCK_RACE
+    return {'date': date.fromisoformat(setup['raceDate']), 'distance': setup['distance'],
+            'seconds': setup['goalSeconds'],
+            'label': setup['raceName'] or season_plan.RACE_LABELS[setup['distance']]}
+
+
+def mock_frames(zones):
+    race = mock_race()
+    setup = MOCK_SETUP['value'] or {}
+    return season_plan.build(race['date'], race['distance'], MOCK_BASE_KM, 12,
+                             plan_calendar.plan_week(date.today()), zones=zones,
+                             goal_seconds=race['seconds'], race_name=race['label'],
+                             peak_override=setup.get('peakKm'))
 
 
 def mock_training(query, skeleton=False):
@@ -361,17 +391,17 @@ def mock_training(query, skeleton=False):
     style = query.get('style') or MOCK_PLAN_STYLE['style']
     if style and not plan_styles.valid(style):
         return None
-    goal_vdot = vdot.goal_vdot(season_plan.RACE_KM['half'], MOCK_RACE['seconds'])
+    race, setup = mock_race(), MOCK_SETUP['value']
+    goal_vdot = vdot.goal_vdot(season_plan.RACE_KM[race['distance']], race['seconds'])
     held = {'discipline': 'run', 'kind': 'threshold', 'repVerdict': 'on_target', 'flags': [],
             'headline': 'Intervallerna på måltempo'}
     rows = [{'date': today - timedelta(days=d), 'title': t, 'status': 'completed', 'execution': held}
             for d, t in ((3, 'Tröskel 3 × 10 min'), (6, 'Intervaller 5 × 3 min'))]
-    adapted = pace_adapt.adapt(42.6, rows, today, goal_vdot)
+    adapted = pace_adapt.adapt(MOCK_VDOT_NOW, rows, today, goal_vdot)
     zones, goal_zones = vdot.paces(adapted['vdot']), vdot.paces(goal_vdot)
-    frames = season_plan.build(MOCK_RACE['date'], 'half', 32, 12, current, zones=zones,
-                               goal_seconds=MOCK_RACE['seconds'], race_name=MOCK_RACE['label'])
+    frames = mock_frames(zones)
     athlete = {**MOCK_RUNNER_PROFILE, 'experience': 'recreational'}
-    profile = plan_styles.profile_for(style, athlete)
+    profile = plan_builder.profile_for(setup, athlete) if setup else plan_styles.profile_for(style, athlete)
     count = 120 if skeleton else int(query.get('weeks') or 1)
     first = current + (0 if skeleton or query.get('from') == 'current' else 1)
     counts, seen, weeks = {}, {}, []
@@ -384,10 +414,11 @@ def mock_training(query, skeleton=False):
             continue
         frame = {**f, 'indexInPhase': index}
         built = training_engine.build_week(
-            frame, zones, profile, 'half', None,
+            frame, zones, profile, race['distance'], None,
             goal_zones if f['phase'] in ('sharpen', 'taper', 'race') else None,
-            today.weekday() if f['week'] == current else 0, MOCK_RACE['date'].weekday(),
-            MOCK_RACE['label'], **plan_styles.engine_options(style, frame))
+            today.weekday() if f['week'] == current else 0, race['date'].weekday(),
+            race['label'], **(plan_builder.engine_options(setup, frame) if setup
+                              else plan_styles.engine_options(style, frame)))
         monday = plan_calendar.plan_monday(f['week'])
         sessions = [{**x, 'date': (monday + timedelta(days=x['dow'])).isoformat()} for x in built['sessions']]
         if skeleton and f['week'] != current:
@@ -399,31 +430,61 @@ def mock_training(query, skeleton=False):
                       'sessions': sessions, 'summary': built['summary'], 'checks': built['checks'],
                       'existing': {'planned': 0, 'kept': 0}})
     return {'available': True,
-            'race': {'date': MOCK_RACE['date'].isoformat(), 'distance': 'half', 'label': MOCK_RACE['label'],
-                     'daysLeft': (MOCK_RACE['date'] - today).days, 'goalSeconds': MOCK_RACE['seconds']},
+            'race': {'date': race['date'].isoformat(), 'distance': race['distance'], 'label': race['label'],
+                     'daysLeft': (race['date'] - today).days, 'goalSeconds': race['seconds']},
             'vdot': adapted['vdot'], 'lthr': None, 'adapt': adapted,
             'style': plan_styles.catalogue(style, athlete['experience']),
             'profile': {'experience': 'recreational', 'days': profile['preferredDays'],
                         'longRunDay': profile['longRunDay'], 'sessionsPerWeek': profile['sessionsPerWeek']},
-            'from': 'current' if skeleton else query.get('from', 'next'), 'skeleton': skeleton, 'weeks': weeks}
+            'from': 'current' if skeleton else query.get('from', 'next'), 'skeleton': skeleton, 'weeks': weeks,
+            'setup': setup}
 
 
 def mock_season():
     current = plan_calendar.plan_week(date.today())
-    weeks = season_plan.build(MOCK_RACE['date'], 'half', 32, 12, current, zones=vdot.paces(42.6),
-                              goal_seconds=MOCK_RACE['seconds'], race_name=MOCK_RACE['label'])
+    race = mock_race()
+    weeks = mock_frames(vdot.paces(MOCK_VDOT_NOW))
     for w in weeks:
         w.update(actualKm=0, actualLongKm=0, plannedKm=0, current=w['week'] == current, past=False,
                  status=season_plan.week_status(w['targetKm'], 0, 0, False, w['week'] == current))
     return {'available': True,
-            'race': {'date': MOCK_RACE['date'].isoformat(), 'distance': 'half', 'label': MOCK_RACE['label'],
-                     'goalSeconds': MOCK_RACE['seconds'], 'weeksLeft': weeks[-1]['week'] - current},
-            'baseKm': 32, 'baseLongKm': 12, 'peakKm': max(w['targetKm'] for w in weeks), 'peakOverride': None,
-            'vdot': 42.6, 'currentWeek': current, 'weeks': weeks}
+            'race': {'date': race['date'].isoformat(), 'distance': race['distance'], 'label': race['label'],
+                     'goalSeconds': race['seconds'], 'weeksLeft': weeks[-1]['week'] - current},
+            'baseKm': MOCK_BASE_KM, 'baseLongKm': 12, 'peakKm': max(w['targetKm'] for w in weeks),
+            'peakOverride': (MOCK_SETUP['value'] or {}).get('peakKm'),
+            'vdot': MOCK_VDOT_NOW, 'currentWeek': current, 'weeks': weeks}
+
+
+def mock_plan_builder():
+    today = date.today()
+    race = mock_race()
+    return {'setup': MOCK_SETUP['value'], 'hasPlan': MOCK_PLAN_MODE['mode'] != 'cleared',
+            'plannedSessions': sum(1 for s in mock_plan()['sessions'] if s['status'] == 'planned'),
+            'target': {'distance': race['distance'], 'goalSeconds': race['seconds'],
+                       'raceDate': race['date'].isoformat()},
+            'profile': {'days': MOCK_RUNNER_PROFILE['preferredDays'], 'longRunDay': MOCK_RUNNER_PROFILE['longRunDay'],
+                        'experience': 'recreational'},
+            'baseKm': MOCK_BASE_KM, 'baseLongKm': 12, 'vdot': MOCK_VDOT_NOW,
+            'requirements': plan_builder.requirements(race['distance'], race['seconds'], race['date'], today,
+                                                      MOCK_BASE_KM, MOCK_VDOT_NOW, 'recreational')}
+
+
+def mock_built_sessions():
+    """Planbyggarens fyra första veckor som rader i plan_sessions."""
+    data = mock_training({'weeks': 4, 'from': 'current'})
+    rows = []
+    for w in data['weeks']:
+        for i, x in enumerate(w['sessions']):
+            rows.append({'id': 3000 + len(rows), 'week': w['week'], 'dow': x['dow'], 'type': x['type'],
+                         'title': x['title'], 'km': x['km'], 'detail': x['detail'] + ' · Syfte: ' + x['purpose'],
+                         'status': 'planned', 'ai_note': 'Trainyze planmotor',
+                         'strength_recommendations': [], 'strength_recommendation_text': ''})
+    return rows
 
 
 MOCK_GET = {
     '/api/season-plan': mock_season,
+    '/api/plan-builder': mock_plan_builder,
     '/api/session': lambda: {'authenticated': True, 'username': 'demo', 'userId': MOCK_USER_ID, 'isAdmin': False,
                              'garminConnected': True, 'stravaConfigured': False, 'stravaConnected': False,
                              'stravaAthlete': None, 'csrfToken': 'dev',
@@ -614,6 +675,36 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({'message': 'VDOT måste vara mellan 25 och 85.'}, status=400)
             MOCK_VDOT = value
             return self._json(vdot.current(manual=MOCK_VDOT))
+        if path == '/api/plan-builder/check':
+            try:
+                race_day = date.fromisoformat(str(body.get('raceDate') or '')[:10])
+                return self._json(plan_builder.requirements(body.get('distance'), int(body.get('goalSeconds') or 0) or None,
+                                                            race_day, date.today(), MOCK_BASE_KM, MOCK_VDOT_NOW,
+                                                            'recreational'))
+            except (TypeError, ValueError) as exc:
+                return self._json({'error': str(exc) or 'Ange distans, mål och datum.', 'code': 'invalid_plan_setup'},
+                                  status=400)
+        if path == '/api/plan-builder/build':
+            try:
+                setup = plan_builder.normalize(body, date.today())
+            except ValueError as exc:
+                return self._json({'error': str(exc), 'code': 'invalid_plan_setup'}, status=400)
+            req = plan_builder.requirements(setup['distance'], setup['goalSeconds'],
+                                            date.fromisoformat(setup['raceDate']), date.today(),
+                                            MOCK_BASE_KM, MOCK_VDOT_NOW, 'recreational')
+            setup['peakKm'] = setup['peakKm'] or req['suggestedPeakKm']
+            MOCK_SETUP['value'] = setup
+            MOCK_PLAN_MODE['mode'] = 'built'
+            MOCK_ADDED.clear()
+            time.sleep(0.6)
+            return self._json({'applied': len(mock_built_sessions()), 'removed': 0, 'setup': setup,
+                               'requirements': req, 'weeks': []})
+        if path == '/api/plan-builder' and self.command == 'DELETE':
+            removed = sum(1 for s in mock_plan()['sessions'] if s['status'] == 'planned')
+            MOCK_SETUP['value'] = None
+            MOCK_PLAN_MODE['mode'] = 'cleared'
+            MOCK_ADDED.clear()
+            return self._json({'removed': removed})
         if path == '/api/plan-style':
             style = body.get('style') or None
             if style is not None and not plan_styles.valid(style):
