@@ -383,12 +383,14 @@ def place_quality(days, long_day, count):
 
 
 def build_week(frame, zones, profile=None, distance='half', lthr=None, goal_zones=None,
-               from_dow=0, race_dow=6, race_label=None, quality=None, kinds=None, min_easy=None):
+               from_dow=0, race_dow=6, race_label=None, quality=None, kinds=None, min_easy=None,
+               quality_days=None):
     """Alla pass i en vecka. `frame` är en vecka från season_plan.build().
 
     `quality` och `kinds` kommer från ett valt upplägg (plan_styles): antal
     kvalitetspass och vilka, och `min_easy` det kortaste lugna passet. Utan dem
-    styr löparprofilens nivå.
+    styr löparprofilens nivå. `quality_days` (planbyggaren) är de dagar löparen
+    kan köra kvalitet; kvalitetspassen läggs bara där.
 
     Returnerar {'sessions': [...], 'summary': {...}, 'checks': [...]}.
     Dagar före `from_dow` planeras inte (pågående vecka)."""
@@ -418,10 +420,11 @@ def build_week(frame, zones, profile=None, distance='half', lthr=None, goal_zone
     double = (level == 'competitive' and (profile.get('sessionsPerWeek') or 0) >= 9
               and phase in ('base', 'specific') and not recovery)
 
-    q_days = place_quality(days, long_day, n_quality)
+    allowed = [d for d in days if d in quality_days] if quality_days else days
+    q_days = place_quality(allowed, long_day, n_quality)
     # Vissa önskade dagkombinationer rymmer inte tre åtskilda kvalitetsdagar.
     while len(days) >= 5 and any(b - a < 2 for a, b in zip(q_days, q_days[1:])):
-        q_days = place_quality(days, long_day, len(q_days) - 1)
+        q_days = place_quality(allowed, long_day, len(q_days) - 1)
     kinds = kinds or PHASE_QUALITY.get(distance, PHASE_QUALITY['half']).get(phase, ['subt_short'])
     idx = frame.get('indexInPhase', frame['week'])
     sessions = []

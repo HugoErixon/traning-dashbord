@@ -50,6 +50,7 @@
   <link rel="stylesheet" href="passnamn.css?v=__ASSETV__">
   <link rel="stylesheet" href="nytt-pass.css?v=__ASSETV__">
   <link rel="stylesheet" href="plan-rum.css?v=__ASSETV__">
+  <link rel="stylesheet" href="planbyggare.css?v=__ASSETV__">
   <link rel="stylesheet" href="kalender.css?v=__ASSETV__">
   <link rel="stylesheet" href="planflytt.css?v=__ASSETV__">
   <link rel="stylesheet" href="tabort.css?v=__ASSETV__">
@@ -157,10 +158,11 @@
     <div class="page" id="page-running">
       <div class="page-header"><h2>Löpning</h2></div>
       <section class="lp-home" aria-label="Löpningen i korthet">
-        <div class="st-pass lp-km" id="lp-km" role="button" tabindex="0" data-action="goto" data-page="intensity"
-          aria-label="Öppna intensiteten"></div>
+        <div id="lp-plan"></div>
         <div class="kl-card" id="lp-week"></div>
         <button type="button" class="np-open" data-np-open><b>+</b> Lägg till pass</button>
+        <div class="st-pass lp-km" id="lp-km" role="button" tabindex="0" data-action="goto" data-page="intensity"
+          aria-label="Öppna intensiteten"></div>
         <div class="sy-section">Hur det går</div>
         <div class="sy-how" id="lp-how"></div>
       </section>
@@ -182,6 +184,13 @@
       <section class="sd-card pr-map" id="pr-map" hidden></section>
       <div id="pr-phases"></div>
       <button type="button" class="sd-more" data-action="goto" data-page="upcoming"><span>Planera veckorna och passen</span><b>›</b></button>
+    </div>
+    <!-- PLANBYGGAREN (planbyggare.js, planbyggare.css): mål, löpdagar och kvalitetsdagar →
+         Trainyze bygger planen. Öppnas från kortet "Din plan" på Löpning. -->
+    <div class="page sd-page" id="page-planbuilder">
+      <header class="sd-head"><span class="sd-kicker">Träningsplan</span><h2 id="pb-title">Skapa din plan</h2>
+        <p>Du väljer mål och när du kan träna. Trainyze räknar ut vad som krävs och bygger planen utifrån din träning.</p></header>
+      <div id="pb-body"></div>
     </div>
     <div class="page" id="page-strength-tab">
       <div class="page-header"><h2>Styrka</h2></div>
@@ -1739,6 +1748,7 @@
 <script src="prognos.js?v=__ASSETV__"></script>
 <script src="lopning.js?v=__ASSETV__"></script>
 <script src="plan-rum.js?v=__ASSETV__"></script>
+<script src="planbyggare.js?v=__ASSETV__"></script>
 <script src="kalender.js?v=__ASSETV__"></script>
 <script src="planflytt.js?v=__ASSETV__"></script>
 <script src="tabort.js?v=__ASSETV__"></script>

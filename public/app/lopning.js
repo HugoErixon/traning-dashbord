@@ -200,6 +200,7 @@
   window.loadRunning = () => {
     const root = $('lp-km');
     const how = $('lp-how');
+    window.loadPlanCard?.();
     window.loadWeekCard?.();
     if (!root || loading) return loading;
     if (!root.children.length) {

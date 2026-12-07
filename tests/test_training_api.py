@@ -212,6 +212,76 @@ class TrainingApiTests(unittest.TestCase):
         self.assertEqual(data['vdot'], 55.7)
         self.assertEqual(len(data['adapt']['sessions']), 2)
 
+    # ─── Planbyggaren ───────────────────────────────────────────
+
+    BUILDER = {'distance': 'half', 'goalSeconds': 4920, 'raceDate': '2027-03-07', 'raceName': 'Málaga',
+               'days': [1, 2, 3, 5, 6], 'longRunDay': 6, 'qualityDays': [1, 3], 'quality': 2, 'kind': 'classic'}
+
+    def test_plan_builder_build_saves_choices_and_replaces_the_future_plan(self):
+        token = self.login()
+        saved = {}
+
+        def store(key, value, user_id=1):
+            saved[key] = value
+
+        with patch.object(garmin_server, 'set_cache', side_effect=store), \
+                patch.object(garmin_server, '_season_base', return_value=(54.0, 18.0)), \
+                patch.object(garmin_server, '_store_race_prediction'), \
+                patch.object(garmin_server, '_plan_setup', side_effect=lambda uid: saved.get('plan-setup:v1')):
+            response = self.client.post('/api/plan-builder/build', json=self.BUILDER,
+                                        headers={'X-CSRF-Token': token})
+        body = response.get_json()
+        self.assertEqual(response.status_code, 200, body)
+        self.assertEqual(saved['race-target:v1'], {'distance': 'half', 'seconds': 4920, 'deadline': '2027-03-07'})
+        self.assertEqual(saved['plan-setup:v1']['qualityDays'], [1, 3])
+        self.assertEqual(saved['plan-setup:v1']['peakKm'], body['requirements']['suggestedPeakKm'])
+        self.assertEqual(saved['season-plan:v1']['peakKm'], saved['plan-setup:v1']['peakKm'])
+        self.assertEqual(body['weeks'], [48, 49, 50, 51])
+        # Först bort med alla planerade pass från i dag och framåt, sedan in med de nya.
+        first_delete = next(s for s, _ in self.sql if s.startswith('DELETE'))
+        self.assertIn('week > %s OR (week = %s AND dow >= %s)', first_delete)
+        inserts = [p for s, p in self.sql if s.startswith('INSERT INTO plan_sessions')]
+        self.assertEqual(len(inserts), body['applied'])
+        runs = {(p[1], p[2]) for p in inserts if p[3] != 'lift'}
+        self.assertTrue(all(dow in (1, 2, 3, 5, 6) for _, dow in runs))
+        quality = {p[2] for p in inserts if p[3] == 'run' and 'Långpass' not in p[5]}
+        self.assertTrue(quality <= {1, 3}, quality)
+
+    def test_plan_builder_build_rejects_bad_choices(self):
+        token = self.login()
+        response = self.client.post('/api/plan-builder/build', json={**self.BUILDER, 'longRunDay': 0},
+                                    headers={'X-CSRF-Token': token})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()['code'], 'invalid_plan_setup')
+        self.assertFalse(any(s.startswith(('DELETE', 'INSERT')) for s, _ in self.sql))
+
+    def test_plan_builder_delete_removes_future_sessions_and_choices(self):
+        token = self.login()
+        with patch.object(garmin_server, 'clear_cache') as cleared:
+            response = self.client.delete('/api/plan-builder', headers={'X-CSRF-Token': token})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json(), {'removed': 3})
+        delete, params = next((s, p) for s, p in self.sql if s.startswith('DELETE'))
+        self.assertIn("status='planned'", delete)
+        self.assertEqual(params, (1, 48, 48, 5))
+        cleared.assert_called_once_with('plan-setup:v1', user_id=1)
+
+    def test_plan_builder_view_and_check(self):
+        self.login()
+        self.results['COUNT(*)'] = [(0,)]
+        with patch.object(garmin_server, '_season_base', return_value=(54.0, 18.0)), \
+                patch.object(garmin_server, '_race_target',
+                             return_value={'distance': 'half', 'seconds': 4920, 'deadline': '2027-03-07'}):
+            view = self.client.get('/api/plan-builder').get_json()
+            check = self.client.post('/api/plan-builder/check', json={
+                'distance': '10k', 'goalSeconds': 2400, 'raceDate': '2027-05-01'},
+                headers={'X-CSRF-Token': self.login()}).get_json()
+        self.assertFalse(view['hasPlan'])
+        self.assertEqual(view['baseKm'], 54)
+        self.assertEqual(view['requirements']['recommendedPeakKm'], 70)
+        self.assertEqual(check['distance'], '10k')
+        self.assertGreater(check['recommendedPeakKm'], 50)
+
     def test_physiology_has_equivalents_zones_and_goal_gap(self):
         self.login()
         data = self.client.get('/api/physiology').get_json()

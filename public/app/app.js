@@ -1505,7 +1505,7 @@ document.addEventListener('keydown', event => {
   const NAV_SECTION = {
     home: 'home', overview: 'home', morning: 'home',
     trainingstatus: 'home', stress: 'home', night: 'home', prognosis: 'home', cns: 'home',  // rutornas egna sidor (start-detalj.js, prognos.js)
-    upcoming: 'running', physiology: 'running', intensity: 'running', analysis: 'running', planroom: 'running', calendar: 'running',
+    upcoming: 'running', physiology: 'running', intensity: 'running', analysis: 'running', planroom: 'running', calendar: 'running', planbuilder: 'running',
     strength: 'strength-tab', stpass: 'strength-tab', stprogram: 'strength-tab', stlog: 'strength-tab', stprogress: 'strength-tab', strecords: 'strength-tab',
     health: 'health-tab', sleep: 'health-tab', niggles: 'health-tab', habits: 'health-tab',
     heart: 'health-tab', food: 'health-tab', recovery: 'health-tab', breath: 'health-tab',  // Hälsans rum (halsa-rum.js)
@@ -1543,6 +1543,7 @@ document.addEventListener('keydown', event => {
     if (id === 'prognosis') window.loadPrognosis?.();
     if (id === 'running') window.loadRunning?.();
     if (id === 'planroom') window.loadPlanRoom?.();
+    if (id === 'planbuilder') window.loadPlanBuilder?.();
     if (id === 'calendar') window.loadCalendar?.();
     if (id === 'strength-tab') window.loadStrengthTab?.();
     if (id.startsWith('prefs')) window.loadPrefs?.(id);
