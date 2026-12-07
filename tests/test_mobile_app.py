@@ -268,8 +268,13 @@ class MobileAppTests(unittest.TestCase):
         # Rutan Status drivs av träningsstatusen (training-status.js → start.js).
         self.assertIn('data-tile="status"', tiles)
         self.assertIn('training-status.js?v=', html)
-        # Prognoskortet ligger under dagens pass.
+        # Prognoskortet ligger under dagens pass, och uthållighetskortet med graf över Yze.
         self.assertLess(home.index('id="st-pass"'), home.index('id="st-goal"'))
+        self.assertIn('start-endurance.js?v=', html)
+        self.assertIn('start-endurance.css?v=', html)
+        self.assertLess(home.index('id="st-goal"'), home.index('id="st-endurance"'))
+        self.assertLess(home.index('id="st-endurance"'), home.index('id="st-chat"'))
+        self.assertIn('id="st-endurance-viz"', home)
 
     def test_tiles_open_their_own_pages_under_start(self):
         # Sömn, Status och Stress öppnar egna korta sidor, inte långa översikter.
