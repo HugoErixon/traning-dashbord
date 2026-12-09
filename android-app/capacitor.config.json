@@ -1,0 +1,20 @@
+{
+  "appId": "com.trainyze.app",
+  "appName": "Trainyze",
+  "webDir": "www",
+  "server": {
+    "url": "https://trainyze.com/app/",
+    "cleartext": false,
+    "errorPath": "offline.html"
+  },
+  "android": {
+    "backgroundColor": "#0A1220",
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "disable"
+    }
+  }
+}
