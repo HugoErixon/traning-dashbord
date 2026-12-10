@@ -9830,6 +9830,14 @@ def _season_weeks(user_id, rebuild=False, peak_km=None):
     if weeks and any(w['recovery'] and current <= w['week'] <= current + 1 for w in weeks):
         actual, _ = _running_km_by_week(user_id, plan_calendar.plan_monday(current - 3))
         season_plan.fit_recovery(weeks, actual, current)
+    if weeks:
+        # Belastningen just nu justerar innevarande och nästa vecka.
+        try:
+            status = _training_status(user_id, datetime.now(LOCAL_TZ).date())
+            actual, _ = _running_km_by_week(user_id, plan_calendar.plan_monday(current - 3))
+            season_plan.fit_load(weeks, status, actual, current)
+        except Exception as exc:
+            print('season load fit:', exc)
     return weeks, {'params': params, 'target': target, 'vdot': info.get('vdot'), 'raceName': name}
 
 
@@ -10056,10 +10064,12 @@ def _training_preview(user_id, count, start, today, style=None, skeleton=False):
         frame = {**frame, 'indexInPhase': index}
         from_dow = today.weekday() if week == current else 0
         goal_zones = (info.get('goal') or {}).get('paces') if phase in ('sharpen', 'taper', 'race') else None
+        options = (plan_builder.engine_options(setup, frame) if setup
+                   else plan_styles.engine_options(style, frame))
+        if frame.get('qualityCap') is not None:
+            options['quality'] = min(options.get('quality') or frame['qualityCap'], frame['qualityCap'])
         built = training_engine.build_week(frame, zones, profile, distance, hr,
-                                            goal_zones, from_dow, race_day.weekday(), label,
-                                            **(plan_builder.engine_options(setup, frame) if setup
-                                               else plan_styles.engine_options(style, frame)))
+                                            goal_zones, from_dow, race_day.weekday(), label, **options)
         monday = plan_calendar.plan_monday(week)
         sessions = [{**s, 'date': (monday + timedelta(days=s['dow'])).isoformat()}
                     for s in built['sessions']]
@@ -10071,6 +10081,7 @@ def _training_preview(user_id, count, start, today, style=None, skeleton=False):
             'indexInPhase': index, 'phaseWeeks': phase_counts[phase], 'phaseWeekNumber': index + 1,
             'recovery': frame.get('recovery', False), 'targetKm': frame['targetKm'],
             'longRunKm': frame['longRunKm'], 'sessions': sessions,
+            'loadNote': frame.get('loadNote'), 'loadAdjust': frame.get('loadAdjust'),
             'summary': built['summary'], 'checks': built['checks'],
             'existing': {'planned': 0, 'kept': 0},
         })
@@ -10537,44 +10548,46 @@ def physiology_view():
         return _server_error(exc, 'physiology.failed', message='Fysiologin kunde inte räknas.')
 
 
+def _training_status(user_id, today):
+    """Trainyzes träningsstatus (training_status.assess) från lagrad historik."""
+    since = today - timedelta(days=41)
+    activities = _training_activities(user_id, since, today)
+    if not activities:
+        activities = [{'date': row.get('startTimeLocal'), 'raw': row}
+                      for row in _strava_history(_username_for(user_id), allow_fetch=False)]
+    bounds = (user_id, since.isoformat(), today.isoformat())
+    with db() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute('''SELECT date, lactate_pace, vo2max FROM metric_history
+                WHERE user_id=%s AND date BETWEEN %s AND %s''', bounds)
+            metrics = cur.fetchall()
+            cur.execute('''SELECT date, hrv_avg, resting_hr FROM health_history
+                WHERE user_id=%s AND date BETWEEN %s AND %s''', bounds)
+            health = cur.fetchall()
+    target = _season_target(user_id)
+    taper = False
+    if target and target['raceDate'] >= today:
+        weeks_left = plan_calendar.plan_week(target['raceDate']) - plan_calendar.plan_week(today)
+        taper = weeks_left <= season_plan.PHASE_LENGTHS[target['distance']]['taper']
+    cached = get_cache(RACE_PREDICTION_CACHE_KEY, user_id)
+    stored = cached[0] if cached and isinstance(cached[0], dict) else {}
+    payload = stored.get('payload')
+    forecast = (payload or {}).get('history') or []
+    if not forecast:
+        fit = _compute_trainyze_fitness(user_id, today)
+        fit_rows = [
+            {'date': h['date'], 'lactate_pace': h['thresholdPaceSec'], 'vo2max': h['vo2max']}
+            for h in (fit.get('history') or [])
+        ]
+        if fit_rows:
+            metrics = fit_rows + list(metrics)
+    return training_status.assess(activities, metrics, health, today, taper=taper, forecast=forecast)
+
+
 @app.get('/api/training-status')
 def training_status_view():
     try:
-        user_id = uid()
-        today = datetime.now(LOCAL_TZ).date()
-        since = today - timedelta(days=41)
-        activities = _training_activities(user_id, since, today)
-        if not activities:
-            activities = [{'date': row.get('startTimeLocal'), 'raw': row}
-                          for row in _strava_history(_username_for(user_id), allow_fetch=False)]
-        bounds = (user_id, since.isoformat(), today.isoformat())
-        with db() as conn:
-            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-                cur.execute('''SELECT date, lactate_pace, vo2max FROM metric_history
-                    WHERE user_id=%s AND date BETWEEN %s AND %s''', bounds)
-                metrics = cur.fetchall()
-                cur.execute('''SELECT date, hrv_avg, resting_hr FROM health_history
-                    WHERE user_id=%s AND date BETWEEN %s AND %s''', bounds)
-                health = cur.fetchall()
-        target = _season_target(user_id)
-        taper = False
-        if target and target['raceDate'] >= today:
-            weeks_left = plan_calendar.plan_week(target['raceDate']) - plan_calendar.plan_week(today)
-            taper = weeks_left <= season_plan.PHASE_LENGTHS[target['distance']]['taper']
-        cached = get_cache(RACE_PREDICTION_CACHE_KEY, user_id)
-        stored = cached[0] if cached and isinstance(cached[0], dict) else {}
-        payload = stored.get('payload')
-        forecast = (payload or {}).get('history') or []
-        if not forecast:
-            fit = _compute_trainyze_fitness(user_id, today)
-            fit_rows = [
-                {'date': h['date'], 'lactate_pace': h['thresholdPaceSec'], 'vo2max': h['vo2max']}
-                for h in (fit.get('history') or [])
-            ]
-            if fit_rows:
-                metrics = fit_rows + list(metrics)
-        return jsonify(training_status.assess(activities, metrics, health, today,
-                                              taper=taper, forecast=forecast))
+        return jsonify(_training_status(uid(), datetime.now(LOCAL_TZ).date()))
     except Exception as exc:
         return _server_error(exc, 'training_status.failed', message='Träningsstatusen kunde inte räknas.')
 
@@ -12172,6 +12185,7 @@ def today_view():
         'dataQuality': decision.get('dataQuality'),
         'session': decision.get('session'),
         'proposedChange': decision.get('proposedChange'),
+        'option': decision.get('option'),
         'readiness': readiness,
         'checkin': adaptive.get('checkin') or {},
         'decisionId': adaptive.get('decisionId'),
@@ -13405,7 +13419,7 @@ def _asset_version():
                  'app/app.js', 'app/styles.css', 'app/ambient-fibers.js',
                  'app/language.js', 'app/locales/en.json',
                  'app/runner-profile.js', 'app/runner-profile.css',
-                 'app/kropp.js', 'app/kropp.css', 'app/traning.js', 'app/traning.css', 'app/morgon.js', 'app/morgon.css',
+                 'app/kropp.js', 'app/kropp.css', 'app/traning.js', 'app/traning.css', 'app/morgon.js', 'app/morgon.css', 'app/morgon-besked.js', 'app/morgon-besked.css',
                  'app/start.js', 'app/start.css', 'app/start-detalj.js', 'app/start-detalj.css', 'app/prognos.js', 'app/prognos.css', 'app/training-status.js', 'app/training-status.css',
                  'app/integrations.js', 'app/integrations.css', 'app/start-endurance.js', 'app/start-endurance.css',
                  'app/intro.css', 'app/manifest.json', 'app/halsa.js', 'app/halsa.css', 'app/lopning.js', 'app/lopning.css', 'app/plan-rum.js', 'app/plan-rum.css', 'app/planbyggare.js', 'app/planbyggare.css', 'app/skal.js', 'app/skal.css', 'app/kalender.js', 'app/kalender.css', 'app/planflytt.js', 'app/planflytt.css', 'app/tabort.js', 'app/tabort.css', 'app/snabbdata.js', 'app/varv.js', 'app/varv.css', 'app/halsa-rum.js', 'app/halsa-rum.css', 'app/nutrition.js', 'app/nutrition.css', 'app/chatt.js', 'app/chatt.css', 'app/styrka.js', 'app/styrka.css', 'app/installningar.js', 'app/installningar.css', 'app/min-sida.js', 'app/min-sida.css', 'app/profil.js', 'app/profil.css', 'app/passnamn.js', 'app/passnamn.css', 'app/nytt-pass.js', 'app/nytt-pass.css'):

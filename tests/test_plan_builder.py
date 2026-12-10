@@ -109,6 +109,35 @@ class EngineTests(unittest.TestCase):
         kinds = plan_builder.engine_options(s, {'targetKm': 60, 'phase': 'base'})['kinds']
         self.assertTrue(all(k.startswith('subt') for k in kinds))
 
+    def week_for(self, days, km):
+        s = plan_builder.normalize(setup(days=days, qualityDays=[1, 3]), TODAY)
+        frame = {**self.frame(), 'targetKm': km}
+        week = training_engine.build_week(frame, vdot.paces(54), plan_builder.profile_for(s, {}), 'half',
+                                          **plan_builder.engine_options(s, frame))
+        return week, {x['dow'] for x in week['sessions'] if x['type'] != 'lift'}
+
+    def test_all_days_available_does_not_fill_every_day(self):
+        week, runs = self.week_for([0, 1, 2, 3, 4, 5, 6], 40)
+        self.assertEqual(len(runs), 5)
+        self.assertIn(6, runs)
+        self.assertLessEqual({1, 3}, runs)
+        # Ingen lucka direkt i följd: vilodagarna sprids ut.
+        self.assertLessEqual(training_engine._longest_streak(runs), 3)
+
+    def test_high_volume_uses_all_days(self):
+        _, runs = self.week_for([0, 1, 2, 3, 4, 5, 6], 75)
+        self.assertEqual(len(runs), 7)
+
+    def test_run_days_follow_volume(self):
+        self.assertEqual(plan_builder.run_days_for(18), 3)
+        self.assertEqual(plan_builder.run_days_for(18, quality=2), 4)
+        self.assertEqual(plan_builder.run_days_for(60), 6)
+        self.assertEqual(plan_builder.run_days_for(90), 7)
+
+    def test_fewer_chosen_days_than_needed_keeps_the_choice(self):
+        _, runs = self.week_for([1, 3, 5, 6], 60)
+        self.assertEqual(runs, {1, 3, 5, 6})
+
 
 if __name__ == '__main__':
     unittest.main()

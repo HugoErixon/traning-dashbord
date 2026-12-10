@@ -160,6 +160,10 @@
           <button class="mo-secondary" type="button" data-mo="back">Tillbaka</button>
           <button class="mo-primary" type="button" data-mo="save">Spara incheckningen</button>
         </div>`;
+    } else if (window.morningVerdict && today?.action) {
+      // Beskedet efter incheckningen: träna som vanligt eller inte (morgon-besked.js).
+      root.innerHTML = window.morningVerdict.html(today);
+      window.morningVerdict.bind(root, today, refreshPlan);
     } else {
       root.innerHTML = appMarkup`<div class="mo-check" aria-hidden="true">✓</div>
         <h3 id="mo-step-title" tabindex="-1">Du har checkat in</h3>
@@ -167,6 +171,17 @@
         <button class="mo-secondary" type="button" data-mo="edit">Ändra mina svar</button>`;
     }
     if (focus) $('mo-step-title').focus({ preventScroll: true });
+  }
+
+  // Efter en flytt från beskedet: dagens pass i kortet ovanför ska stämma.
+  async function refreshPlan() {
+    const { week, dow } = getISOWeekInfo();
+    try {
+      const plan = await getJson('/api/plan');
+      sessions = plan?.sessions?.filter(s => s.week === week && s.dow === dow &&
+        s.status === 'planned' && s.type !== 'rest') ?? sessions;
+    } catch { /* kortet behåller det det visade */ }
+    renderPlan();
   }
 
   const weatherButton = $('mo-weather-enable');

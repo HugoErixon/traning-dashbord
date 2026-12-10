@@ -382,15 +382,46 @@ def place_quality(days, long_day, count):
     return sorted(best)
 
 
+def _longest_streak(run_days):
+    """Längsta följd av löpdagar i rad, runt veckoskiftet."""
+    if len(run_days) >= 7:
+        return 7
+    best = 0
+    for d in run_days:
+        if (d - 1) % 7 in run_days:
+            continue
+        n = 0
+        while (d + n) % 7 in run_days:
+            n += 1
+        best = max(best, n)
+    return best
+
+
+def _trim_easy_days(easy_days, taken, long_day, max_days):
+    """Släpp lugna dagar tills veckan har `max_days` löpdagar. Den dag tas bort
+    som ger kortast följd av löpdagar i rad; vid lika först dagen efter
+    långpasset, sedan en dag efter ett hårt pass."""
+    easy_days = list(easy_days)
+    while easy_days and len(taken) + len(easy_days) > max_days:
+        def cost(d):
+            rest = set(taken) | (set(easy_days) - {d})
+            return (_longest_streak(rest), long_day is None or (d - 1) % 7 != long_day,
+                    (d - 1) % 7 not in taken, -d)
+        easy_days.remove(min(easy_days, key=cost))
+    return easy_days
+
+
 def build_week(frame, zones, profile=None, distance='half', lthr=None, goal_zones=None,
                from_dow=0, race_dow=6, race_label=None, quality=None, kinds=None, min_easy=None,
-               quality_days=None):
+               quality_days=None, max_run_days=None):
     """Alla pass i en vecka. `frame` är en vecka från season_plan.build().
 
     `quality` och `kinds` kommer från ett valt upplägg (plan_styles): antal
     kvalitetspass och vilka, och `min_easy` det kortaste lugna passet. Utan dem
     styr löparprofilens nivå. `quality_days` (planbyggaren) är de dagar löparen
-    kan köra kvalitet; kvalitetspassen läggs bara där.
+    kan köra kvalitet; kvalitetspassen läggs bara där. `max_run_days`
+    (planbyggaren) är hur många av löpdagarna veckan behöver: valda dagar är
+    dagar löparen *kan* springa, inte dagar som måste fyllas.
 
     Returnerar {'sessions': [...], 'summary': {...}, 'checks': [...]}.
     Dagar före `from_dow` planeras inte (pågående vecka)."""
@@ -483,6 +514,8 @@ def build_week(frame, zones, profile=None, distance='half', lthr=None, goal_zone
     # Lätta dagar fyller resten.
     taken = {s['dow'] for s in sessions}
     easy_days = [d for d in days if d not in taken]
+    if max_run_days is not None and phase != 'race':
+        easy_days = _trim_easy_days(easy_days, taken, long_day, max(len(taken), int(max_run_days)))
     remaining = max(0.0, target - used_km)
     if min_easy is None:
         min_easy = MIN_EASY_KM_SHORT if level in ('competitive', 'experienced') else MIN_EASY_KM

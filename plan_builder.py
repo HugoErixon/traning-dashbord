@@ -203,6 +203,20 @@ def profile_for(setup, athlete):
             'sessionsPerWeek': len(days)}
 
 
+# Hur många löppass en vecka behöver vid en viss volym (km/vecka). Valda
+# löpdagar är tillgänglighet: under ~22 km räcker tre pass, över ~70 km används
+# alla sju. Färre men längre lugna pass är bättre än många korta när
+# volymen är låg (Daniels: lugna pass ≥ 30 min).
+RUN_DAYS_BY_KM = ((22, 3), (35, 4), (50, 5), (70, 6))
+
+
+def run_days_for(target_km, quality=1):
+    km = float(target_km or 0)
+    days = next((n for limit, n in RUN_DAYS_BY_KM if km < limit), 7)
+    # Kvalitetspassen och långpasset behöver minst en lugn dag till.
+    return max(days, int(quality) + 2)
+
+
 def engine_options(setup, frame):
     """Argument till training_engine.build_week() för en säsongsvecka."""
     style = plan_styles.STYLES[style_for(setup)]
@@ -211,6 +225,9 @@ def engine_options(setup, frame):
     options = {'quality': quality, 'kinds': (style['kinds'] or {}).get(frame['phase'])}
     if setup.get('qualityDays'):
         options['quality_days'] = list(setup['qualityDays'])
-    if len(setup['days']) >= 6:
+    runs = run_days_for(frame.get('targetKm'), quality)
+    if runs < len(setup['days']):
+        options['max_run_days'] = runs
+    elif len(setup['days']) >= 6:
         options['min_easy'] = 3.0
     return options

@@ -247,9 +247,9 @@
     const longs = st.days.map(d => chip(DAYS()[d], `data-pb-long="${d}"`, st.longRunDay === d)).join('');
     return appMarkup`<section class="pb-step">
         <h3>När kan du springa?</h3>
-        <label class="pb-label">Löpdagar</label>
+        <label class="pb-label">Dagar du kan springa</label>
         <div class="pb-chips pb-chips-7">${days}</div>
-        <p class="pb-hint">${appText`${st.days.length} löpdagar i veckan.`} ${st.days.length < 3 ? appText('Tre dagar eller fler ger en jämnare uppbyggnad.') : ''}</p>
+        <p class="pb-hint">${appText`${st.days.length} dagar valda. Trainyze använder så många som veckans volym behöver, inte alltid alla.`} ${st.days.length < 3 ? appText('Tre dagar eller fler ger en jämnare uppbyggnad.') : ''}</p>
         <label class="pb-label">Långpassdag</label>
         <div class="pb-chips pb-chips-wrap">${longs}</div>
         <p class="pb-hint">Långpasset är veckans längsta lugna pass. Lägg det där du har mest tid.</p>

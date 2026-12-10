@@ -275,6 +275,7 @@
         <strong>Vecka ${esc(w.isoWeek || w.week)} · ${esc(w.phaseLabel || w.phase || '')}</strong>
         <span>${esc(shortDate(w.monday))}${w.recovery ? appText(' · Avlastning') : ''}</span>
       </div>
+      ${w.loadNote ? `<p class="tr-week-load">${esc(w.loadNote)}</p>` : ''}
       ${summaryChips ? `<div class="tr-week-summary">${summaryChips}</div>` : ''}
       <div class="tr-days">${sessionsHtml}</div>
       ${checksHtml}`;

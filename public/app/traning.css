@@ -656,3 +656,14 @@
 .tr-adapt { margin: 0 0 12px; padding: 10px 12px; border-radius: var(--radius-lg, 14px); background: var(--bg3);
   font-size: 12px; line-height: 1.45; color: var(--muted2); }
 .tr-adapt strong { color: var(--text); }
+
+/* Belastningen justerade veckan (season_plan.fit_load). */
+.tr-week-load {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(245, 180, 80, 0.10);
+  border: 1px solid rgba(245, 180, 80, 0.28);
+  font-size: 13px;
+  line-height: 1.4;
+}
