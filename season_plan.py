@@ -296,6 +296,63 @@ def fit_recovery(weeks, actual_km, current_week):
     return weeks
 
 
+# Belastningen styr de närmaste veckorna (training_status.assess, Trainyzes egen
+# belastning från tid och puls). Rampen frystes när säsongen skapades; den vet
+# inte om löparen just nu är överbelastad eller kommer tillbaka efter ett uppehåll.
+LOAD_CUT = {'overreaching': 0.80, 'strained': 0.90}
+RETURN_GROWTH = 1.10
+LOAD_PHASES = ('base', 'specific', 'sharpen')
+
+
+def fit_load(weeks, status, actual_km, current_week):
+    """Anpassa innevarande och nästa vecka efter träningsstatusen.
+
+    * Mycket hög belastning med sämre återhämtning (`overreaching`): 20 %
+      lägre volym och högst ett kvalitetspass. Avvikande HRV eller vilopuls
+      (`strained`): 10 % lägre och högst ett kvalitetspass.
+    * Kraftigt ökad belastning (`building`): nästa vecka ökar inte mer,
+      den ligger kvar på innevarande veckas nivå.
+    * Efter lättare veckor (`recovery`, `detraining`): högst 10 % över snittet
+      av de tre senaste veckorna, så att planen inte hoppar rakt upp på rampen.
+
+    Bara faserna med uppbyggnad påverkas; nedtrappning och loppvecka är redan
+    lätta. `status` är {'state': ...} från training_status.assess."""
+    state = (status or {}).get('state')
+    by_week = {w['week']: w for w in weeks}
+    for week in (current_week, current_week + 1):
+        w = by_week.get(week)
+        if not w or w.get('phase') not in LOAD_PHASES:
+            continue
+        before = w['targetKm']
+        if state in LOAD_CUT:
+            factor = LOAD_CUT[state]
+            w['targetKm'] = int(round(before * factor))
+            w['longRunKm'] = round(min(w['longRunKm'], w['longRunKm'] * factor + 1), 1)
+            w['qualityCap'] = 1
+            pct = round((1 - factor) * 100)
+            w['loadNote'] = (f'Mycket hög belastning och sämre återhämtning: {pct} % lägre volym och ett kvalitetspass.'
+                             if state == 'overreaching' else
+                             f'HRV eller vilopuls avviker från din baslinje: {pct} % lägre volym och ett kvalitetspass.')
+        elif (state == 'building' and week == current_week + 1 and current_week in by_week
+              and not by_week[current_week].get('recovery')):
+            hold = by_week[current_week]['targetKm']
+            if before > hold:
+                w['targetKm'] = hold
+                w['loadNote'] = f'Belastningen har redan ökat mycket. Veckan ligger kvar på {hold} km.'
+        elif state in ('recovery', 'detraining') and not w.get('recovery'):
+            recent = [actual_km.get(n, 0) or 0 for n in range(current_week - 3, current_week)]
+            average = sum(recent) / len(recent)
+            cap = int(round(max(10, average * RETURN_GROWTH)))
+            if cap < before:
+                w['targetKm'] = cap
+                w['longRunKm'] = round(min(w['longRunKm'], cap * 0.30), 1)
+                w['loadNote'] = (f'Efter några lättare veckor: högst 10 % över ditt snitt '
+                                 f'({int(round(average))} km).')
+        if w['targetKm'] != before:
+            w['loadAdjust'] = {'state': state, 'fromKm': before}
+    return weeks
+
+
 def week_status(target_km, actual_km, planned_km, is_past, is_current):
     """How a week went (or is going) against its target."""
     if not target_km:

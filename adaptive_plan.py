@@ -171,6 +171,7 @@ def evaluate(snapshot, today=None):
     score = sum(s['weight'] for s in signals)
     reasons = [s['reason'] for s in sorted(signals, key=lambda item: item['weight'])[:4]]
     warnings = []
+    option = None
 
     if illness:
         action = 'rest'
@@ -189,7 +190,10 @@ def evaluate(snapshot, today=None):
     else:
         kind = str(session.get('kind') or session.get('type') or '').lower()
         is_quality = kind in QUALITY_KINDS or bool(session.get('is_quality'))
-        if is_quality and (strong or len(negatives) >= 3):
+        # HRV och vilopuls är kroppens egna mått. Pekar ett av dem nedåt samtidigt
+        # som en annan signal gör det, flyttas kvaliteten hellre än körs halvhjärtat.
+        physio = [s for s in negatives if s['key'] in ('hrv', 'resting_hr')]
+        if is_quality and (strong or len(negatives) >= 3 or (physio and len(negatives) >= 2)):
             action = 'reschedule'
             headline = f'Flytta {session.get("title") or "kvalitetspasset"}'
             detail = 'Flera oberoende signaler pekar nedåt. Flytta kvaliteten ett dygn och håll dagens aktivitet lätt.'
@@ -197,6 +201,13 @@ def evaluate(snapshot, today=None):
             action = 'reduce'
             headline = f'Gör {session.get("title") or "passet"} lättare'
             detail = 'Behåll vanan men minska dosen. Undvik att jaga planerade farter när kroppen svarar sämre.'
+        elif is_quality and physio:
+            # En ensam avvikelse välter inte planen, men atleten får valet.
+            action = 'keep'
+            option = 'easy_swap'
+            headline = f'Kör {session.get("title") or "dagens pass"}, men känn efter'
+            detail = ('En signal avviker men resten ser bra ut. Kör passet om uppvärmningen känns bra. '
+                      'Annars kan du köra lugnt i dag och flytta kvaliteten.')
         else:
             action = 'keep'
             headline = f'Kör {session.get("title") or "dagens pass"} enligt plan'
@@ -232,6 +243,10 @@ def evaluate(snapshot, today=None):
         'score': score, 'confidence': quality['level'], 'dataQuality': quality,
         'reasons': reasons, 'warnings': warnings, 'signals': signals,
         'session': session, 'proposedChange': proposed,
+        # Kvalitet som kan bytas mot ett lugnt pass i dag (morgonbriefen).
+        'option': 'easy_swap' if action in ('reschedule', 'reduce') and session
+                  and (str(session.get('kind') or '').lower() in QUALITY_KINDS or session.get('is_quality'))
+                  else option,
     }
 
 
