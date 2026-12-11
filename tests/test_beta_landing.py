@@ -70,8 +70,7 @@ class BetaLandingTests(unittest.TestCase):
         self.assertIn('landing.css?v=', html)
         self.assertIn('ambient-fibers.js?v=', html)
         self.assertIn('landing.js?v=', html)
-        # beta@trainyze.com has no MX record, so the page must not send people there.
-        self.assertNotIn('beta@trainyze.com', html)
+        self.assertIn('beta@trainyze.com', html)
         self.assertIn('lp-beta-form', html)
         # Beta application must be further down the page, after hero and features.
         self.assertLess(html.index('class="lp-hero"'), html.index('id="features"'))

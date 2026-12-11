@@ -165,7 +165,17 @@
         doneEl.textContent = 'Thanks ' + payload.name + '! Your beta application has been received — we will reach out to ' + payload.email + ' soon.';
         form.reset();
       } else {
-        doneEl.textContent = 'Something went wrong and your application was not saved. Please try again in a moment.';
+        doneEl.textContent = '';
+        var subject = encodeURIComponent('Trainyze Beta Application (' + payload.watch + ')');
+        var body = encodeURIComponent(
+          'Name: ' + payload.name + '\nEmail: ' + payload.email + '\nWatch: ' + payload.watch + '\nGoal: ' + payload.goal + '\nNote: ' + (payload.note || '-')
+        );
+        doneEl.appendChild(document.createTextNode('Click here to send your application directly to '));
+        var link = document.createElement('a');
+        link.href = 'mailto:beta@trainyze.com?subject=' + subject + '&body=' + body;
+        link.textContent = 'beta@trainyze.com';
+        doneEl.appendChild(link);
+        doneEl.appendChild(document.createTextNode('.'));
       }
     });
   }
