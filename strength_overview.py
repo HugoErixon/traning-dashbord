@@ -260,10 +260,76 @@ def overview(entries, today, days=90, session_titles=None):
         'weeks': weeks,
         'exercises': exercises,
         'records': sorted(records, key=lambda r: r['date'], reverse=True)[:8],
+        'index': strength_index(exercises, today, days),
         'sessions': recent,
         'exerciseNames': [names[k] for k in frequent],
         'last': last_performance(entries, before=today.isoformat()),
         'aliases': alias_map(),
+    }
+
+
+# Basövningarna som visas först under styrkeutvecklingen när de finns.
+KEY_LIFTS = ('Knäböj', 'Marklyft', 'Bänkpress')
+
+
+def _change(now, before):
+    return round((now / before - 1) * 100, 1) if now and before else None
+
+
+def strength_index(exercises, today, days):
+    """Styrkeutvecklingen i perioden: hur mycket starkare du är än i början.
+
+    Varje lyft med minst två pass med vikt i perioden jämförs med sitt eget
+    första e1RM i perioden. Veckans index är medianen av lyftens senaste
+    kvot, så att en övning som bytt variant (samma namn, annan maskin) inte
+    drar med sig hela kurvan. Lyft som inte har börjat än räknas inte."""
+    lifts = []
+    for ex in exercises:
+        scored = [p for p in ex.get('series') or [] if p.get('e1rm')]
+        if len(scored) >= 2:
+            lifts.append((ex, scored))
+    if not lifts:
+        return None
+
+    start = min(scored[0]['t'] for _, scored in lifts)
+    week = date.fromisoformat(start)
+    week -= timedelta(days=week.weekday())
+    monday = today - timedelta(days=today.weekday())
+    points = []
+    while week <= monday:
+        end = (week + timedelta(days=6)).isoformat()
+        ratios = []
+        for _, scored in lifts:
+            upto = [p for p in scored if p['t'] <= end]
+            if upto:
+                ratios.append(upto[-1]['e1rm'] / scored[0]['e1rm'])
+        if ratios:
+            ratios.sort()
+            mid = len(ratios) // 2
+            median = ratios[mid] if len(ratios) % 2 else (ratios[mid - 1] + ratios[mid]) / 2
+            points.append({'weekStart': week.isoformat(), 'change': round((median - 1) * 100, 1),
+                           'lifts': len(ratios)})
+        week += timedelta(days=7)
+
+    def lift_summary(ex, scored):
+        last, prev = scored[-1], scored[-2]
+        return {'exercise': ex['exercise'], 'current': last['e1rm'], 'date': last['t'],
+                'change': _change(last['e1rm'], scored[0]['e1rm']),
+                'recent': _change(last['e1rm'], prev['e1rm'])}
+
+    by_name = {ex['exercise']: (ex, scored) for ex, scored in lifts}
+    key = [by_name[name] for name in KEY_LIFTS if name in by_name]
+    rest = sorted((item for item in lifts if item[0]['exercise'] not in KEY_LIFTS),
+                  key=lambda item: (len(item[1]), item[1][-1]['t']), reverse=True)
+    shown = (key + rest)[:3]
+    best = max(points, key=lambda p: p['change'])
+    return {
+        'days': days,
+        'change': points[-1]['change'],
+        'peak': best,
+        'lifts': len(lifts),
+        'weeks': points,
+        'keyLifts': [lift_summary(ex, scored) for ex, scored in shown],
     }
 
 

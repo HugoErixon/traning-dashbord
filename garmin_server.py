@@ -2,6 +2,7 @@ from flask import Flask, request, jsonify, send_from_directory, g as flask_g, se
 from garminconnect import Garmin
 from pathlib import Path
 from dotenv import dotenv_values
+from html import escape
 from urllib.parse import urlparse
 import base64
 import hmac
@@ -24,15 +25,30 @@ import os
 import yaml
 import re
 import strava_integration
+import intervals_integration
+import samsung_health_integration
+import plan_adjust
 import plan_calendar
 import season_plan
 import training_engine
+import plan_styles
+import plan_builder
+import pace_adapt
 import training_load as load_model
+import training_status
 import lab_tests
 import runner_profile
+from app_language import (
+    LANGUAGE_COOKIE, LANGUAGE_HEADER, app_language, catalog_script, english_push_body,
+    english_text, render_app_html, render_manifest, translate_api,
+)
 import niggles
 import strength_program
 import weekly_report
+import stress_model
+import recovery_model
+import fitness_metrics
+import endurance_score
 from plan_changes import PLAN_CHANGE_SCHEMA, InvalidPlanChange, validate_proposal
 from apscheduler.schedulers.background import BackgroundScheduler
 try:
@@ -56,6 +72,8 @@ from strength_progression import (
     recommendation_summary,
 )
 import session_analysis
+import activity_names
+import plan_add
 import treadmill
 import pace_progression
 import vdot as vdot_model
@@ -149,6 +167,14 @@ APP_TESTING = _as_bool(config.get('APP_TESTING'))
 # databas, t.ex. mobilappens beta på G3, sätter BACKGROUND_JOBS=false; annars
 # skulle varje synk och morgonnotis ske två gånger.
 BACKGROUND_JOBS = not APP_TESTING and _as_bool(config.get('BACKGROUND_JOBS', 'true'))
+# Premium (betalspärren). Det finns ingen betalning än: premium ges till
+# användar-id i PREMIUM_USERS (standard ägaren, 1). Betan på G3 sätter
+# PREMIUM_FOR_ALL=true så att alla testare ser premiumfunktionerna. Spärren
+# gäller i servern; appen visar bara ett låst läge.
+PREMIUM_FOR_ALL = _as_bool(config.get('PREMIUM_FOR_ALL'))
+PREMIUM_USERS = {int(part) for part in str(config.get('PREMIUM_USERS', '1')).split(',')
+                 if part.strip().isdigit()}
+PREMIUM_FEATURES = ('plan_edit',)
 SESSION_SECRET = str(config.get('SESSION_SECRET') or '').strip()
 if not SESSION_SECRET and APP_TESTING:
     SESSION_SECRET = 'test-session-secret-not-for-production'
@@ -842,6 +868,12 @@ STRAVA_CLIENT_SECRET = str(config.get('STRAVA_CLIENT_SECRET') or '').strip()
 STRAVA_REDIRECT_URI = str(config.get('STRAVA_REDIRECT_URI') or
                           f"{PUBLIC_BASE_URL.rstrip('/')}/strava/callback").strip()
 STRAVA_TOKEN_ROOT = Path(config.get('STRAVA_TOKEN_DIR') or (Path.home() / '.strava'))
+INTERVALS_CLIENT_ID = str(config.get('INTERVALS_CLIENT_ID') or '').strip()
+INTERVALS_CLIENT_SECRET = str(config.get('INTERVALS_CLIENT_SECRET') or '').strip()
+INTERVALS_REDIRECT_URI = str(config.get('INTERVALS_REDIRECT_URI') or
+                             f"{PUBLIC_BASE_URL.rstrip('/')}/intervals/callback").strip()
+INTERVALS_TOKEN_ROOT = Path(config.get('INTERVALS_TOKEN_DIR') or (Path.home() / '.intervals'))
+INTERVALS_WEBHOOK_SECRET = str(config.get('INTERVALS_WEBHOOK_SECRET') or '').strip()
 
 def uid():
     return getattr(flask_g, 'uid', 1)
@@ -882,27 +914,36 @@ WEATHER_LOCATION = config.get('WEATHER_LOCATION', 'Smögen')
 if not APP_TESTING and (len(WATER_TOKEN) < 16 or len(AC_BUTTON_TOKEN) < 16):
     logger.warning('Hardware API token is missing or too short', extra={'event': 'auth.weak_hardware_token'})
 
-def _send_verification_email(to_email, username, token):
+def _send_verification_email(to_email, username, token, language=None):
     """Skickar verifieringslänk via Resend. Returnerar True/False (loggar fel, kastar aldrig)."""
     if not RESEND_API_KEY:
         logger.error('Cannot send verification email: RESEND_API_KEY not configured',
                       extra={'event': 'mail.no_api_key'})
         return False
     link = f"{PUBLIC_BASE_URL.rstrip('/')}/api/verify-email?token={token}"
+    if language:
+        link += f'&app={language}'
+    username = escape(username)
+    english = language == 'en'
+    heading = f'Welcome to Trainyze, {username}!' if english else f'Välkommen till Trainyze, {username}!'
+    intro = ('Use the link below to verify your email address and activate your account.' if english
+             else 'Klicka på länken nedan för att verifiera din e-postadress och aktivera ditt konto:')
+    button = 'Verify email address' if english else 'Verifiera e-postadress'
+    expiry = ('This link is valid for 24 hours. If you did not create this account, you can ignore this email.'
+              if english else 'Länken är giltig i 24 timmar. Om du inte skapade det här kontot kan du ignorera mejlet.')
     html = f'''<div style="font-family:sans-serif;max-width:480px;margin:0 auto;">
-      <h2 style="color:#111;">Välkommen till Trainyze, {username}!</h2>
-      <p>Klicka på länken nedan för att verifiera din e-postadress och aktivera ditt konto:</p>
-      <p><a href="{link}" style="display:inline-block;background:#C8F135;color:#1a2200;
+      <h2 style="color:#111;">{heading}</h2>
+      <p>{intro}</p>
+      <p><a href="{escape(link)}" style="display:inline-block;background:#C8F135;color:#1a2200;
          padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:700;">
-         Verifiera e-postadress</a></p>
-      <p style="color:#666;font-size:13px;">Länken är giltig i 24 timmar. Om du inte skapade
-      det här kontot kan du ignorera mejlet.</p>
+         {button}</a></p>
+      <p style="color:#666;font-size:13px;">{expiry}</p>
     </div>'''
     try:
         r = requests.post(
             'https://api.resend.com/emails',
             headers={'Authorization': f'Bearer {RESEND_API_KEY}', 'Content-Type': 'application/json'},
-            json={'from': MAIL_FROM, 'to': [to_email], 'subject': 'Verifiera din e-postadress',
+            json={'from': MAIL_FROM, 'to': [to_email], 'subject': button,
                   'html': html},
             timeout=8,
         )
@@ -917,27 +958,35 @@ def _send_verification_email(to_email, username, token):
         return False
 
 
-def _send_password_reset_email(to_email, username, token):
+def _send_password_reset_email(to_email, username, token, language=None):
     """Skickar återställningslänk via Resend. Returnerar True/False (loggar fel, kastar aldrig)."""
     if not RESEND_API_KEY:
         logger.error('Cannot send password reset email: RESEND_API_KEY not configured',
                       extra={'event': 'mail.no_api_key'})
         return False
-    link = f"{PUBLIC_BASE_URL.rstrip('/')}/index.html?reset={token}"
+    path = '/app/' if language else '/index.html'
+    link = f"{PUBLIC_BASE_URL.rstrip('/')}{path}?reset={token}"
+    username = escape(username)
+    english = language == 'en'
+    heading = 'Reset your password' if english else 'Återställ ditt lösenord'
+    intro = (f'Hi {username}, use the link below to choose a new password.' if english
+             else f'Hej {username}, klicka på länken nedan för att välja ett nytt lösenord:')
+    button = 'Reset password' if english else 'Återställ lösenord'
+    expiry = ('This link is valid for 1 hour. If you did not request a reset, you can ignore this email.'
+              if english else 'Länken är giltig i 1 timme. Om du inte bad om detta kan du ignorera mejlet.')
     html = f'''<div style="font-family:sans-serif;max-width:480px;margin:0 auto;">
-      <h2 style="color:#111;">Återställ ditt lösenord</h2>
-      <p>Hej {username}, klicka på länken nedan för att välja ett nytt lösenord:</p>
-      <p><a href="{link}" style="display:inline-block;background:#C8F135;color:#1a2200;
+      <h2 style="color:#111;">{heading}</h2>
+      <p>{intro}</p>
+      <p><a href="{escape(link)}" style="display:inline-block;background:#C8F135;color:#1a2200;
          padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:700;">
-         Återställ lösenord</a></p>
-      <p style="color:#666;font-size:13px;">Länken är giltig i 1 timme. Om du inte bad om detta
-      kan du ignorera mejlet — ditt lösenord ändras inte.</p>
+         {button}</a></p>
+      <p style="color:#666;font-size:13px;">{expiry}</p>
     </div>'''
     try:
         r = requests.post(
             'https://api.resend.com/emails',
             headers={'Authorization': f'Bearer {RESEND_API_KEY}', 'Content-Type': 'application/json'},
-            json={'from': MAIL_FROM, 'to': [to_email], 'subject': 'Återställ ditt lösenord',
+            json={'from': MAIL_FROM, 'to': [to_email], 'subject': heading,
                   'html': html},
             timeout=8,
         )
@@ -1180,6 +1229,10 @@ def setup_db():
                 note TEXT NOT NULL DEFAULT '',
                 lang TEXT NOT NULL DEFAULT 'sv',
                 created_at DOUBLE PRECISION NOT NULL)''')
+            cur.execute('''CREATE TABLE IF NOT EXISTS intervals_oauth_states (
+                state_hash TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                created_at REAL NOT NULL)''')
         conn.commit()
     print('Databas: klar')
 
@@ -1242,6 +1295,16 @@ def migrate_db():
             except Exception as e:
                 print('migrate_db health_history stress_avg:', e)
             try:
+                # Pass som atleten har tagit bort ur Trainyze. Garmin har dem kvar,
+                # så synken hoppar över dem här i stället för att lägga in dem igen.
+                cur.execute('''CREATE TABLE IF NOT EXISTS deleted_activities (
+                    user_id INTEGER NOT NULL,
+                    activity_id BIGINT NOT NULL,
+                    deleted_at REAL,
+                    PRIMARY KEY (user_id, activity_id))''')
+            except Exception as e:
+                print('migrate_db deleted_activities:', e)
+            try:
                 # Ett omdöme per genomfört pass, skrivet av synken när passet
                 # först dyker upp — vad det kostade och när nästa kvalitetspass
                 # tidigast bör ligga. Se strain_analysis.session_verdict.
@@ -1274,6 +1337,8 @@ def migrate_db():
                 # Safari i stället för i hemskärmsappen.
                 cur.execute('''ALTER TABLE push_subscriptions
                     ADD COLUMN IF NOT EXISTS client TEXT NOT NULL DEFAULT 'web' ''')
+                cur.execute('''ALTER TABLE push_subscriptions
+                    ADD COLUMN IF NOT EXISTS language TEXT NOT NULL DEFAULT 'en' ''')
             except Exception as e:
                 print('migrate_db push_subscriptions:', e)
             try:
@@ -1283,7 +1348,9 @@ def migrate_db():
                 # bli samma tal som det live-räknade.
                 for column, kind in (('sleep_start', 'TEXT'), ('sleep_end', 'TEXT'),
                                      ('light_pct', 'INTEGER'), ('awake_pct', 'INTEGER'),
-                                     ('hrv_component', 'INTEGER')):
+                                     ('hrv_component', 'INTEGER'),
+                                     ('calories_total', 'INTEGER'), ('calories_active', 'INTEGER'),
+                                     ('calories_bmr', 'INTEGER')):
                     cur.execute(f'ALTER TABLE health_history ADD COLUMN IF NOT EXISTS {column} {kind}')
             except Exception as e:
                 print('migrate_db health_history sleep timing:', e)
@@ -1697,9 +1764,10 @@ def check_auth():
     if request.method == 'POST' and request.path == '/api/beta-signup':
         return
     if request.method == 'POST' and request.path in (
-        '/api/water', '/api/ac/button/off', '/api/ac/button/auto-on'
+        '/api/water', '/api/ac/button/off', '/api/ac/button/auto-on',
+        '/api/intervals/webhook',
     ):
-        return  # Hardware endpoints authenticate with separate, scoped tokens.
+        return  # Hardware/webhook endpoints authenticate with separate, scoped tokens.
     if request.path.startswith('/api/ai/agent/'):
         return  # G3-agenten verifieras med en separat, lång bearer-token i varje endpoint.
 
@@ -1739,17 +1807,27 @@ def secure_response(response):
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['X-Frame-Options'] = 'DENY'
     response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
-    response.headers['Permissions-Policy'] = 'camera=(), microphone=(), geolocation=(), payment=()'
+    geolocation = '(self)' if request.path in ('/app/', '/app/index.html') else '()'
+    response.headers['Permissions-Policy'] = f'camera=(), microphone=(), geolocation={geolocation}, payment=()'
     response.headers['Content-Security-Policy'] = (
         "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; "
         "script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-        "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://tile.openstreetmap.org; "
-        "connect-src 'self'; "
+        "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://tile.openstreetmap.org; "
+        "connect-src 'self' https://tiles.openfreemap.org https://api.open-meteo.com https://archive-api.open-meteo.com; "
         "form-action 'self'"
     )
     if request.path.startswith('/api/'):
         response.headers['Cache-Control'] = 'no-store'
-        response.headers['Vary'] = 'Cookie'
+        response.vary.update(('Cookie', LANGUAGE_HEADER))
+        mobile_language = request.headers.get(LANGUAGE_HEADER)
+        if mobile_language is not None and response.is_json:
+            language = app_language(mobile_language)
+            if language == 'en':
+                payload = response.get_json()
+                translated = translate_api(payload, request.path, response.status_code)
+                if translated != payload:
+                    response.set_data(app.json.dumps(translated))
+            response.headers['Content-Language'] = language
     elif request.path in (
         '/', '/index.html', '/landing.html', '/app.js', '/styles.css',
         '/landing.css', '/landing.js', '/ambient-fibers.js',
@@ -1812,6 +1890,7 @@ def auth_session():
         'stravaConfigured': _strava_configured(),
         'stravaConnected': _strava_connected(username),
         'stravaAthlete': _strava_profile(username).get('athleteName'),
+        'premium': _premium_status(user['id']),
         'csrfToken': _ensure_csrf_token(),
     })
 
@@ -1896,6 +1975,7 @@ def login():
         'stravaConfigured': _strava_configured(),
         'stravaConnected': _strava_connected(username),
         'stravaAthlete': _strava_profile(username).get('athleteName'),
+        'premium': _premium_status(user['id']),
         'csrfToken': csrf_token,
     })
 
@@ -1933,7 +2013,8 @@ def register():
         return _api_error('invalid_registration', str(e), 400)
 
     refresh_users()
-    sent = _send_verification_email(email, username, token)
+    language = request.headers.get(LANGUAGE_HEADER)
+    sent = _send_verification_email(email, username, token, app_language(language) if language is not None else None)
     logger.info('User registered', extra={
         'event': 'auth.registered', 'request_id': _request_id(),
         'user_id': new_id, 'mail_sent': sent,
@@ -1954,13 +2035,22 @@ def verify_email():
     if username:
         refresh_users()
     ok = bool(username)
+    mobile = request.args.get('app') in ('en', 'sv')
+    language = request.args['app'] if mobile else 'sv'
     title = 'E-post verifierad' if ok else 'Länken är ogiltig eller har gått ut'
     body = (
-        f'Ditt konto <strong>{username}</strong> är nu aktiverat. Du kan logga in.'
+        f'Ditt konto <strong>{escape(username)}</strong> är nu aktiverat. Du kan logga in.'
         if ok else
         'Länken har redan använts, gått ut, eller är felaktig. Registrera dig igen om det behövs.'
     )
-    html = f'''<!doctype html><html lang="sv"><head><meta charset="utf-8">
+    link_text = 'Gå till Trainyze'
+    if language == 'en':
+        title = 'Email verified' if ok else 'This link is invalid or has expired'
+        body = (f'Your account <strong>{escape(username)}</strong> is active. You can now log in.'
+                if ok else 'This link has already been used, has expired or is invalid. Register again if needed.')
+        link_text = 'Open Trainyze'
+    destination = PUBLIC_BASE_URL.rstrip('/') + ('/app/' if mobile else '/')
+    html = f'''<!doctype html><html lang="{language}"><head><meta charset="utf-8">
       <title>{title}</title>
       <style>body{{font-family:sans-serif;background:#0D0F14;color:#E5E7EB;
         display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;}}
@@ -1968,7 +2058,7 @@ def verify_email():
         padding:32px;max-width:420px;text-align:center;}}
         a{{color:#C8F135;}}</style></head>
       <body><div class="card"><h2>{title}</h2><p>{body}</p>
-      <p><a href="{PUBLIC_BASE_URL}">Gå till Trainyze</a></p></div></body></html>'''
+      <p><a href="{escape(destination)}">{link_text}</a></p></div></body></html>'''
     return html, 200 if ok else 400
 
 
@@ -2064,7 +2154,8 @@ def forgot_password():
     result = USER_STORE.create_password_reset_token(email)
     if result:
         username, token = result
-        sent = _send_password_reset_email(email, username, token)
+        language = request.headers.get(LANGUAGE_HEADER)
+        sent = _send_password_reset_email(email, username, token, app_language(language) if language is not None else None)
         logger.info('Password reset requested', extra={
             'event': 'auth.password_reset_requested', 'request_id': _request_id(), 'mail_sent': sent,
         })
@@ -3113,19 +3204,451 @@ def strava_disconnect():
     return jsonify({'ok': True, 'connected': False})
 
 
+# --- Intervals.icu-koppling (OAuth 2.0, personlig API-nyckel och webhooks) ---
+INTERVALS_STATE_TTL_SECONDS = 10 * 60
+INTERVALS_HISTORY_KEY = 'intervals:history:v1'
+INTERVALS_HISTORY_DAYS = 365
+INTERVALS_HISTORY_TTL = 15 * 60
+_TESTING_INTERVALS_STATES = {}
+
+
+def _intervals_configured():
+    return bool(INTERVALS_CLIENT_ID and INTERVALS_CLIENT_SECRET and INTERVALS_REDIRECT_URI)
+
+
+def _intervals_token_path(username):
+    return INTERVALS_TOKEN_ROOT / f'{username}.json'
+
+
+def _read_intervals_tokens(username):
+    try:
+        payload = json.loads(_intervals_token_path(username).read_text(encoding='utf-8'))
+        return payload if isinstance(payload, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _save_intervals_tokens(username, payload):
+    INTERVALS_TOKEN_ROOT.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path = _intervals_token_path(username)
+    temporary = path.with_suffix('.tmp')
+    temporary.write_text(json.dumps(payload), encoding='utf-8')
+    temporary.chmod(0o600)
+    temporary.replace(path)
+
+
+def _intervals_connected(username):
+    payload = _read_intervals_tokens(username)
+    return bool(payload and (payload.get('access_token') or payload.get('api_key')))
+
+
+def _intervals_profile(username):
+    payload = _read_intervals_tokens(username) or {}
+    athlete = payload.get('athlete') or {}
+    mode = 'api_key' if payload.get('api_key') else ('oauth' if payload.get('access_token') else None)
+    return {
+        'connected': bool(mode),
+        'mode': mode,
+        'athleteId': athlete.get('id') or payload.get('athlete_id'),
+        'athleteName': athlete.get('name') or None,
+        'scope': payload.get('scope') or '',
+    }
+
+
+def _intervals_auth(username):
+    payload = _read_intervals_tokens(username)
+    if not payload or not (payload.get('access_token') or payload.get('api_key')):
+        raise intervals_integration.IntervalsError('Intervals.icu är inte anslutet.')
+    athlete = payload.get('athlete') or {}
+    athlete_id = str(athlete.get('id') or payload.get('athlete_id') or '0')
+    return payload, athlete_id
+
+
+def _create_intervals_state(user_id):
+    state = secrets.token_urlsafe(32)
+    digest = hashlib.sha256(state.encode('utf-8')).hexdigest()
+    now = time.time()
+    if APP_TESTING:
+        _TESTING_INTERVALS_STATES[digest] = (user_id, now)
+        return state
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute('DELETE FROM intervals_oauth_states WHERE created_at < %s',
+                        (now - INTERVALS_STATE_TTL_SECONDS,))
+            cur.execute('INSERT INTO intervals_oauth_states (state_hash,user_id,created_at) '
+                        'VALUES (%s,%s,%s)', (digest, user_id, now))
+        conn.commit()
+    return state
+
+
+def _consume_intervals_state(state):
+    if not state or len(state) > 256:
+        return None
+    digest = hashlib.sha256(state.encode('utf-8')).hexdigest()
+    if APP_TESTING:
+        entry = _TESTING_INTERVALS_STATES.pop(digest, None)
+        return entry[0] if entry and time.time() - entry[1] <= INTERVALS_STATE_TTL_SECONDS else None
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute('DELETE FROM intervals_oauth_states WHERE state_hash=%s '
+                        'RETURNING user_id,created_at', (digest,))
+            row = cur.fetchone()
+        conn.commit()
+    return row[0] if row and time.time() - row[1] <= INTERVALS_STATE_TTL_SECONDS else None
+
+
+def _intervals_username_for_athlete(athlete_id):
+    target = str(athlete_id or '').strip()
+    if not target:
+        return None
+    for username in list(USERS.keys()):
+        payload = _read_intervals_tokens(username) or {}
+        athlete = payload.get('athlete') or {}
+        stored_id = str(athlete.get('id') or payload.get('athlete_id') or '').strip()
+        if stored_id and stored_id == target:
+            return username
+    return None
+
+
+def _intervals_history(username, force=False, allow_fetch=True):
+    """Användarens Intervals.icu-aktiviteter senaste året, äldst först (inkrementellt)."""
+    user_id = USERS[username]['id']
+    cached = get_cache(INTERVALS_HISTORY_KEY, user_id)
+    stored = cached[0] if cached and isinstance(cached[0], list) else []
+    if not allow_fetch or (cached and not force and time.time() - cached[1] < INTERVALS_HISTORY_TTL):
+        return stored
+    today = datetime.now(LOCAL_TZ).date()
+    oldest_limit = today - timedelta(days=INTERVALS_HISTORY_DAYS)
+    oldest = oldest_limit
+    if stored:
+        latest = max(str(a.get('startTimeLocal') or '')[:10] for a in stored)
+        try:
+            oldest = max(oldest_limit, date.fromisoformat(latest) - timedelta(days=2))
+        except ValueError:
+            pass
+    auth, athlete_id = _intervals_auth(username)
+    raw = intervals_integration.athlete_activities(
+        auth, oldest.isoformat(), today.isoformat(), athlete_id=athlete_id)
+    fetched = [intervals_integration.normalize_activity(a) for a in raw if isinstance(a, dict) and a.get('id')]
+    by_id = {a['activityId']: a for a in stored}
+    by_id.update({a['activityId']: a for a in fetched})
+    cutoff = oldest_limit.isoformat()
+    history = sorted((a for a in by_id.values() if str(a.get('startTimeLocal') or '')[:10] >= cutoff),
+                     key=lambda a: str(a.get('startTimeLocal') or ''))
+    set_cache(INTERVALS_HISTORY_KEY, history, user_id)
+    if fetched and not APP_TESTING:
+        try:
+            ingest_activities(fetched, user_id, announce=True)
+        except Exception:
+            logger.exception('Intervals activity ingest failed', extra={
+                'event': 'intervals.ingest_failed', 'user_id': user_id})
+    return history
+
+
+def _intervals_activities(username, days=120, force=False):
+    cutoff = (datetime.now(LOCAL_TZ).date() - timedelta(days=days)).isoformat()
+    return [a for a in _intervals_history(username, force=force)
+            if str(a.get('startTimeLocal') or '')[:10] >= cutoff]
+
+
+def _upsert_health_history_rows(user_id, records):
+    """Sparar eller uppdaterar hälsodagar i health_history utan att skriva över med NULL."""
+    if not records or APP_TESTING:
+        return len(records)
+    now = time.time()
+    with db() as conn:
+        with conn.cursor() as cur:
+            for rec in records:
+                cur.execute('''INSERT INTO health_history
+                    (date, sleep_score, sleep_hours, hrv_avg, resting_hr, readiness, stress_avg, created_at, user_id)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                    ON CONFLICT (date, user_id) DO UPDATE SET
+                        sleep_score=COALESCE(EXCLUDED.sleep_score, health_history.sleep_score),
+                        sleep_hours=COALESCE(EXCLUDED.sleep_hours, health_history.sleep_hours),
+                        hrv_avg=COALESCE(EXCLUDED.hrv_avg, health_history.hrv_avg),
+                        resting_hr=COALESCE(EXCLUDED.resting_hr, health_history.resting_hr),
+                        readiness=COALESCE(EXCLUDED.readiness, health_history.readiness),
+                        stress_avg=COALESCE(EXCLUDED.stress_avg, health_history.stress_avg)''',
+                    (rec['date'], rec['sleep_score'], rec['sleep_hours'],
+                     rec['hrv_avg'], rec['resting_hr'], rec['readiness'],
+                     rec['stress_avg'], now, user_id))
+        conn.commit()
+    return len(records)
+
+
+def _sync_intervals_wellness(username, days=14):
+    """Hämtar sömn, HRV, vilopuls, beredskap och stress från Intervals.icu till health_history."""
+    user_id = USERS[username]['id']
+    auth, athlete_id = _intervals_auth(username)
+    oldest, newest = intervals_integration.date_window(days, today=datetime.now(LOCAL_TZ).date())
+    raw = intervals_integration.athlete_wellness(auth, oldest, newest, athlete_id=athlete_id)
+    records = [r for r in (intervals_integration.normalize_wellness_day(item) for item in raw) if r]
+    return _upsert_health_history_rows(user_id, records)
+
+
+def _initial_intervals_sync(username):
+    try:
+        _intervals_activities(username, 120, True)
+    except Exception:
+        logger.exception('Initial Intervals activity sync failed', extra={
+            'event': 'intervals.initial_activities_failed', 'username': username})
+    try:
+        _sync_intervals_wellness(username, 14)
+    except Exception:
+        logger.exception('Initial Intervals wellness sync failed', extra={
+            'event': 'intervals.initial_wellness_failed', 'username': username})
+
+
+def _intervals_callback_page(status):
+    messages = {
+        'connected': ('Intervals.icu är anslutet', 'Pass och hälsodata synkas nu till Trainyze.'),
+        'denied': ('Anslutningen avbröts', 'Intervals.icu gav inte Trainyze åtkomst.'),
+        'expired': ('Länken har gått ut', 'Stäng fönstret och starta anslutningen igen.'),
+        'error': ('Intervals.icu kunde inte anslutas', 'Försök igen om en stund.'),
+    }
+    title, message = messages.get(status, messages['error'])
+    return f'''<!doctype html><html lang="sv"><head><meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      <title>{title}</title><style>
+      body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#0d0f14;
+      color:#e5e7eb;font-family:system-ui,sans-serif}}.card{{width:min(380px,calc(100% - 40px));
+      padding:30px;border:1px solid #303641;border-radius:16px;background:#161a22;text-align:center}}
+      b{{color:#38bdf8}}p{{color:#9ca3af;line-height:1.5}}a{{color:#c8f135}}</style></head>
+      <body data-intervals-status="{status}"><div class="card"><b>INTERVALS.ICU</b><h2>{title}</h2>
+      <p>{message}</p><a href="/app/">Tillbaka till Trainyze</a></div></body></html>'''
+
+
+@app.post('/api/intervals/connect')
+def intervals_connect():
+    data = request.get_json(silent=True) or {}
+    api_key = str(data.get('apiKey') or '').strip()
+    if api_key:
+        athlete_id = str(data.get('athleteId') or '0').strip() or '0'
+        try:
+            profile = intervals_integration.athlete_profile({'api_key': api_key}, athlete_id=athlete_id)
+        except intervals_integration.IntervalsError as exc:
+            return _api_error('intervals_auth_failed', str(exc), 400)
+        resolved_id = str((profile or {}).get('id') or athlete_id)
+        payload = {
+            'api_key': api_key,
+            'athlete_id': resolved_id,
+            'athlete': {'id': resolved_id, 'name': (profile or {}).get('name')},
+            'scope': intervals_integration.DEFAULT_SCOPE,
+        }
+        _save_intervals_tokens(uname(), payload)
+        if not APP_TESTING:
+            threading.Thread(target=_initial_intervals_sync, args=(uname(),), daemon=True).start()
+        return jsonify({'ok': True, **_intervals_profile(uname())})
+
+    if not _intervals_configured():
+        return _api_error(
+            'intervals_not_configured',
+            'Intervals.icu OAuth behöver konfigureras av administratören (eller ange en personlig API-nyckel).',
+            503,
+        )
+    state = _create_intervals_state(uid())
+    return jsonify({
+        'authorizationUrl': intervals_integration.authorization_url(
+            INTERVALS_CLIENT_ID, INTERVALS_REDIRECT_URI, state),
+    })
+
+
+@app.get('/intervals/callback')
+def intervals_callback():
+    state = str(request.args.get('state') or '')
+    user_id = _consume_intervals_state(state)
+    if user_id is None:
+        return _intervals_callback_page('expired'), 400
+    if request.args.get('error'):
+        return _intervals_callback_page('denied'), 400
+    code = str(request.args.get('code') or '')
+    if not code or len(code) > 512:
+        return _intervals_callback_page('error'), 400
+    username = _strava_username_for_user_id(user_id)
+    if not username:
+        return _intervals_callback_page('error'), 400
+    try:
+        payload = intervals_integration.exchange_code(
+            INTERVALS_CLIENT_ID, INTERVALS_CLIENT_SECRET, code,
+            redirect_uri=INTERVALS_REDIRECT_URI)
+        athlete = payload.get('athlete') or {}
+        if athlete.get('id'):
+            payload['athlete_id'] = str(athlete['id'])
+        _save_intervals_tokens(username, payload)
+        if not APP_TESTING:
+            threading.Thread(target=_initial_intervals_sync, args=(username,), daemon=True).start()
+        logger.info('Intervals.icu connected', extra={
+            'event': 'intervals.connected', 'request_id': _request_id(), 'user_id': user_id,
+        })
+        return _intervals_callback_page('connected')
+    except Exception:
+        logger.exception('Intervals.icu callback failed', extra={
+            'event': 'intervals.connect_failed', 'request_id': _request_id(), 'user_id': user_id,
+        })
+        return _intervals_callback_page('error'), 502
+
+
+@app.get('/api/intervals/status')
+def intervals_status():
+    return jsonify({
+        'configured': _intervals_configured(),
+        **_intervals_profile(uname()),
+    })
+
+
+@app.post('/api/intervals/sync')
+def intervals_sync():
+    if not _intervals_connected(uname()):
+        return _api_error('intervals_not_connected', 'Intervals.icu är inte anslutet.', 409)
+    try:
+        activities_out = _intervals_activities(uname(), 120, True)
+        wellness_days = _sync_intervals_wellness(uname(), 14)
+        return jsonify({
+            'ok': True,
+            'activities': len(activities_out),
+            'wellnessDays': wellness_days,
+        })
+    except intervals_integration.IntervalsRateLimited as exc:
+        return _api_error('intervals_rate_limited', str(exc), 429)
+    except Exception as exc:
+        return _server_error(exc, 'intervals.sync_failed', status=502,
+                             code='intervals_provider_error',
+                             message='Intervals.icu kunde inte synkas just nu.')
+
+
+@app.post('/api/intervals/disconnect')
+def intervals_disconnect():
+    username = uname()
+    try:
+        _intervals_token_path(username).unlink(missing_ok=True)
+    except OSError as exc:
+        return _server_error(exc, 'intervals.disconnect_failed')
+    clear_cache(INTERVALS_HISTORY_KEY, user_id=uid())
+    return jsonify({'ok': True, 'connected': False})
+
+
+@app.post('/api/intervals/webhook')
+def intervals_webhook():
+    if not INTERVALS_WEBHOOK_SECRET:
+        return _api_error('intervals_webhook_disabled', 'Webhook är inte konfigurerad.', 503)
+    body = request.get_json(silent=True) or {}
+    supplied = (
+        request.headers.get('X-Intervals-Secret')
+        or request.headers.get('X-Webhook-Secret')
+        or (body.get('secret') if isinstance(body, dict) else None)
+    )
+    if not intervals_integration.verify_webhook_secret(supplied, INTERVALS_WEBHOOK_SECRET):
+        return _api_error('invalid_webhook_secret', 'Ogiltig webhook-hemlighet.', 401)
+    events = intervals_integration.parse_webhook_events(body)
+    triggered = []
+    seen = set()
+    for ev in events:
+        username = _intervals_username_for_athlete(ev['athlete_id'])
+        if not username:
+            continue
+        is_wellness = 'WELLNESS' in ev['type']
+        key = (username, 'wellness' if is_wellness else 'activity')
+        if key in seen:
+            continue
+        seen.add(key)
+        triggered.append({'username': username, 'kind': key[1]})
+        if not APP_TESTING:
+            target = _sync_intervals_wellness if is_wellness else _intervals_activities
+            args = (username, 3) if is_wellness else (username, 30, True)
+            threading.Thread(target=target, args=args, daemon=True).start()
+    return jsonify({'ok': True, 'received': len(events), 'triggered': len(triggered)})
+
+
+# --- Samsung Health (ZIP/CSV-exportimport + vägledning till automatisk synk) ---
+SAMSUNG_IMPORT_KEY = 'samsung:import:v1'
+SAMSUNG_MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+
+
+def _samsung_status_payload(user_id):
+    row = get_cache(SAMSUNG_IMPORT_KEY, user_id)
+    meta = row[0] if row and isinstance(row[0], dict) else None
+    if not meta:
+        return {
+            'imported': False,
+            'lastImport': None,
+            'activities': 0,
+            'wellnessDays': 0,
+        }
+    return {
+        'imported': True,
+        'lastImport': meta.get('lastImport'),
+        'activities': int(meta.get('activities') or 0),
+        'wellnessDays': int(meta.get('wellnessDays') or 0),
+    }
+
+
+def _samsung_has_import(user_id):
+    return bool(_samsung_status_payload(user_id)['imported'])
+
+
+@app.get('/api/samsung/status')
+def samsung_status():
+    return jsonify(_samsung_status_payload(uid()))
+
+
+@app.post('/api/samsung/import')
+def samsung_import():
+    upload = request.files.get('file')
+    if not upload or not upload.filename:
+        return _api_error('samsung_missing_file', 'Välj en .zip- eller .csv-fil från Samsung Health.', 400)
+    raw_bytes = upload.read(SAMSUNG_MAX_UPLOAD_BYTES + 1)
+    if len(raw_bytes) > SAMSUNG_MAX_UPLOAD_BYTES:
+        return _api_error('samsung_file_too_large', 'Filen är för stor (max 25 MB).', 400)
+    try:
+        parsed = samsung_health_integration.parse_export_bytes(upload.filename, raw_bytes)
+    except samsung_health_integration.SamsungHealthError as exc:
+        return _api_error('samsung_invalid_export', str(exc), 400)
+
+    activities = parsed['activities']
+    wellness = parsed['wellness']
+    user_id = uid()
+    if activities and not APP_TESTING:
+        try:
+            ingest_activities(activities, user_id, announce=False)
+        except Exception as exc:
+            return _server_error(exc, 'samsung.ingest_failed')
+    if wellness and not APP_TESTING:
+        try:
+            _upsert_health_history_rows(user_id, wellness)
+        except Exception as exc:
+            return _server_error(exc, 'samsung.wellness_failed')
+
+    last_import = datetime.now(LOCAL_TZ).isoformat(timespec='seconds')
+    set_cache(SAMSUNG_IMPORT_KEY, {
+        'lastImport': last_import,
+        'activities': len(activities),
+        'wellnessDays': len(wellness),
+    }, user_id)
+    return jsonify({
+        'ok': True,
+        'activities': len(activities),
+        'wellnessDays': len(wellness),
+        'lastImport': last_import,
+    })
+
+
+@app.post('/api/samsung/clear')
+def samsung_clear():
+    clear_cache(SAMSUNG_IMPORT_KEY, user_id=uid())
+    return jsonify({'ok': True, 'imported': False})
+
+
 @app.get('/api/status')
 def status():
     return jsonify({'status': 'ok'})
 
 def _cns_score_from_health(h):
-    """CNS = 0.40×HRV + 0.30×sömnpoäng + 0.20×Garmins beredskap + 0.10×(100−stress).
-
-    En del som saknas viktas bort i stället för att räknas som 50. Med 50 som
-    utfyllnad gav en natt med HRV 100 och beredskap 83 CNS 91 när allt fanns,
-    men 64 när samma natt lästes ur health_history utan de två — och talet
-    hoppade mellan dem beroende på vilken källa som råkade läsas."""
+    """Returnerar Trainyzes TL-drivna CNS-poäng när den finns, annars äldre reservformel."""
     if not h:
         return None
+    cns = h.get('cns')
+    if isinstance(cns, dict) and cns.get('source') == 'trainyze' and cns.get('score') is not None:
+        return cns['score']
     hrv = h.get('hrv') or {}
     sleep = h.get('sleep') or {}
     readiness = h.get('readiness') or {}
@@ -3577,6 +4100,18 @@ def _add_calendar_activity_summaries(activities):
 
 @app.get('/api/activities')
 def activities():
+    response = _activities_response()
+    if isinstance(response, tuple):  # felsvar från _server_error
+        return response
+    data = response.get_json(silent=True) or {}
+    names = _activity_names(uid()) if data.get('activities') else {}
+    if not names:
+        return response
+    data['activities'] = activity_names.apply_all(data['activities'], names)
+    return jsonify(data)
+
+
+def _activities_response():
     try:
         days = max(1, min(365, int(request.args.get('days', 50))))
     except (TypeError, ValueError):
@@ -3605,10 +4140,29 @@ def activities():
             activities_out = _add_calendar_activity_summaries(activities_out)
         return jsonify({'activities': activities_out, 'source': 'database'})
 
+    if not garmin_connected and _intervals_connected(uname()):
+        try:
+            activities_out = _without_deleted(_intervals_activities(
+                uname(), days, request.args.get('refresh') == '1'), uid())
+            return jsonify({'activities': activities_out, 'source': 'intervals'})
+        except Exception as exc:
+            logger.warning('Intervals.icu activities unavailable', extra={
+                'event': 'intervals.activities_failed', 'request_id': _request_id(),
+                'user_id': uid(),
+            })
+            if rows:
+                activities_out = [r[0] for r in rows]
+                if request.args.get('calendar') == '1':
+                    activities_out = _add_calendar_activity_summaries(activities_out)
+                return jsonify({'activities': activities_out, 'source': 'database'})
+            return _server_error(exc, 'intervals.activities_failed', status=502,
+                                 code='intervals_provider_error',
+                                 message='Aktiviteterna kunde inte hämtas från Intervals.icu.')
+
     if strava_connected:
         try:
-            activities_out = _strava_activities(
-                uname(), days, request.args.get('refresh') == '1')
+            activities_out = _without_deleted(_strava_activities(
+                uname(), days, request.args.get('refresh') == '1'), uid())
             return jsonify({'activities': activities_out, 'source': 'strava'})
         except Exception as exc:
             logger.warning('Strava activities unavailable', extra={
@@ -3635,9 +4189,19 @@ def activities():
         client = get_garmin(uname())
         acts = client.get_activities(0, 50)
         ingest_activities(acts, uid())
-        return jsonify({'activities': acts, 'source': 'garmin'})
+        return jsonify({'activities': _without_deleted(acts, uid()), 'source': 'garmin'})
     except Exception as e:
         return _server_error(e, 'activities.load_failed', message='Aktiviteterna kunde inte hämtas.')
+
+
+def _strava_load_raw(activity):
+    overview = activity.get('overview') or {}
+    return {
+        'duration': overview.get('elapsedDuration') or overview.get('duration'),
+        'averageHR': overview.get('averageHR'),
+        'maxHR': overview.get('maxHR'),
+        'activityType': {'typeKey': activity.get('type') or ''},
+    }
 
 
 @app.get('/api/strava/activities/<int:activity_id>')
@@ -3650,7 +4214,8 @@ def strava_activity_details(activity_id):
     cache_key = f'strava:activity-detail:{activity_id}'
     cached = get_cache(cache_key, uid())
     if cached and time.time() - cached[1] < 6 * 3600:
-        return jsonify({'activity': cached[0], 'source': 'cache'})
+        return jsonify({'activity': _attach_trainyze_load(cached[0], _strava_load_raw(cached[0]), uid()),
+                        'source': 'cache'})
     try:
         activity = strava_integration.activity_detail(
             _strava_access_token(uname()), activity_id)
@@ -3659,7 +4224,8 @@ def strava_activity_details(activity_id):
         if athlete_id and activity_athlete_id and int(activity_athlete_id) != int(athlete_id):
             return _api_error('activity_not_found', 'Aktiviteten hittades inte.', 404)
         set_cache(cache_key, activity, uid())
-        return jsonify({'activity': activity, 'source': 'strava'})
+        return jsonify({'activity': _attach_trainyze_load(activity, _strava_load_raw(activity), uid()),
+                        'source': 'strava'})
     except strava_integration.StravaError as exc:
         return _server_error(exc, 'strava.activity_detail_failed', status=502,
                              code='strava_provider_error',
@@ -3720,6 +4286,68 @@ def _with_belt_speeds(detail, raw, activity_id, user_id=None):
     return detail
 
 
+def _attach_trainyze_load(detail, raw, user_id=None):
+    """Beräkna och lägg till Trainyzes egen klockoberoende Training Load på passet."""
+    uid_val = user_id or uid()
+    rhr_base = 50.0
+    max_hr = 195.0
+    try:
+        today = datetime.now(LOCAL_TZ).date()
+        since_rhr = (today - timedelta(days=28)).isoformat()
+        since_acts = (today - timedelta(days=90)).isoformat()
+        with db() as conn:
+            with conn.cursor() as cur:
+                cur.execute('''SELECT resting_hr FROM health_history
+                    WHERE user_id=%s AND date >= %s AND resting_hr IS NOT NULL''',
+                            (uid_val, since_rhr))
+                rhr_vals = [float(r[0]) for r in cur.fetchall() if r[0]]
+                if rhr_vals:
+                    rhr_base = sum(rhr_vals) / len(rhr_vals)
+                cur.execute('''SELECT raw FROM activities
+                    WHERE user_id=%s AND date >= %s''', (uid_val, since_acts))
+                acts = [{'raw': r[0]} for r in cur.fetchall() if r[0]]
+                if acts:
+                    max_hr = load_model.estimate_max_hr(acts)
+    except Exception:
+        pass
+    tl = load_model.compute_activity_load(raw or {}, rhr_base=rhr_base, max_hr=max_hr)
+    out = dict(detail)
+    overview = dict(out.get('overview') or {})
+    overview['trainyzeLoad'] = round(tl) if tl > 0 else None
+    out['overview'] = overview
+    return out
+
+
+@app.delete('/api/activities/<int:activity_id>')
+def delete_activity(activity_id):
+    """Ta bort ett genomfört pass ur Trainyze. Garmin (eller Strava) rörs inte;
+    passet hamnar i deleted_activities så att nästa synk inte lägger in det igen.
+    Planpass som bedömts mot det blir planerade (eller missade) igen."""
+    if activity_id <= 0:
+        return _api_error('invalid_activity_id', 'Aktivitets-id är ogiltigt.', 400)
+    user_id = uid()
+    today = datetime.now(LOCAL_TZ).date()
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute('''INSERT INTO deleted_activities (user_id, activity_id, deleted_at)
+                VALUES (%s, %s, %s) ON CONFLICT DO NOTHING''', (user_id, activity_id, time.time()))
+            cur.execute('DELETE FROM activities WHERE id=%s AND user_id=%s', (activity_id, user_id))
+            cur.execute('DELETE FROM session_verdicts WHERE activity_id=%s AND user_id=%s', (activity_id, user_id))
+            cur.execute('''SELECT id, week, dow FROM plan_sessions
+                WHERE user_id=%s AND execution->>'activityId' = %s''', (user_id, str(activity_id)))
+            for session_id, week, dow in cur.fetchall():
+                status = 'missed' if plan_calendar.session_date(week, dow) < today else 'planned'
+                cur.execute('''UPDATE plan_sessions SET status=%s, execution=NULL, modified_at=%s
+                    WHERE id=%s AND user_id=%s''', (status, time.time(), session_id, user_id))
+        conn.commit()
+    clear_cache(f'activity-detail:v2:{activity_id}', RACE_LAPS_KEY.format(activity_id),
+                treadmill.CACHE_KEY.format(activity_id),
+                'training_review', 'analysis', user_id=user_id)
+    logger.info('Activity deleted', extra={
+        'event': 'activity.deleted', 'user_id': user_id, 'activity_id': activity_id})
+    return jsonify({'ok': True, 'deleted': activity_id})
+
+
 @app.get('/api/activities/<int:activity_id>')
 def activity_details(activity_id):
     """Return route, charts, zones and laps for one owned Garmin activity."""
@@ -3739,7 +4367,8 @@ def activity_details(activity_id):
             cached_activity = dict(cached[0])
             if strength_activity:
                 cached_activity['strengthExercises'] = strength_exercises
-            return jsonify({'activity': _with_belt_speeds(cached_activity, raw, activity_id),
+            enriched = _with_belt_speeds(cached_activity, raw, activity_id)
+            return jsonify({'activity': _named_detail(_attach_trainyze_load(enriched, raw, uid()), activity_id),
                             'source': 'cache'})
 
         if not _garmin_connected(uname()):
@@ -3764,7 +4393,8 @@ def activity_details(activity_id):
             strength_exercises=strength_exercises,
         )
         set_cache(cache_key, normalized, uid())
-        return jsonify({'activity': _with_belt_speeds(normalized, raw, activity_id),
+        enriched = _with_belt_speeds(normalized, raw, activity_id)
+        return jsonify({'activity': _named_detail(_attach_trainyze_load(enriched, raw, uid()), activity_id),
                         'source': 'garmin'})
     except Exception as exc:
         return _server_error(exc, 'activity.detail_failed',
@@ -3842,11 +4472,50 @@ def activity_treadmill_save(activity_id):
         if activity_day == datetime.now(LOCAL_TZ).date().isoformat():
             # Dagens analys bygger på passets tempo och ska inte leva kvar med klockans.
             clear_cache('training_review', user_id=uid())
+        if not APP_TESTING:
+            try:
+                refresh_race_prediction_async(uid(), uname(), force_garmin=False)
+            except Exception:
+                logger.exception('Race prediction refresh could not start', extra={
+                    'event': 'race_predictor.refresh_start_failed', 'user_id': uid()})
         return jsonify({'ok': True, 'activityId': activity_id,
                         'laps': speeds, 'executions': updated})
     except Exception as exc:
         return _server_error(exc, 'treadmill.save_failed',
                              message='Bandets fart kunde inte sparas.')
+
+
+def _activity_names(user_id):
+    """Atletens egna passnamn (activity_names.py), {"<activityId>": namn}."""
+    row = get_cache(activity_names.CACHE_KEY, user_id)
+    return row[0] if row and isinstance(row[0], dict) else {}
+
+
+def _named_detail(detail, activity_id):
+    detail = dict(detail)
+    detail.setdefault('id', activity_id)
+    return activity_names.apply(detail, _activity_names(uid()), key='name')
+
+
+@app.put('/api/activities/<int:activity_id>/name')
+def activity_name_save(activity_id):
+    """Ge ett Garminpass ett eget namn; tomt namn återställer Garmins."""
+    raw = _stored_activity_for_user(activity_id, uid())
+    if raw is None:
+        return _api_error('activity_not_found', 'Aktiviteten hittades inte.', 404)
+    try:
+        name = activity_names.clean_name((request.get_json(silent=True) or {}).get('name'))
+    except ValueError as exc:
+        return _api_error('invalid_name', str(exc), 400)
+    try:
+        names = activity_names.with_name(_activity_names(uid()), activity_id, name)
+        set_cache(activity_names.CACHE_KEY, names, uid())
+        original = raw.get('activityName') or ''
+        return jsonify({'ok': True, 'activityId': activity_id, 'name': name or original,
+                        'originalName': original, 'customName': name is not None})
+    except Exception as exc:
+        return _server_error(exc, 'activity_name.save_failed',
+                             message='Namnet kunde inte sparas.')
 
 
 def _refresh_executions_for_activity(raw, activity_id, user_id, username):
@@ -3869,6 +4538,8 @@ def _refresh_executions_for_activity(raw, activity_id, user_id, username):
                             (psycopg2.extras.Json(execution), session['id'], user_id))
                 updated.append({'id': session['id'], 'headline': execution.get('headline')})
         conn.commit()
+    if updated:
+        _progress_upcoming_safe(user_id)
     return updated
 
 
@@ -4133,7 +4804,7 @@ def send_push(user_id, title, body, url='/', tag='trainyze'):
     try:
         with db() as conn:
             with conn.cursor() as cur:
-                cur.execute('''SELECT endpoint, p256dh, auth, client FROM push_subscriptions
+                cur.execute('''SELECT endpoint, p256dh, auth, client, language FROM push_subscriptions
                     WHERE user_id=%s''', (user_id,))
                 rows = cur.fetchall()
     except Exception as exc:
@@ -4144,7 +4815,11 @@ def send_push(user_id, title, body, url='/', tag='trainyze'):
     for row in rows:
         endpoint, p256dh, auth = row[:3]
         client = row[3] if len(row) > 3 else 'web'
-        payload = json.dumps({'title': title, 'body': body,
+        english_app = client == 'app' and app_language(row[4] if len(row) > 4 else None) == 'en'
+        display_title = title
+        if english_app and (not tag.startswith('activity-') or tag == 'activity-synced' or title == 'Nytt pass'):
+            display_title = english_text(title)
+        payload = json.dumps({'title': display_title, 'body': english_push_body(body) if english_app else body,
                               'url': push_url_for(client, url), 'tag': tag})
         try:
             webpush(
@@ -4192,6 +4867,7 @@ def push_subscribe():
     keys = data.get('keys') or {}
     p256dh, auth = keys.get('p256dh'), keys.get('auth')
     client = 'app' if data.get('client') == 'app' else 'web'
+    language = app_language(request.headers.get(LANGUAGE_HEADER)) if client == 'app' else 'sv'
     if not endpoint or not p256dh or not auth:
         return _api_error('invalid_subscription', 'Prenumerationen saknar nycklar.', 400)
     try:
@@ -4200,12 +4876,12 @@ def push_subscribe():
                 # Samma enhet kan prenumerera om efter en omregistrering; då ska
                 # raden bytas ut, och byter användare på enheten ska den följa med.
                 cur.execute('''INSERT INTO push_subscriptions
-                        (endpoint, user_id, p256dh, auth, created_at, client)
-                    VALUES (%s, %s, %s, %s, %s, %s)
+                        (endpoint, user_id, p256dh, auth, created_at, client, language)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
                     ON CONFLICT (endpoint) DO UPDATE SET
                         user_id=EXCLUDED.user_id, p256dh=EXCLUDED.p256dh,
-                        auth=EXCLUDED.auth, client=EXCLUDED.client''',
-                    (endpoint, uid(), p256dh, auth, time.time(), client))
+                        auth=EXCLUDED.auth, client=EXCLUDED.client, language=EXCLUDED.language''',
+                    (endpoint, uid(), p256dh, auth, time.time(), client, language))
             conn.commit()
     except Exception as exc:
         return _server_error(exc, 'push.subscribe_failed',
@@ -4436,7 +5112,7 @@ def _fetch_live_health(user_id, username):
     sleep     = safe_health_fetch('sleep', {}, lambda: client.get_sleep_data(today))
     hrv       = safe_health_fetch('hrv', {}, lambda: client.get_hrv_data(today))
     bb        = safe_health_fetch('body battery', [], lambda: client.get_body_battery(today, today))
-    stress    = safe_health_fetch('stress', {}, lambda: client.get_stress_data(today))
+    steps     = safe_health_fetch('steps', [], lambda: client.get_steps_data(today))
     readiness = safe_health_fetch('training readiness', [], lambda: client.get_training_readiness(today))
     hr        = safe_health_fetch('heart rates', {}, lambda: client.get_heart_rates(today))
     resp      = safe_health_fetch('respiration', {}, lambda: client.get_respiration_data(today))
@@ -4446,7 +5122,7 @@ def _fetch_live_health(user_id, username):
     sleep = sleep if isinstance(sleep, dict) else {}
     hrv = hrv if isinstance(hrv, dict) else {}
     bb = bb if isinstance(bb, list) else []
-    stress = stress if isinstance(stress, dict) else {}
+    steps = steps if isinstance(steps, list) else []
     readiness = readiness if isinstance(readiness, list) else []
     hr = hr if isinstance(hr, dict) else {}
     resp = resp if isinstance(resp, dict) else {}
@@ -4483,10 +5159,52 @@ def _fetch_live_health(user_id, username):
     bb_max   = max(bb_points, default=None)
 
     ready    = _daily_readiness_entry(readiness)
-    avg_resp = resp.get('avgWakingRespirationValue') or resp.get('avgRespirationValue')
-    sleep_resp = resp.get('avgSleepRespirationValue')
-    avg_spo2 = spo2.get('averageSpO2')
-    if avg_spo2: avg_spo2 = round(avg_spo2)
+    sleep_hours_val = round(total_sleep_sec / 3600, 2) if total_sleep_sec else None
+    deep_pct_val = round(deep_sec / total_sleep_sec * 100) if total_sleep_sec else 0
+    rem_pct_val = round(rem_sec / total_sleep_sec * 100) if total_sleep_sec else 0
+    light_pct_val = round((s.get('lightSleepSeconds') or 0) / total_sleep_sec * 100) if total_sleep_sec else 0
+    awake_pct_val = round((s.get('awakeSleepSeconds') or 0) / total_sleep_sec * 100) if total_sleep_sec else 0
+    sleep_start_str = _local_sleep_stamp(s, 'sleepStartTimestampGMT')
+
+    stress_ctx, stress_acts = _trainyze_stress_context(user_id, days=35, extra_today={
+        'date': today,
+        'hrv_avg': hrv_ln,
+        'resting_hr': hr.get('restingHeartRate'),
+        'sleep_hours': sleep_hours_val,
+    })
+    day_ctx = stress_ctx['by_date'].get(today) or {}
+    rhr_base = day_ctx.get('rhr_base') or hr.get('lastSevenDaysAvgRestingHeartRate') or hr.get('restingHeartRate')
+    computed_stress = stress_model.compute_intraday_stress(
+        hr.get('heartRateValues') or [],
+        step_buckets=steps,
+        activity_windows=_activity_windows_for_day(stress_acts, today),
+        rhr_base=rhr_base,
+        hrv_readings=hrv.get('hrvReadings') or [],
+        hrv_base_ln=day_ctx.get('hrv_base_ln'),
+        hrv_sd_ln=day_ctx.get('hrv_sd_ln'),
+        morning_z=day_ctx.get('z_total') or 0.0,
+    )
+    if computed_stress is None:
+        computed_stress = {
+            'avg': day_ctx.get('score'),
+            'max': None,
+            'day': None,
+            'source': 'trainyze_daily',
+        }
+
+    trainyze_sleep_score, trainyze_cns = _compute_trainyze_sleep_and_cns(
+        user_id,
+        today,
+        sleep_hours=sleep_hours_val,
+        deep_pct=deep_pct_val if total_sleep_sec else None,
+        rem_pct=rem_pct_val if total_sleep_sec else None,
+        awake_pct=awake_pct_val if total_sleep_sec else None,
+        sleep_start=sleep_start_str,
+        hrv_avg=hrv_ln,
+        resting_hr=hr.get('restingHeartRate'),
+        activities=stress_acts,
+    )
+    effective_sleep_score = trainyze_sleep_score if trainyze_sleep_score is not None else sleep_score_val
 
     result = {
         'date': today,
@@ -4496,20 +5214,20 @@ def _fetch_live_health(user_id, username):
                         'lowUpper': hrv_base.get('lowUpper'), 'component': hrv_comp,
                         'light': hrv_lt, 'verdict': hrv_verdict},
         'restingHR':   {'value': hr.get('restingHeartRate'), 'sevenDayAvg': hr.get('lastSevenDaysAvgRestingHeartRate'), 'min': hr.get('minHeartRate')},
-        'sleep':       {'totalSec': total_sleep_sec, 'deepSec': deep_sec, 'remSec': rem_sec, 'score': sleep_score_val,
-                        'deepPct': round(deep_sec/total_sleep_sec*100) if total_sleep_sec else 0,
-                        'remPct':  round(rem_sec/total_sleep_sec*100)  if total_sleep_sec else 0,
-                        'lightPct': round((s.get('lightSleepSeconds') or 0)/total_sleep_sec*100) if total_sleep_sec else 0,
-                        'awakePct': round((s.get('awakeSleepSeconds') or 0)/total_sleep_sec*100) if total_sleep_sec else 0,
+        'sleep':       {'totalSec': total_sleep_sec, 'deepSec': deep_sec, 'remSec': rem_sec, 'score': effective_sleep_score,
+                        'scoreSource': 'trainyze' if trainyze_sleep_score is not None else 'garmin',
+                        'deepPct': deep_pct_val,
+                        'remPct':  rem_pct_val,
+                        'lightPct': light_pct_val,
+                        'awakePct': awake_pct_val,
                         'levels': (sleep.get('sleepLevels') or sleep.get('sleepMovement') or []),
                         'sourceDate': sleep_source_date,
                         'fallback': sleep_source_date != today,
                         'startGMT': s.get('sleepStartTimestampGMT'),
                         'endGMT':   s.get('sleepEndTimestampGMT')},
         'bodyBattery': {'current': bb_now, 'max': bb_max, 'charged': bb_today.get('charged'), 'drained': bb_today.get('drained')},
-        'stress':      {'avg': stress.get('avgStressLevel'), 'max': stress.get('maxStressLevel')},
-        'respiration': {'avg': round(avg_resp) if avg_resp else None, 'sleepAvg': round(sleep_resp) if sleep_resp else None},
-        'spo2':        {'avg': avg_spo2, 'min': spo2.get('lowestSpO2')},
+        'stress':      computed_stress,
+        **_breathing_metrics(resp, spo2),
         'daily':       _daily_activity(summary),
     }
     result['restOrTrain'] = compute_bevel_rest_or_train(result)
@@ -4520,7 +5238,10 @@ def _fetch_live_health(user_id, username):
             result = snapshot
             result['restOrTrain'] = compute_bevel_rest_or_train(result)
             has_payload = True
-    result['cns'] = {'score': _cns_score_from_health(result)}
+    if trainyze_cns and trainyze_cns.get('score') is not None:
+        result['cns'] = trainyze_cns
+    else:
+        result['cns'] = {'score': _cns_score_from_health(result)}
     if has_payload:
         set_cache('health', result, user_id)
 
@@ -4533,19 +5254,24 @@ def _fetch_live_health(user_id, username):
         if not has_payload or health_sleep_is_fallback(result):
             return result
         sl = result['sleep']
+        daily_cal = result.get('daily') or {}
         with db() as conn:
             with conn.cursor() as cur:
                 cur.execute('''INSERT INTO health_history
                     (date, sleep_score, sleep_hours, deep_pct, rem_pct, hrv_avg, resting_hr, body_battery,
-                     stress_avg, readiness, hrv_component, created_at, user_id)
-                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                     stress_avg, readiness, hrv_component, calories_total, calories_active, calories_bmr,
+                     created_at, user_id)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                     ON CONFLICT (date, user_id) DO UPDATE SET
                         sleep_score=EXCLUDED.sleep_score, sleep_hours=EXCLUDED.sleep_hours,
                         deep_pct=EXCLUDED.deep_pct, rem_pct=EXCLUDED.rem_pct,
                         hrv_avg=EXCLUDED.hrv_avg, resting_hr=EXCLUDED.resting_hr,
                         body_battery=EXCLUDED.body_battery, stress_avg=EXCLUDED.stress_avg,
                         readiness=COALESCE(EXCLUDED.readiness, health_history.readiness),
-                        hrv_component=COALESCE(EXCLUDED.hrv_component, health_history.hrv_component)''',
+                        hrv_component=COALESCE(EXCLUDED.hrv_component, health_history.hrv_component),
+                        calories_total=COALESCE(EXCLUDED.calories_total, health_history.calories_total),
+                        calories_active=COALESCE(EXCLUDED.calories_active, health_history.calories_active),
+                        calories_bmr=COALESCE(EXCLUDED.calories_bmr, health_history.calories_bmr)''',
                     (today, sl.get('score'),
                      round(sl.get('totalSec', 0) / 3600, 2) if sl.get('totalSec') else None,
                      sl.get('deepPct'), sl.get('remPct'),
@@ -4555,6 +5281,9 @@ def _fetch_live_health(user_id, username):
                      result['stress'].get('avg'),
                      (result.get('readiness') or {}).get('score'),
                      result['hrv'].get('component'),
+                     daily_cal.get('caloriesTotal'),
+                     daily_cal.get('caloriesActive'),
+                     daily_cal.get('caloriesBmr'),
                      time.time(), user_id))
             conn.commit()
     except Exception:
@@ -4563,18 +5292,189 @@ def _fetch_live_health(user_id, username):
     return result
 
 
+def _trainyze_stress_context(user_id, days=60, extra_today=None):
+    """Beräkna Trainyzes Garmin-oberoende stressserie från rå hälsodata + pass."""
+    health_rows = []
+    acts = []
+    if not APP_TESTING:
+        since = (date.today() - timedelta(days=days + 32)).isoformat()
+        try:
+            with db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute('''SELECT date, hrv_avg, resting_hr, sleep_hours
+                                   FROM health_history
+                                   WHERE user_id=%s AND date >= %s
+                                   ORDER BY date''', (user_id, since))
+                    health_rows = [
+                        {'date': r[0], 'hrv_avg': r[1], 'resting_hr': r[2], 'sleep_hours': r[3]}
+                        for r in cur.fetchall()
+                    ]
+                    cur.execute('''SELECT date, raw FROM activities
+                                   WHERE user_id=%s AND date >= %s
+                                   ORDER BY date''', (user_id, since))
+                    acts = [{'date': r[0], 'raw': r[1]} for r in cur.fetchall()]
+        except Exception:
+            health_rows, acts = [], []
+
+    if extra_today and extra_today.get('date'):
+        t_date = extra_today['date']
+        by_d = {r['date']: dict(r) for r in health_rows if r.get('date')}
+        merged = by_d.get(t_date, {'date': t_date})
+        for k in ('hrv_avg', 'resting_hr', 'sleep_hours'):
+            if extra_today.get(k) is not None:
+                merged[k] = extra_today[k]
+        by_d[t_date] = merged
+        health_rows = [by_d[k] for k in sorted(by_d)]
+
+    return stress_model.compute_daily_stress_series(health_rows, acts), acts
+
+
+def _activity_windows_for_day(activities, day_str):
+    """Returnerar (start_ms, end_ms) i UTC epok-ms för pass som startat på day_str."""
+    windows = []
+    for act in activities or []:
+        raw = act.get('raw') if isinstance(act.get('raw'), dict) else act
+        start_raw = str(raw.get('startTimeLocal') or act.get('date') or '')[:19]
+        if not start_raw.startswith(day_str):
+            continue
+        dur_sec = None
+        try:
+            dur_sec = float(raw.get('duration'))
+        except (TypeError, ValueError):
+            dur_sec = None
+        if not dur_sec or dur_sec <= 0:
+            continue
+        dt = None
+        for fmt in ('%Y-%m-%dT%H:%M:%S', '%Y-%m-%d %H:%M:%S'):
+            try:
+                dt = datetime.strptime(start_raw, fmt).replace(tzinfo=LOCAL_TZ)
+                break
+            except ValueError:
+                continue
+        if dt is not None:
+            s_ms = int(dt.timestamp() * 1000)
+            windows.append((s_ms, s_ms + int(dur_sec * 1000)))
+    return windows
+
+
+def _compute_trainyze_sleep_and_cns(
+    user_id,
+    today_str,
+    sleep_hours=None,
+    deep_pct=None,
+    rem_pct=None,
+    awake_pct=None,
+    sleep_start=None,
+    hrv_avg=None,
+    resting_hr=None,
+    activities=None,
+):
+    """Beräknar Trainyzes Garmin-oberoende sömnpoäng och TL-drivna CNS-poäng."""
+    prior_health = []
+    acts = list(activities or [])
+    if not APP_TESTING:
+        since = (date.today() - timedelta(days=32)).isoformat()
+        try:
+            with db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute('''SELECT date, hrv_avg, resting_hr, sleep_hours, sleep_start
+                                   FROM health_history
+                                   WHERE user_id=%s AND date >= %s AND date < %s
+                                   ORDER BY date''', (user_id, since, today_str))
+                    prior_health = [
+                        {'date': r[0], 'hrv_avg': r[1], 'resting_hr': r[2],
+                         'sleep_hours': r[3], 'sleep_start': r[4]}
+                        for r in cur.fetchall()
+                    ]
+                    if activities is None:
+                        cur.execute('''SELECT date, raw FROM activities
+                                       WHERE user_id=%s AND date >= %s
+                                       ORDER BY date''', (user_id, since))
+                        acts = [{'date': r[0], 'raw': r[1]} for r in cur.fetchall()]
+        except Exception:
+            prior_health = []
+
+    rhr_vals = [float(p['resting_hr']) for p in prior_health if p.get('resting_hr')]
+    rhr_base = (sum(rhr_vals) / len(rhr_vals)) if rhr_vals else (float(resting_hr) if resting_hr else 50.0)
+    max_hr = load_model.estimate_max_hr(acts)
+
+    cutoff_28 = (date.fromisoformat(today_str) - timedelta(days=28)).isoformat()
+    today_tl = 0.0
+    hist_tl = 0.0
+    for act in acts:
+        d_str = str(act.get('date') or '')[:10]
+        if not d_str:
+            continue
+        load = load_model.compute_activity_load(act.get('raw') or {}, rhr_base=rhr_base, max_hr=max_hr)
+        if d_str == today_str:
+            today_tl += load
+        elif cutoff_28 <= d_str < today_str:
+            hist_tl += load
+    chronic_tl = hist_tl / 28.0 if hist_tl > 0 else None
+
+    sleep_score = recovery_model.compute_sleep_score(
+        sleep_hours=sleep_hours,
+        deep_pct=deep_pct,
+        rem_pct=rem_pct,
+        awake_pct=awake_pct,
+        sleep_start=sleep_start,
+        hrv_avg=hrv_avg,
+        resting_hr=resting_hr,
+        prior_health=prior_health,
+    )
+    cns = recovery_model.compute_cns(
+        hrv_avg=hrv_avg,
+        resting_hr=resting_hr,
+        sleep_score=sleep_score,
+        prior_health=prior_health,
+        today_tl=today_tl,
+        chronic_tl=chronic_tl,
+        sleep_hours=sleep_hours,
+    )
+    return sleep_score, cns
+
+
 @app.get('/api/health')
 def health_data():
     today = date.today().isoformat()
     row = get_cache('health', uid())
     if row and (time.time() - row[1]) < 10 * 60 and has_health_payload(row[0]) and (
-            not health_sleep_is_fallback(row[0]) or has_sleep_levels(row[0])):
+            not health_sleep_is_fallback(row[0]) or has_sleep_levels(row[0])) and (
+            (row[0].get('stress') or {}).get('source') in ('trainyze', 'trainyze_daily')) and (
+            (row[0].get('cns') or {}).get('source') == 'trainyze'):
         return jsonify(row[0])
 
     if not _garmin_connected(uname()):
         snapshot = latest_health_snapshot(uid(), today)
         if snapshot:
-            snapshot['notConnected'] = True
+            has_alt_source = _intervals_connected(uname()) or _samsung_has_import(uid())
+            if has_alt_source:
+                snapshot['notConnected'] = False
+                snapshot['source'] = 'intervals' if _intervals_connected(uname()) else 'samsung'
+            else:
+                snapshot['notConnected'] = True
+            stress_ctx, stress_acts = _trainyze_stress_context(uid(), days=35)
+            snap_date = snapshot.get('sourceDate') or today
+            day_score = (stress_ctx['by_date'].get(snap_date) or {}).get('score')
+            if day_score is not None:
+                snapshot['stress'] = {'avg': day_score, 'max': None, 'source': 'trainyze_daily'}
+            sl = snapshot.get('sleep') or {}
+            sh = round(sl['totalSec'] / 3600, 2) if sl.get('totalSec') else None
+            t_sleep, t_cns = _compute_trainyze_sleep_and_cns(
+                uid(),
+                today,
+                sleep_hours=sh,
+                deep_pct=sl.get('deepPct') if sh else None,
+                rem_pct=sl.get('remPct') if sh else None,
+                hrv_avg=(snapshot.get('hrv') or {}).get('lastNightAvg'),
+                resting_hr=(snapshot.get('restingHR') or {}).get('value'),
+                activities=stress_acts,
+            )
+            if t_sleep is not None:
+                sl['score'] = t_sleep
+                sl['scoreSource'] = 'trainyze'
+            if t_cns.get('score') is not None:
+                snapshot['cns'] = t_cns
             return jsonify(snapshot)
         return jsonify({
             'date': today, 'fallback': True, 'notConnected': True,
@@ -4595,6 +5495,173 @@ def health_data():
         return jsonify(_fetch_live_health(uid(), uname()))
     except Exception as e:
         return _server_error(e, 'health.load_failed', message='Hälsodatan kunde inte hämtas.')
+
+
+def _breathing_metrics(resp, spo2):
+    avg_resp = resp.get('avgWakingRespirationValue') or resp.get('avgRespirationValue')
+    sleep_resp = resp.get('avgSleepRespirationValue')
+    avg_spo2 = spo2.get('averageSpO2')
+    return {
+        'respiration': {'avg': round(avg_resp) if avg_resp else None,
+                        'sleepAvg': round(sleep_resp) if sleep_resp else None},
+        'spo2': {'avg': round(avg_spo2) if avg_spo2 else None,
+                 'min': spo2.get('lowestSpO2')},
+    }
+
+
+def _historical_garmin_sleep(username, day):
+    night = safe_health_fetch('historical sleep', {}, lambda: get_garmin(username).get_sleep_data(day))
+    night = night if isinstance(night, dict) else {}
+    dto = night.get('dailySleepDTO') or {}
+    total = dto.get('sleepTimeSeconds') if dto.get('calendarDate') in (None, day) else None
+    if not total:
+        return {}
+
+    def pct(stage):
+        seconds = dto.get(stage + 'SleepSeconds')
+        return round(seconds / total * 100) if seconds is not None else None
+
+    return {'sleep': {
+        'sourceDate': day,
+        'totalSec': total,
+        'deepPct': pct('deep'),
+        'remPct': pct('rem'),
+        'lightPct': pct('light'),
+        'awakePct': pct('awake'),
+        'levels': night.get('sleepLevels') or [],
+        'startGMT': dto.get('sleepStartTimestampGMT'),
+        'endGMT': dto.get('sleepEndTimestampGMT'),
+        'startLocal': _local_sleep_stamp(dto, 'sleepStartTimestampLocal'),
+        'endLocal': _local_sleep_stamp(dto, 'sleepEndTimestampLocal'),
+    }}
+
+
+def _score_historical_night(user_id, day, stored):
+    iso = day.isoformat()
+    since = (day - timedelta(days=32)).isoformat()
+    with db() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute('''SELECT date, sleep_hours, deep_pct, rem_pct, light_pct, awake_pct,
+                                  sleep_start, sleep_end, hrv_avg, resting_hr
+                           FROM health_history
+                           WHERE user_id=%s AND date BETWEEN %s AND %s
+                           ORDER BY date''', (user_id, since, iso))
+            rows = cur.fetchall()
+
+    prior = [row for row in rows if str(row['date']) < iso]
+    night = next((row for row in rows if str(row['date']) == iso), {})
+    sleep = {
+        'sourceDate': iso,
+        'totalSec': round(float(night['sleep_hours']) * 3600) if night.get('sleep_hours') is not None else None,
+        'deepPct': night.get('deep_pct'), 'remPct': night.get('rem_pct'),
+        'lightPct': night.get('light_pct'), 'awakePct': night.get('awake_pct'),
+        'startLocal': night.get('sleep_start'), 'endLocal': night.get('sleep_end'),
+    }
+    sleep.update({key: value for key, value in stored.items() if value is not None})
+    total = sleep['totalSec']
+    sleep['score'] = recovery_model.compute_sleep_score(
+        sleep_hours=round(total / 3600, 2) if total else None,
+        deep_pct=sleep['deepPct'],
+        rem_pct=sleep['remPct'],
+        awake_pct=sleep['awakePct'],
+        sleep_start=sleep['startLocal'],
+        hrv_avg=night.get('hrv_avg'),
+        resting_hr=night.get('resting_hr'),
+        prior_health=prior,
+    )
+    return {'sleep': sleep, 'hrv': {'lastNightAvg': night.get('hrv_avg')},
+            'restingHR': {'value': night.get('resting_hr')}}
+
+
+def _historical_stress_day(user_id, day, cache_key):
+    """En tidigare dags stress med samma modell som dagens (stress_model).
+
+    Dygnskurvan räknas ur den dagens puls, steg och HRV från Garmin; utan Garmin
+    eller utan pulsdata blir det bara dagssnittet ur stresserien."""
+    stress_ctx, acts = _trainyze_stress_context(user_id, days=35)
+    day_ctx = stress_ctx['by_date'].get(day) or {}
+    stress = None
+    if _garmin_connected(uname()):
+        client = get_garmin(uname())
+        hr = safe_health_fetch('historical heart rates', {}, lambda: client.get_heart_rates(day))
+        steps = safe_health_fetch('historical steps', [], lambda: client.get_steps_data(day))
+        hrv = safe_health_fetch('historical hrv', {}, lambda: client.get_hrv_data(day))
+        hr = hr if isinstance(hr, dict) else {}
+        hrv = hrv if isinstance(hrv, dict) else {}
+        stress = stress_model.compute_intraday_stress(
+            hr.get('heartRateValues') or [],
+            step_buckets=steps if isinstance(steps, list) else [],
+            activity_windows=_activity_windows_for_day(acts, day),
+            rhr_base=day_ctx.get('rhr_base') or hr.get('restingHeartRate'),
+            hrv_readings=hrv.get('hrvReadings') or [],
+            hrv_base_ln=day_ctx.get('hrv_base_ln'),
+            hrv_sd_ln=day_ctx.get('hrv_sd_ln'),
+            morning_z=day_ctx.get('z_total') or 0.0,
+        )
+    if stress is None:
+        stress = {'avg': day_ctx.get('score'), 'max': None, 'day': None, 'source': 'trainyze_daily'}
+    result = {'stress': stress}
+    if stress.get('day'):
+        set_cache(cache_key, result, user_id)
+    return result
+
+
+@app.get('/api/health/day/<day>/<area>')
+def historical_health_day(day, area):
+    today = datetime.now(LOCAL_TZ).date()
+    try:
+        selected = date.fromisoformat(day)
+    except ValueError:
+        selected = None
+    if (selected is None or selected.isoformat() != day
+            or not today - timedelta(days=30) <= selected < today
+            or area not in ('night', 'food', 'breath', 'stress')):
+        return jsonify({}), 400
+
+    user_id = uid()
+    key = f'health-day:v1:{area}:{day}'
+    cached = get_cache(key, user_id)
+    fresh = cached and time.time() - cached[1] < 3600
+    if area == 'night':
+        stored = cached[0] if fresh else {}
+        try:
+            if not fresh and _garmin_connected(uname()):
+                stored = _historical_garmin_sleep(uname(), day)
+                if stored:
+                    set_cache(key, stored, user_id)
+            return jsonify(_score_historical_night(user_id, selected, stored.get('sleep') or {}))
+        except Exception as exc:
+            return _server_error(exc, 'health.day_failed', message='Hälsodatan kunde inte hämtas.')
+    if area == 'stress':
+        try:
+            return jsonify(cached[0] if fresh else _historical_stress_day(user_id, day, key))
+        except Exception as exc:
+            return _server_error(exc, 'health.day_failed', message='Hälsodatan kunde inte hämtas.')
+    if fresh:
+        return jsonify(cached[0])
+    if not _garmin_connected(uname()):
+        return jsonify({})
+
+    def read(label, fetch):
+        result = safe_health_fetch(label, {}, fetch)
+        return result if isinstance(result, dict) else {}
+
+    try:
+        client = get_garmin(uname())
+        if area == 'breath':
+            resp = read('historical respiration', lambda: client.get_respiration_data(day))
+            spo2 = read('historical SpO2', lambda: client.get_spo2_data(day))
+            result = _breathing_metrics(resp, spo2)
+            has_data = any(v is not None for block in result.values() for v in block.values())
+        else:
+            daily = read('historical daily summary', lambda: client.get_user_summary(day))
+            result = {'daily': _daily_activity(daily)}
+            has_data = any(v is not None for v in result['daily'].values())
+        if has_data:
+            set_cache(key, result, user_id)
+        return jsonify(result)
+    except Exception as exc:
+        return _server_error(exc, 'health.day_failed', message='Hälsodatan kunde inte hämtas.')
 
 
 @app.get('/api/health/spark')
@@ -4625,20 +5692,349 @@ def health_spark():
 @app.get('/api/health/stress-history')
 def health_stress_history():
     days = max(7, min(90, int(request.args.get('days', 30))))
+    today_str = date.today().isoformat()
     start = (date.today() - timedelta(days=days)).isoformat()
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute('''
-                SELECT date, stress_avg
-                FROM health_history
-                WHERE user_id=%s AND date >= %s AND stress_avg IS NOT NULL
-                ORDER BY date
-            ''', (uid(), start))
-            rows = cur.fetchall()
-    values = [{'date': r[0], 'value': r[1]} for r in rows]
+    stress_ctx, _ = _trainyze_stress_context(uid(), days=days)
+    by_date = {v['date']: v['value'] for v in stress_ctx['values'] if v['date'] >= start}
+
+    cached = get_cache('health', uid())
+    if cached and isinstance(cached[0], dict):
+        c_stress = cached[0].get('stress') or {}
+        if c_stress.get('source') in ('trainyze', 'trainyze_daily') and c_stress.get('avg') is not None:
+            c_date = cached[0].get('date') or today_str
+            if c_date >= start:
+                by_date[c_date] = c_stress['avg']
+
+    values = [{'date': d, 'value': by_date[d]} for d in sorted(by_date)]
     nums = [v['value'] for v in values if v['value'] is not None]
     avg = round(sum(nums) / len(nums), 1) if nums else None
-    return jsonify({'days': days, 'avg': avg, 'values': values})
+    return jsonify({'days': days, 'avg': avg, 'values': values, 'source': 'trainyze'})
+
+
+@app.get('/api/health/cns-history')
+def health_cns_history():
+    """CNS per dag för CNS-sidans kurva, omräknat ur health_history och passen.
+
+    Ingenting av CNS sparas per dag, så varje dag räknas med samma modell som
+    dagens tal (recovery_model.cns_history). Dagens punkt tas ur hälsocachen när
+    den finns, så att kurvan slutar på exakt samma tal som står överst."""
+    days = max(7, min(90, int(request.args.get('days', 30))))
+    user_id = uid()
+    today = date.today()
+    dates = [(today - timedelta(days=i)).isoformat() for i in range(days - 1, -1, -1)]
+    since = (today - timedelta(days=days + 32)).isoformat()
+    rows, acts = [], []
+    if not APP_TESTING:
+        with db() as conn:
+            with conn.cursor() as cur:
+                cur.execute('''SELECT date, hrv_avg, resting_hr, sleep_hours, deep_pct, rem_pct,
+                                      awake_pct, sleep_start
+                               FROM health_history WHERE user_id=%s AND date >= %s
+                               ORDER BY date''', (user_id, since))
+                cols = ('date', 'hrv_avg', 'resting_hr', 'sleep_hours', 'deep_pct', 'rem_pct',
+                        'awake_pct', 'sleep_start')
+                rows = [dict(zip(cols, r)) for r in cur.fetchall()]
+                cur.execute('''SELECT date, raw FROM activities WHERE user_id=%s AND date >= %s''',
+                            (user_id, since))
+                acts = [{'date': r[0], 'raw': r[1]} for r in cur.fetchall()]
+    for r in rows:
+        r['date'] = str(r['date'])[:10]
+
+    # Samma TL-modell som live-CNS; vilopulsbasen är fönstrets snitt.
+    rhr_vals = [float(r['resting_hr']) for r in rows if r.get('resting_hr')]
+    rhr_base = sum(rhr_vals) / len(rhr_vals) if rhr_vals else 50.0
+    max_hr = load_model.estimate_max_hr(acts)
+    today_str = today.isoformat()
+    loads, today_workouts = {}, []
+    for act in acts:
+        d_str = str(act.get('date') or '')[:10]
+        if not d_str:
+            continue
+        raw = act.get('raw') or {}
+        load = load_model.compute_activity_load(raw, rhr_base=rhr_base, max_hr=max_hr)
+        loads[d_str] = loads.get(d_str, 0.0) + load
+        start = _local_ms(raw.get('startTimeLocal'))
+        if d_str == today_str and start is not None:
+            today_workouts.append({'start': start, 'end': start + int(float(raw.get('duration') or 0) * 1000),
+                                   'load': load, 'name': raw.get('activityName') or ''})
+
+    values = recovery_model.cns_history(rows, loads, dates)
+    cached = get_cache('health', user_id)
+    health = cached[0] if cached and isinstance(cached[0], dict) else {}
+    live = health.get('cns') or {}
+    if live.get('source') == 'trainyze' and live.get('score') is not None and values:
+        values[-1].update(score=live['score'], morning=live.get('morningScore'),
+                          penalty=live.get('workoutPenalty') or 0, load=live.get('todayLoad') or 0)
+    scores = [v['score'] for v in values if v['score'] is not None]
+    avg = round(sum(scores) / len(scores)) if scores else None
+
+    # Dygnet: morgonens tal från uppvaknandet, ett steg ned efter varje pass.
+    lo28 = (today - timedelta(days=28)).isoformat()
+    hist_tl = sum(v for k, v in loads.items() if lo28 <= k < today_str)
+    morning = values[-1]['morning'] if values else None
+    steps = recovery_model.cns_intraday(morning, today_workouts, hist_tl / 28.0 if hist_tl > 0 else None)
+    if steps and values and values[-1]['score'] is not None:
+        # Sista steget ska landa på talet överst, även om live-TL räknats lite annorlunda.
+        steps[-1].update(score=values[-1]['score'], penalty=values[-1]['penalty'])
+    sleep = health.get('sleep') or {}
+    wake = _gmt_ms(sleep.get('endGMT')) if sleep.get('sourceDate', today_str) == today_str else None
+    day = {'date': today_str, 'morning': morning, 'score': values[-1]['score'] if values else None,
+           'wake': wake, 'now': int(time.time() * 1000), 'steps': steps}
+    return jsonify({'days': days, 'avg': avg, 'values': values, 'today': day, 'source': 'trainyze'})
+
+
+def _local_ms(value):
+    """Garmins lokala tid ('YYYY-MM-DD HH:MM:SS') som epoch-ms i Stockholmstid."""
+    text = str(value or '').replace('T', ' ')[:19]
+    try:
+        return int(datetime.strptime(text, '%Y-%m-%d %H:%M:%S').replace(tzinfo=LOCAL_TZ).timestamp() * 1000)
+    except ValueError:
+        return None
+
+
+def _gmt_ms(value):
+    """Garmins GMT-tid, som epoch-ms eller som text, till epoch-ms."""
+    if isinstance(value, (int, float)):
+        return int(value)
+    text = str(value or '').replace('T', ' ')[:19]
+    try:
+        return int(datetime.strptime(text, '%Y-%m-%d %H:%M:%S').replace(tzinfo=timezone.utc).timestamp() * 1000)
+    except ValueError:
+        return None
+
+
+@app.get('/api/calories/history')
+def calories_history():
+    """Dagliga brända kalorier (BMR + aktivt + träning) för valbart intervall."""
+    try:
+        days = max(1, min(90, int(request.args.get('days', 7))))
+    except (TypeError, ValueError):
+        days = 7
+    today = datetime.now(LOCAL_TZ).date()
+    end_raw = (request.args.get('end') or '').strip()
+    try:
+        end_date = date.fromisoformat(end_raw[:10]) if end_raw else today
+    except ValueError:
+        end_date = today
+    if end_date > today:
+        end_date = today
+    start_date = end_date - timedelta(days=days - 1)
+    user_id = uid()
+    username = uname()
+
+    hh_by_date = {}
+    known_bmr = None
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute('''SELECT date, calories_total, calories_active, calories_bmr
+                FROM health_history
+                WHERE user_id=%s AND date BETWEEN %s AND %s''',
+                        (user_id, start_date.isoformat(), end_date.isoformat()))
+            for d_str, c_tot, c_act, c_bmr in cur.fetchall():
+                hh_by_date[str(d_str)[:10]] = {
+                    'total': int(c_tot) if c_tot is not None else None,
+                    'active': int(c_act) if c_act is not None else None,
+                    'bmr': int(c_bmr) if c_bmr is not None else None,
+                }
+            cur.execute('''SELECT calories_bmr FROM health_history
+                WHERE user_id=%s AND calories_bmr IS NOT NULL
+                ORDER BY date DESC LIMIT 1''', (user_id,))
+            bmr_row = cur.fetchone()
+            if bmr_row and bmr_row[0]:
+                known_bmr = int(bmr_row[0])
+
+    # Komplettera med dagens färska värde ur cache om health_history saknar det.
+    cached_health = get_cache('health', user_id)
+    if cached_health and isinstance(cached_health[0], dict):
+        c_date = str(cached_health[0].get('date') or today.isoformat())[:10]
+        c_daily = cached_health[0].get('daily') or {}
+        if start_date.isoformat() <= c_date <= end_date.isoformat() and c_daily.get('caloriesTotal') is not None:
+            hh_by_date[c_date] = {
+                'total': c_daily.get('caloriesTotal'),
+                'active': c_daily.get('caloriesActive'),
+                'bmr': c_daily.get('caloriesBmr'),
+            }
+        if known_bmr is None and c_daily.get('caloriesBmr'):
+            known_bmr = int(c_daily['caloriesBmr'])
+
+    # Backfilla upp till 10 saknade dagar från Garmin och spara i health_history.
+    if _garmin_connected(username):
+        missing = [
+            (start_date + timedelta(days=i)).isoformat()
+            for i in range(days)
+            if (start_date + timedelta(days=i)) < today
+            and (hh_by_date.get((start_date + timedelta(days=i)).isoformat()) or {}).get('total') is None
+        ]
+        if missing:
+            try:
+                client = get_garmin(username)
+                fetched_rows = []
+                for day_str in reversed(missing[-10:]):
+                    try:
+                        daily_cal = _daily_activity(client.get_user_summary(day_str) or {})
+                    except Exception:
+                        continue
+                    if daily_cal.get('caloriesTotal') is None:
+                        continue
+                    hh_by_date[day_str] = {
+                        'total': daily_cal.get('caloriesTotal'),
+                        'active': daily_cal.get('caloriesActive'),
+                        'bmr': daily_cal.get('caloriesBmr'),
+                    }
+                    if known_bmr is None and daily_cal.get('caloriesBmr'):
+                        known_bmr = int(daily_cal['caloriesBmr'])
+                    fetched_rows.append((
+                        day_str, daily_cal.get('caloriesTotal'),
+                        daily_cal.get('caloriesActive'), daily_cal.get('caloriesBmr'),
+                        time.time(), user_id,
+                    ))
+                if fetched_rows:
+                    with db() as conn:
+                        with conn.cursor() as cur:
+                            for row_vals in fetched_rows:
+                                cur.execute('''INSERT INTO health_history
+                                    (date, calories_total, calories_active, calories_bmr, created_at, user_id)
+                                    VALUES (%s,%s,%s,%s,%s,%s)
+                                    ON CONFLICT (date, user_id) DO UPDATE SET
+                                        calories_total=COALESCE(EXCLUDED.calories_total, health_history.calories_total),
+                                        calories_active=COALESCE(EXCLUDED.calories_active, health_history.calories_active),
+                                        calories_bmr=COALESCE(EXCLUDED.calories_bmr, health_history.calories_bmr)''',
+                                            row_vals)
+                        conn.commit()
+            except Exception:
+                pass
+
+    # Träningens kalorier per dag ur aktiviteter.
+    training_by_date = {}
+    acts = _training_activities(user_id, start_date, end_date)
+    if not acts:
+        acts = [{'date': row.get('startTimeLocal'), 'raw': row}
+                for row in _strava_history(_username_for(user_id), allow_fetch=False)]
+    for act in acts:
+        d_str = str(act.get('date') or '')[:10]
+        if not (start_date.isoformat() <= d_str <= end_date.isoformat()):
+            continue
+        cal = (act.get('raw') or {}).get('calories')
+        try:
+            cal_val = round(float(cal)) if cal is not None else 0
+        except (TypeError, ValueError):
+            cal_val = 0
+        if cal_val > 0:
+            training_by_date[d_str] = training_by_date.get(d_str, 0) + cal_val
+
+    series = []
+    totals, actives, trainings = [], [], []
+    for i in range(days):
+        d_str = (start_date + timedelta(days=i)).isoformat()
+        stored = hh_by_date.get(d_str)
+        training = training_by_date.get(d_str, 0)
+        if stored and stored.get('total') is not None:
+            tot = int(stored['total'])
+            bmr = stored.get('bmr') if stored.get('bmr') is not None else known_bmr
+            act = stored.get('active')
+            if act is None and bmr is not None:
+                act = max(0, tot - bmr)
+            if bmr is None and act is not None:
+                bmr = max(0, tot - act)
+            estimated = False
+        elif training > 0 and known_bmr is not None:
+            bmr = known_bmr
+            act = training
+            tot = bmr + act
+            estimated = True
+        else:
+            tot = None
+            bmr = None
+            act = None
+            estimated = False
+
+        if tot is not None:
+            totals.append(tot)
+        if act is not None:
+            actives.append(act)
+        if tot is not None or training > 0:
+            trainings.append(training)
+        series.append({
+            'date': d_str,
+            'total': tot,
+            'bmr': bmr,
+            'active': act,
+            'training': training,
+            'estimated': estimated,
+        })
+
+    return jsonify({
+        'start': start_date.isoformat(),
+        'end': end_date.isoformat(),
+        'days': days,
+        'series': series,
+        'summary': {
+            'avgTotal': round(sum(totals) / len(totals)) if totals else None,
+            'totalKcal': sum(totals) if totals else None,
+            'avgActive': round(sum(actives) / len(actives)) if actives else None,
+            'avgTraining': round(sum(trainings) / len(trainings)) if trainings else None,
+        },
+    })
+
+
+# Garmins personbästa (get_personal_record). typeId → distans för löpning;
+# 7 är längsta löppasset i meter. Övriga typer (cykel, steg, streak) används inte.
+PR_RUN_TYPES = {1: ('1k', '1 km', 1.0), 2: ('mile', '1 mile', 1.609344), 3: ('5k', '5 km', 5.0),
+                4: ('10k', '10 km', 10.0), 5: ('half', 'Halvmaraton', 21.0975), 6: ('marathon', 'Maraton', 42.195)}
+PR_LONGEST_RUN = 7
+PERSONAL_RECORDS_KEY = 'garmin:personal-records'
+PERSONAL_RECORDS_TTL = 12 * 3600
+
+
+def _pr_date(record):
+    """Datumet för rekordet ur Garmins GMT-tid (rekordets start), som YYYY-MM-DD lokalt."""
+    stamp = str(record.get('prStartTimeGmtFormatted') or '')[:19]
+    try:
+        return datetime.fromisoformat(stamp).replace(tzinfo=timezone.utc).astimezone(LOCAL_TZ).date().isoformat()
+    except ValueError:
+        return None
+
+
+def personal_records_from_garmin(records):
+    """Gör om Garmins lista till löparens personbästa: tid, tempo, datum och pass."""
+    out, longest = [], None
+    for r in records or []:
+        type_id, value = r.get('typeId'), r.get('value')
+        if not isinstance(value, (int, float)) or value <= 0:
+            continue
+        if type_id in PR_RUN_TYPES:
+            key, label, km = PR_RUN_TYPES[type_id]
+            seconds = round(float(value))
+            out.append({'key': key, 'label': label, 'km': km, 'seconds': seconds,
+                        'paceSec': round(seconds / km), 'date': _pr_date(r),
+                        'activityId': r.get('activityId'), 'activityName': r.get('activityName')})
+        elif type_id == PR_LONGEST_RUN:
+            longest = {'km': round(float(value) / 1000, 2), 'date': _pr_date(r),
+                       'activityId': r.get('activityId'), 'activityName': r.get('activityName')}
+    out.sort(key=lambda x: x['km'])
+    return {'records': out, 'longestRun': longest}
+
+
+@app.get('/api/personal-records')
+def personal_records():
+    """Personbästa från Garmin, sparade i 12 timmar. ?refresh=1 hämtar om."""
+    cached = get_cache(PERSONAL_RECORDS_KEY, uid())
+    from_cache = lambda **extra: jsonify({**cached[0], 'source': 'cache', 'fetchedAt': cached[1], **extra})
+    if cached and time.time() - cached[1] < PERSONAL_RECORDS_TTL and request.args.get('refresh') != '1':
+        return from_cache()
+    if not _garmin_connected(uname()):
+        if cached:
+            return from_cache(notConnected=True)
+        return jsonify({'records': [], 'longestRun': None, 'source': 'none', 'notConnected': True})
+    try:
+        data = personal_records_from_garmin(get_garmin().get_personal_record())
+    except Exception as exc:
+        if cached:
+            return from_cache(stale=True)
+        return _server_error(exc, 'garmin.personal_records_failed', status=502, code='garmin_provider_error',
+                             message='Personbästa kunde inte hämtas från Garmin.')
+    set_cache(PERSONAL_RECORDS_KEY, data, uid())
+    return jsonify({**data, 'source': 'garmin', 'fetchedAt': time.time()})
 
 
 def _local_sleep_stamp(dto, key):
@@ -4690,6 +6086,42 @@ def _daily_activity(summary):
     }
 
 
+STRESS_LEVELS = (('rest', 25), ('low', 50), ('medium', 75), ('high', 100))
+
+
+def _stress_breakdown(stress, bucket_min=15):
+    """Dygnets stresskurva och tid per nivå ur Garmins stressValuesArray.
+
+    Garmin mäter var tredje minut: 0–100 är stress, -1 betyder att klockan
+    inte satt på och -2 att rörelsen var för stor för en mätning (träning).
+    Kurvan slås ihop till kvartar (medel av giltiga värden) så att svaret
+    blir litet, och nivåerna följer Garmins egna gränser 25/50/75."""
+    values = (stress or {}).get('stressValuesArray') or []
+    minutes = {key: 0 for key, _ in STRESS_LEVELS}
+    activity = 0
+    buckets = {}
+    step = 3
+    for row in values:
+        if not isinstance(row, (list, tuple)) or len(row) < 2 or row[0] is None or row[1] is None:
+            continue
+        ts, value = int(row[0]), int(row[1])
+        key = ts // (bucket_min * 60_000) * bucket_min * 60_000
+        if value == -2:
+            activity += step
+            buckets.setdefault(key, [])
+            continue
+        if value < 0:
+            continue
+        for level, upper in STRESS_LEVELS:
+            if value <= upper:
+                minutes[level] += step
+                break
+        buckets.setdefault(key, []).append(value)
+    curve = [[key, round(sum(vals) / len(vals)) if vals else None]
+             for key, vals in sorted(buckets.items())]
+    return {'curve': curve, 'minutes': minutes, 'activityMin': activity} if curve else None
+
+
 def _fetch_day_health(client, day_str):
     sleep = client.get_sleep_data(day_str) or {}
     s = sleep.get('dailySleepDTO', {}) or {}
@@ -4719,6 +6151,11 @@ def _fetch_day_health(client, day_str):
         pass
     light = s.get('lightSleepSeconds') or 0
     awake = s.get('awakeSleepSeconds') or 0
+    daily_cal = {}
+    try:
+        daily_cal = _daily_activity(client.get_user_summary(day_str) or {})
+    except Exception:
+        daily_cal = {}
     return {'date': day_str, 'sleep_score': sleep_score,
             'sleep_hours': round(total / 3600, 2) if total else None,
             'deep_pct': round(deep / total * 100) if total else None,
@@ -4728,7 +6165,10 @@ def _fetch_day_health(client, day_str):
             'sleep_start': _local_sleep_stamp(s, 'sleepStartTimestampLocal'),
             'sleep_end': _local_sleep_stamp(s, 'sleepEndTimestampLocal'),
             'hrv_avg': hrv_avg, 'resting_hr': rhr, 'body_battery': bb_max,
-            'stress_avg': stress_avg}
+            'stress_avg': stress_avg,
+            'calories_total': daily_cal.get('caloriesTotal'),
+            'calories_active': daily_cal.get('caloriesActive'),
+            'calories_bmr': daily_cal.get('caloriesBmr')}
 
 
 def collect_health_history(days=14, username=None):
@@ -4766,20 +6206,26 @@ def collect_health_history(days=14, username=None):
             with conn.cursor() as cur:
                 cur.execute('''INSERT INTO health_history
                     (date, sleep_score, sleep_hours, deep_pct, rem_pct, light_pct, awake_pct,
-                     sleep_start, sleep_end, hrv_avg, resting_hr, body_battery, stress_avg, created_at, user_id)
-                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                     sleep_start, sleep_end, hrv_avg, resting_hr, body_battery, stress_avg,
+                     calories_total, calories_active, calories_bmr, created_at, user_id)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                     ON CONFLICT (date, user_id) DO UPDATE SET sleep_score=EXCLUDED.sleep_score,
                         sleep_hours=EXCLUDED.sleep_hours, deep_pct=EXCLUDED.deep_pct,
                         rem_pct=EXCLUDED.rem_pct, light_pct=EXCLUDED.light_pct,
                         awake_pct=EXCLUDED.awake_pct, sleep_start=EXCLUDED.sleep_start,
                         sleep_end=EXCLUDED.sleep_end, hrv_avg=EXCLUDED.hrv_avg,
                         resting_hr=EXCLUDED.resting_hr,
-                        body_battery=EXCLUDED.body_battery, stress_avg=EXCLUDED.stress_avg''',
+                        body_battery=EXCLUDED.body_battery, stress_avg=EXCLUDED.stress_avg,
+                        calories_total=COALESCE(EXCLUDED.calories_total, health_history.calories_total),
+                        calories_active=COALESCE(EXCLUDED.calories_active, health_history.calories_active),
+                        calories_bmr=COALESCE(EXCLUDED.calories_bmr, health_history.calories_bmr)''',
                     (rec['date'], rec['sleep_score'], rec['sleep_hours'], rec['deep_pct'],
                      rec['rem_pct'], rec.get('light_pct'), rec.get('awake_pct'),
                      rec.get('sleep_start'), rec.get('sleep_end'),
                      rec['hrv_avg'], rec['resting_hr'], rec['body_battery'],
-                     rec['stress_avg'], time.time(), user_id))
+                     rec['stress_avg'], rec.get('calories_total'),
+                     rec.get('calories_active'), rec.get('calories_bmr'),
+                     time.time(), user_id))
             conn.commit()
         added += 1
     print(f'health-history: {added} nya dagar tillagda')
@@ -5078,32 +6524,65 @@ def _lap_rows(splits):
     """Garmins varv i kompakt form: [sekunder, meter, puls, terrängjusterad fart, typ, maxpuls]."""
     rows = []
     for lap in (splits or {}).get('lapDTOs') or (splits or {}).get('laps') or []:
+        if not isinstance(lap, dict):
+            continue
         rows.append([round(lap.get('duration') or 0, 1), round(lap.get('distance') or 0, 1),
                      lap.get('averageHR'), lap.get('avgGradeAdjustedSpeed') or lap.get('averageSpeed'),
                      lap.get('intensityType'), lap.get('maxHR')])
     return rows
 
 
+def _lap_rows_from_detail(detail):
+    """Samma kompakta varvrader ur redan sparad passdetalj (activity-detail:v2)."""
+    rows = []
+    for lap in (detail or {}).get('laps') or []:
+        if not isinstance(lap, dict):
+            continue
+        dur = lap.get('duration') or 0
+        dist = lap.get('distance') or 0
+        speed = round(dist / dur, 4) if dur > 0 and dist > 0 else None
+        rows.append([round(dur, 1), round(dist, 1), lap.get('averageHR'),
+                     speed, lap.get('type') or None, lap.get('maxHR')])
+    return rows or None
+
+
 def _race_runs(user_id, since):
-    """Löppass med sparade varv. Varven ändras aldrig, så de hämtas en gång per pass."""
+    """Löppass med sparade varv (och inmatade bandfarter för löpbandspass)."""
     with db() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute('''SELECT id, date, type, name, distance, duration, avg_hr, raw FROM activities
                 WHERE user_id=%s AND date >= %s AND type ILIKE %s ORDER BY date''',
                         (user_id, since, '%run%'))
             runs = [dict(r) for r in cur.fetchall()]
-            keys = [f'{user_id}:' + RACE_LAPS_KEY.format(r['id']) for r in runs]
-            cur.execute('SELECT key, value FROM cache WHERE key = ANY(%s)', (keys,))
-            laps = {row['key']: row['value'] for row in cur.fetchall()}
-    for run in runs:
-        run['laps'] = laps.get(f'{user_id}:' + RACE_LAPS_KEY.format(run['id']))
+            lap_keys = [f'{user_id}:' + RACE_LAPS_KEY.format(r['id']) for r in runs]
+            belt_keys = [f'{user_id}:' + treadmill.CACHE_KEY.format(r['id'])
+                         for r in runs if treadmill.is_treadmill(r)]
+            cur.execute('SELECT key, value FROM cache WHERE key = ANY(%s)', (lap_keys + belt_keys,))
+            cached = {row['key']: row['value'] for row in cur.fetchall()}
+            need_detail = []
+            for run in runs:
+                run['laps'] = cached.get(f'{user_id}:' + RACE_LAPS_KEY.format(run['id']))
+                if treadmill.is_treadmill(run):
+                    speeds = treadmill.lap_speeds(
+                        cached.get(f'{user_id}:' + treadmill.CACHE_KEY.format(run['id'])))
+                    if speeds:
+                        run['beltSpeeds'] = speeds
+                        if run['laps'] is None:
+                            need_detail.append(run)
+            if need_detail:
+                detail_keys = [f'{user_id}:activity-detail:v2:{r["id"]}' for r in need_detail]
+                cur.execute('SELECT key, value FROM cache WHERE key = ANY(%s)', (detail_keys,))
+                details = {row['key']: row['value'] for row in cur.fetchall()}
+                for run in need_detail:
+                    run['laps'] = _lap_rows_from_detail(
+                        details.get(f'{user_id}:activity-detail:v2:{run["id"]}'))
     return runs
 
 
 def _backfill_laps(user_id, username, runs, limit=LAP_BACKFILL_LIMIT):
     """Hämta varv för pass som saknar dem; nyaste först, högst `limit` per gång."""
     missing = [r for r in reversed(runs) if r.get('laps') is None
-               and 'treadmill' not in str(r.get('type') or '')][:limit]
+               and (not treadmill.is_treadmill(r) or r.get('beltSpeeds'))][:limit]
     if not missing or not username or not _garmin_connected(username):
         return 0
     client = get_garmin(username)
@@ -5304,7 +6783,11 @@ def _race_marker(user_id):
             cur.execute('''SELECT count(*), coalesce(max(id), 0) FROM activities
                 WHERE user_id=%s AND type ILIKE %s''', (user_id, '%run%'))
             count, last = cur.fetchone()
-    return f'{count}:{last}'
+            cur.execute('''SELECT count(*), coalesce(max(updated_at), 0) FROM cache
+                WHERE key LIKE %s''', (f'{user_id}:' + treadmill.CACHE_KEY.format('%'),))
+            belt_count, belt_updated = cur.fetchone()
+    marker = f'{count}:{last}'
+    return f'{marker}:belt:{belt_count}:{int(belt_updated)}' if belt_count else marker
 
 
 def _store_race_prediction(user_id, username, force_garmin=False):
@@ -8019,6 +9502,11 @@ def _vdot_context(user_id, lt_pace=None, goal_pace=None):
     if goal and goal.get('vdot'):
         info['goal'] = goal
         goal['paces'] = vdot_model.paces(goal['vdot'])
+    if info.get('paces'):
+        # Egna tempozoner (Mål och profil → Fartzoner) går före VDOT-tempona,
+        # så att planen, passen och fysiologin bygger på dem.
+        info['paces'], info['pacesSource'] = runner_profile.apply_pace_zones(
+            info['paces'], _training_profile(user_id))
     return info
 
 
@@ -8405,9 +9893,9 @@ def _season_weeks(user_id, rebuild=False, peak_km=None):
     info = _pace_context(user_id).get('vdot') or {}
     zones = info.get('paces') if info.get('available') else None
     goal_zones = (info.get('goal') or {}).get('paces')
-    name = None
+    name = (_plan_setup(user_id) or {}).get('raceName') or None
     try:
-        goal = get_user_goal(user_id)
+        goal = None if name else get_user_goal(user_id)
         if goal and goal.get('goal_title'):
             # "Málaga halvmaraton 7 mars 2027 under 1:22:00" → "Málaga halvmaraton"
             name = re.split(r'\s+(?:under|på|\d)', goal['goal_title'], maxsplit=1)[0].strip()[:40] or None
@@ -8418,6 +9906,18 @@ def _season_weeks(user_id, rebuild=False, peak_km=None):
                               zones=zones, goal_zones=goal_zones,
                               goal_seconds=target.get('seconds'), race_name=name,
                               peak_override=params.get('peakKm'))
+    current = plan_calendar.plan_week(datetime.now(LOCAL_TZ).date())
+    if weeks and any(w['recovery'] and current <= w['week'] <= current + 1 for w in weeks):
+        actual, _ = _running_km_by_week(user_id, plan_calendar.plan_monday(current - 3))
+        season_plan.fit_recovery(weeks, actual, current)
+    if weeks:
+        # Belastningen just nu justerar innevarande och nästa vecka.
+        try:
+            status = _training_status(user_id, datetime.now(LOCAL_TZ).date())
+            actual, _ = _running_km_by_week(user_id, plan_calendar.plan_monday(current - 3))
+            season_plan.fit_load(weeks, status, actual, current)
+        except Exception as exc:
+            print('season load fit:', exc)
     return weeks, {'params': params, 'target': target, 'vdot': info.get('vdot'), 'raceName': name}
 
 
@@ -8524,6 +10024,13 @@ def _training_lthr(user_id, today):
             'source': 'estimated' if estimate else None}
 
 
+def _training_hr(user_id, today):
+    """Pulsen planmotorn använder: egna pulszoner om de finns, annars tröskelpulsen."""
+    custom = runner_profile.hr_map(_training_profile(user_id))
+    lthr = _training_lthr(user_id, today)
+    return (custom or lthr['value']), lthr, ('manual' if custom else lthr['source'])
+
+
 def _training_profile(user_id):
     row = get_cache(runner_profile.CACHE_KEY, user_id)
     try:
@@ -8548,16 +10055,89 @@ def _training_options(data, maximum=4, default=4):
     return count, start
 
 
-def _training_preview(user_id, count, start, today):
+def _plan_setup(user_id):
+    """Löparens val från planbyggaren (plan_builder), eller None."""
+    try:
+        row = get_cache(plan_builder.CACHE_KEY, user_id)
+    except Exception as exc:
+        print('plan setup:', exc)
+        return None
+    value = row[0] if row and isinstance(row[0], dict) else None
+    return value if value and value.get('days') else None
+
+
+def _plan_style(user_id):
+    """Det upplägg löparen valt (plan_styles), eller None = efter löparprofilen."""
+    row = get_cache(plan_styles.CACHE_KEY, user_id)
+    key = (row[0] or {}).get('style') if row and isinstance(row[0], dict) else None
+    return key if plan_styles.valid(key) else None
+
+
+def _recent_quality_rows(user_id, today, since=None):
+    """Planerade pass med sin bedömning (pace_adapt): sedan `since`, annars de senaste veckorna."""
+    current = plan_calendar.plan_week(today)
+    first = plan_calendar.plan_week(since) if since else current - 3
+    rows = []
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute('''SELECT week, dow, title, status, execution FROM plan_sessions
+                WHERE user_id=%s AND week BETWEEN %s AND %s AND execution IS NOT NULL
+                  AND status IN ('completed', 'missed')''', (user_id, first, current))
+            for week, dow, title, status, execution in cur.fetchall():
+                day = plan_calendar.plan_monday(int(week)) + timedelta(days=int(dow))
+                rows.append({'date': day, 'title': title, 'status': status,
+                             'execution': execution if isinstance(execution, dict) else None})
+    return rows
+
+
+def _plan_start_day(user_id):
+    """Dagen planbyggarens plan byggdes, eller None (progressionen räknas därifrån)."""
+    row = get_cache(plan_builder.CACHE_KEY, user_id)
+    created = (row[0] or {}).get('createdAt') if row and isinstance(row[0], dict) else None
+    if not created:
+        return None
+    return datetime.fromtimestamp(float(created), LOCAL_TZ).date()
+
+
+def _adapted_zones(user_id, info, today):
+    """Tempona och volymen för kommande kvalitetspass: dagens VDOT plus
+    progressionen pass för pass sedan planen byggdes (pace_adapt)."""
+    zones = info.get('paces')
+    base = info.get('vdot')
+    if not zones or not base:
+        return zones, None
+    since = _plan_start_day(user_id)
+    try:
+        rows = _recent_quality_rows(user_id, today, since)
+    except Exception as exc:
+        print('pace adapt rows:', exc)
+        rows = []
+    adapted = pace_adapt.adapt(base, rows, today, (info.get('goal') or {}).get('vdot'), since=since)
+    if adapted and adapted['step']:
+        # Egna tempozoner går fortfarande före, precis som i _vdot_context.
+        zones, _ = runner_profile.apply_pace_zones(vdot_model.paces(adapted['vdot']),
+                                                    _training_profile(user_id))
+    return zones, adapted
+
+
+def _skeleton_session(s):
+    """Ett pass i en kommande vecka: dag, typ och längd, inga tempon."""
+    return {key: s.get(key) for key in ('dow', 'day', 'date', 'kind', 'type', 'title', 'km', 'zone', 'slot')}
+
+
+def _training_preview(user_id, count, start, today, style=None, skeleton=False):
     frames, meta = _season_weeks(user_id)
     if not frames:
         return {'available': False, 'reason': _TRAINING_SEASON_REASON}
-    profile = _training_profile(user_id)
+    style = style if plan_styles.valid(style) else _plan_style(user_id)
+    athlete = _training_profile(user_id)
+    setup = _plan_setup(user_id)
+    profile = plan_builder.profile_for(setup, athlete) if setup else plan_styles.profile_for(style, athlete)
     info = _pace_context(user_id).get('vdot') or {}
-    zones = info.get('paces')
+    zones, adapted = _adapted_zones(user_id, info, today)
     if not zones:
         return {'available': False, 'reason': _TRAINING_VDOT_REASON}
-    lthr = _training_lthr(user_id, today)
+    hr, lthr, _ = _training_hr(user_id, today)
     target = meta['target']
     distance, race_day = target['distance'], target['raceDate']
     label = meta.get('raceName') or season_plan.RACE_LABELS[distance]
@@ -8576,17 +10156,25 @@ def _training_preview(user_id, count, start, today):
         frame = {**frame, 'indexInPhase': index}
         from_dow = today.weekday() if week == current else 0
         goal_zones = (info.get('goal') or {}).get('paces') if phase in ('sharpen', 'taper', 'race') else None
-        built = training_engine.build_week(frame, zones, profile, distance, lthr['value'],
-                                            goal_zones, from_dow, race_day.weekday(), label)
+        options = (plan_builder.engine_options(setup, frame) if setup
+                   else plan_styles.engine_options(style, frame))
+        if frame.get('qualityCap') is not None:
+            options['quality'] = min(options.get('quality') or frame['qualityCap'], frame['qualityCap'])
+        built = training_engine.build_week(frame, zones, profile, distance, hr,
+                                            goal_zones, from_dow, race_day.weekday(), label,
+                                            overload=(adapted or {}).get('volume') or 0, **options)
         monday = plan_calendar.plan_monday(week)
         sessions = [{**s, 'date': (monday + timedelta(days=s['dow'])).isoformat()}
                     for s in built['sessions']]
+        if skeleton and week != current:
+            sessions = [_skeleton_session(s) for s in sessions]
         selected.append({
             'week': week, 'isoWeek': plan_calendar.iso_week_label(week), 'monday': monday.isoformat(),
             'phase': phase, 'phaseLabel': frame['phaseLabel'], 'aim': frame['aim'],
             'indexInPhase': index, 'phaseWeeks': phase_counts[phase], 'phaseWeekNumber': index + 1,
             'recovery': frame.get('recovery', False), 'targetKm': frame['targetKm'],
             'longRunKm': frame['longRunKm'], 'sessions': sessions,
+            'loadNote': frame.get('loadNote'), 'loadAdjust': frame.get('loadAdjust'),
             'summary': built['summary'], 'checks': built['checks'],
             'existing': {'planned': 0, 'kept': 0},
         })
@@ -8608,23 +10196,162 @@ def _training_preview(user_id, count, start, today):
         'available': True,
         'race': {'date': race_day.isoformat(), 'distance': distance, 'label': label,
                  'daysLeft': (race_day - today).days, 'goalSeconds': target.get('seconds')},
-        'vdot': info.get('vdot'), 'lthr': lthr,
+        'vdot': adapted['vdot'] if adapted else info.get('vdot'), 'lthr': lthr,
+        'adapt': adapted,
+        'style': plan_styles.catalogue(style, athlete['experience']),
         'profile': {'experience': profile['experience'], 'days': profile['preferredDays'],
                     'longRunDay': profile['longRunDay'], 'sessionsPerWeek': profile['sessionsPerWeek']},
-        'from': start, 'weeks': selected,
+        'from': start, 'skeleton': skeleton, 'weeks': selected, 'setup': setup,
     }
+
+
+def _style_option(data):
+    value = data.get('style') or None
+    if value is not None and not plan_styles.valid(value):
+        raise ValueError('style måste vara ett av: ' + ', '.join(plan_styles.ORDER) + '.')
+    return value
 
 
 @app.get('/api/training-plan/preview')
 def training_plan_preview():
     try:
         count, start = _training_options(request.args)
+        style = _style_option(request.args)
     except ValueError as exc:
         return _api_error('invalid_training_options', str(exc), 400)
     try:
-        return jsonify(_training_preview(uid(), count, start, datetime.now(LOCAL_TZ).date()))
+        return jsonify(_training_preview(uid(), count, start, datetime.now(LOCAL_TZ).date(), style))
     except Exception as exc:
         return _server_error(exc, 'training_plan.preview_failed', message='Planen kunde inte räknas.')
+
+
+@app.get('/api/training-plan/skeleton')
+def training_plan_skeleton():
+    """Varje vecka fram till loppet: fas, km och passen, men tempon bara för
+    veckan man är i. De kommande veckornas tempon sätts när de börjar, utifrån
+    formen då och hur passen innan gick (pace_adapt)."""
+    try:
+        style = _style_option(request.args)
+    except ValueError as exc:
+        return _api_error('invalid_training_options', str(exc), 400)
+    try:
+        return jsonify(_training_preview(uid(), 120, 'current', datetime.now(LOCAL_TZ).date(),
+                                         style, skeleton=True))
+    except Exception as exc:
+        return _server_error(exc, 'training_plan.skeleton_failed', message='Planen kunde inte räknas.')
+
+
+@app.put('/api/plan-style')
+def plan_style_save():
+    data = request.get_json(silent=True) or {}
+    try:
+        style = _style_option(data)
+    except ValueError as exc:
+        return _api_error('invalid_plan_style', str(exc), 400)
+    try:
+        set_cache(plan_styles.CACHE_KEY, {'style': style}, uid())
+        return jsonify(plan_styles.catalogue(style, _training_profile(uid())['experience']))
+    except Exception as exc:
+        return _server_error(exc, 'plan_style.save_failed', message='Upplägget kunde inte sparas.')
+
+
+def _write_training_weeks(user_id, preview, today, clear_future=False):
+    """Skriv planmotorns veckor i plan_sessions. Genomförda pass ligger kvar.
+
+    `clear_future` tar först bort alla planerade pass från i dag och framåt
+    (planbyggaren ersätter hela planen, inte bara veckorna den skriver)."""
+    current = plan_calendar.plan_week(today)
+    applied = removed = 0
+    # One transaction for all weeks: a failed insert rolls back every deletion.
+    with db() as conn:
+        with conn.cursor() as cur:
+            if clear_future:
+                removed += _delete_future_plan(cur, user_id, today)
+            for week in preview['weeks']:
+                number = week['week']
+                start_day = today.weekday() if number == current else 0
+                cur.execute('''SELECT dow, type FROM plan_sessions
+                    WHERE user_id=%s AND week=%s AND status='completed' ''', (user_id, number))
+                completed = set(cur.fetchall())
+                cur.execute('''DELETE FROM plan_sessions
+                    WHERE user_id=%s AND week=%s AND status='planned' AND dow >= %s''',
+                            (user_id, number, start_day))
+                removed += cur.rowcount
+                for s in week['sessions']:
+                    if s['dow'] < start_day or (s['dow'], s['type']) in completed:
+                        continue
+                    cur.execute('''INSERT INTO plan_sessions
+                        (user_id, week, dow, type, km, title, detail, status, ai_note, modified_at)
+                        VALUES (%s,%s,%s,%s,%s,%s,%s,'planned',%s,%s)''',
+                                (user_id, number, s['dow'], s['type'], s['km'], s['title'],
+                                 s['detail'] + ' · Syfte: ' + s['purpose'],
+                                 'Trainyze planmotor', time.time()))
+                    applied += 1
+    return applied, removed
+
+
+def _progress_upcoming(user_id, today):
+    """Progressiv överbelastning: efter ett bedömt kvalitetspass skrivs de
+    kommande kvalitetspassen från planmotorn om med nytt tempo och ny volym
+    (pace_adapt). Bara titel, beskrivning och km ändras; ett pass som löparen
+    flyttat ligger kvar på sin dag. Pass i samma vecka paras ihop per sort i
+    dagsordning. Returnerar antalet pass som ändrades."""
+    current = plan_calendar.plan_week(today)
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute('''SELECT id, week, dow, title, detail, km FROM plan_sessions
+                WHERE user_id=%s AND status='planned' AND ai_note='Trainyze planmotor'
+                  AND (week > %s OR (week = %s AND dow >= %s))
+                ORDER BY week, dow, id''', (user_id, current, current, today.weekday()))
+            rows = [r for r in cur.fetchall() if training_engine.quality_family(r[3])]
+    if not rows:
+        return 0
+    count = min(8, max(r[1] for r in rows) - current + 1)
+    preview = _training_preview(user_id, count, 'current', today)
+    if not preview.get('available'):
+        return 0
+    fresh = {}
+    for week in preview['weeks']:
+        fresh[week['week']] = [s for s in sorted(week['sessions'], key=lambda s: s['dow'])
+                               if training_engine.quality_family(s['title'])]
+    changed = 0
+    with db() as conn:
+        with conn.cursor() as cur:
+            for sid, week, dow, title, detail, km in rows:
+                family = training_engine.quality_family(title)
+                pool = fresh.get(int(week)) or []
+                match = next((s for s in pool if training_engine.quality_family(s['title']) == family), None)
+                if not match:
+                    continue
+                pool.remove(match)
+                new_detail = match['detail'] + ' · Syfte: ' + match['purpose']
+                if (match['title'], new_detail, float(match['km'])) == (title, detail, float(km or 0)):
+                    continue
+                cur.execute('''UPDATE plan_sessions SET title=%s, detail=%s, km=%s, modified_at=%s
+                    WHERE id=%s AND user_id=%s AND status = 'planned' ''',
+                            (match['title'], new_detail, match['km'], time.time(), sid, user_id))
+                changed += cur.rowcount
+        conn.commit()
+    if changed:
+        logger.info('Upcoming quality sessions progressed', extra={
+            'event': 'training_plan.progressed', 'user_id': user_id, 'changed': changed,
+            'vdot': preview.get('vdot'), 'volume': (preview.get('adapt') or {}).get('volume')})
+    return changed
+
+
+def _progress_upcoming_safe(user_id):
+    try:
+        _progress_upcoming(user_id, datetime.now(LOCAL_TZ).date())
+    except Exception as exc:
+        print('plan progression:', exc)
+
+
+def _delete_future_plan(cur, user_id, today):
+    """Ta bort alla planerade pass från i dag och framåt. Historiken ligger kvar."""
+    current = plan_calendar.plan_week(today)
+    cur.execute('''DELETE FROM plan_sessions WHERE user_id=%s AND status='planned'
+        AND (week > %s OR (week = %s AND dow >= %s))''', (user_id, current, current, today.weekday()))
+    return cur.rowcount
 
 
 @app.post('/api/training-plan/apply')
@@ -8632,38 +10359,18 @@ def training_plan_apply():
     data = request.get_json(silent=True)
     try:
         count, start = _training_options({} if data is None else data)
+        style = _style_option({} if data is None else data)
     except ValueError as exc:
         return _api_error('invalid_training_options', str(exc), 400)
     try:
         user_id, today = uid(), datetime.now(LOCAL_TZ).date()
-        preview = _training_preview(user_id, count, start, today)
+        if style:
+            # Upplägget man lägger in planen med blir det som gäller framåt.
+            set_cache(plan_styles.CACHE_KEY, {'style': style}, user_id)
+        preview = _training_preview(user_id, count, start, today, style)
         if not preview['available']:
             return jsonify(preview), 400
-        current = plan_calendar.plan_week(today)
-        applied = removed = 0
-        # One transaction for all weeks: a failed insert rolls back every deletion.
-        with db() as conn:
-            with conn.cursor() as cur:
-                for week in preview['weeks']:
-                    number = week['week']
-                    start_day = today.weekday() if number == current else 0
-                    cur.execute('''SELECT dow, type FROM plan_sessions
-                        WHERE user_id=%s AND week=%s AND status='completed' ''', (user_id, number))
-                    completed = set(cur.fetchall())
-                    cur.execute('''DELETE FROM plan_sessions
-                        WHERE user_id=%s AND week=%s AND status='planned' AND dow >= %s''',
-                                (user_id, number, start_day))
-                    removed += cur.rowcount
-                    for s in week['sessions']:
-                        if s['dow'] < start_day or (s['dow'], s['type']) in completed:
-                            continue
-                        cur.execute('''INSERT INTO plan_sessions
-                            (user_id, week, dow, type, km, title, detail, status, ai_note, modified_at)
-                            VALUES (%s,%s,%s,%s,%s,%s,%s,'planned',%s,%s)''',
-                                    (user_id, number, s['dow'], s['type'], s['km'], s['title'],
-                                     s['detail'] + ' · Syfte: ' + s['purpose'],
-                                     'Trainyze planmotor', time.time()))
-                        applied += 1
+        applied, removed = _write_training_weeks(user_id, preview, today)
         numbers = [w['week'] for w in preview['weeks']]
         logger.info('Rule-based training plan applied', extra={
             'event': 'training_plan.applied', 'user_id': user_id, 'weeks': numbers,
@@ -8672,6 +10379,145 @@ def training_plan_apply():
     except Exception as exc:
         return _server_error(exc, 'training_plan.apply_failed', message='Planen kunde inte sparas.')
 
+
+
+# ─── Planbyggaren (plan_builder.py) ───────────────────────────────────
+# Löparen väljer mål, löpdagar, långpassdag och kvalitetsdagar; Trainyze säger
+# vad målet kräver och bygger säsongen och de första fyra veckorna med
+# planmotorn. Regelbaserat, inga AI-anrop.
+
+PLAN_BUILDER_WEEKS = 4
+
+
+def _future_plan_count(user_id, today):
+    current = plan_calendar.plan_week(today)
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute('''SELECT COUNT(*) FROM plan_sessions WHERE user_id=%s AND status='planned'
+                AND (week > %s OR (week = %s AND dow >= %s))''', (user_id, current, current, today.weekday()))
+            return cur.fetchone()[0]
+
+
+def _builder_context(user_id, today):
+    athlete = _training_profile(user_id)
+    base_km, base_long = _season_base(user_id, today)
+    info = _pace_context(user_id).get('vdot') or {}
+    return athlete, base_km, base_long, info.get('vdot')
+
+
+@app.get('/api/plan-builder')
+def plan_builder_view():
+    """Det planbyggaren behöver för att fylla i förslagen."""
+    try:
+        user_id, today = uid(), datetime.now(LOCAL_TZ).date()
+        athlete, base_km, base_long, current_vdot = _builder_context(user_id, today)
+        setup = _plan_setup(user_id)
+        target = _race_target(user_id) or {}
+        requirements = None
+        try:
+            race_day = date.fromisoformat(str(target.get('deadline') or '')[:10])
+        except ValueError:
+            race_day = None
+        if target.get('distance') in season_plan.RACE_KM and race_day and race_day > today:
+            requirements = plan_builder.requirements(
+                target['distance'], target.get('seconds'), race_day, today, base_km,
+                current_vdot, athlete['experience'])
+        return jsonify({
+            'setup': setup, 'hasPlan': bool(setup) or _future_plan_count(user_id, today) > 0,
+            'plannedSessions': _future_plan_count(user_id, today),
+            'target': {'distance': target.get('distance'), 'goalSeconds': target.get('seconds'),
+                       'raceDate': target.get('deadline')} if target else None,
+            'profile': {'days': athlete['preferredDays'], 'longRunDay': athlete['longRunDay'],
+                        'experience': athlete['experience']},
+            'baseKm': round(base_km), 'baseLongKm': round(base_long), 'vdot': current_vdot,
+            'requirements': requirements,
+        })
+    except Exception as exc:
+        return _server_error(exc, 'plan_builder.view_failed', message='Planbyggaren kunde inte laddas.')
+
+
+@app.post('/api/plan-builder/check')
+def plan_builder_check():
+    """Vad målet kräver, utan att något sparas."""
+    data = request.get_json(silent=True) or {}
+    today = datetime.now(LOCAL_TZ).date()
+    try:
+        distance = data.get('distance')
+        if distance not in season_plan.RACE_KM:
+            raise ValueError('Välj en distans.')
+        seconds = int(data.get('goalSeconds') or 0) or None
+        if seconds is not None and not 600 <= seconds <= 43200:
+            raise ValueError('Måltiden ser inte rimlig ut.')
+        race_day = date.fromisoformat(str(data.get('raceDate') or '')[:10])
+        if race_day <= today:
+            raise ValueError('Loppet måste ligga framåt i tiden.')
+    except (TypeError, ValueError) as exc:
+        return _api_error('invalid_plan_setup', str(exc) if str(exc) else 'Ange distans, mål och datum.', 400)
+    try:
+        user_id = uid()
+        athlete, base_km, _, current_vdot = _builder_context(user_id, today)
+        return jsonify(plan_builder.requirements(distance, seconds, race_day, today, base_km,
+                                                 current_vdot, athlete['experience']))
+    except Exception as exc:
+        return _server_error(exc, 'plan_builder.check_failed', message='Kraven kunde inte räknas.')
+
+
+@app.post('/api/plan-builder/build')
+def plan_builder_build():
+    """Spara valen och bygg planen: säsongen till loppet och de första veckorna."""
+    today = datetime.now(LOCAL_TZ).date()
+    try:
+        setup = plan_builder.normalize(request.get_json(silent=True), today)
+    except ValueError as exc:
+        return _api_error('invalid_plan_setup', str(exc), 400)
+    try:
+        user_id = uid()
+        athlete, base_km, _, current_vdot = _builder_context(user_id, today)
+        if not current_vdot:
+            return _api_error('vdot_missing', _TRAINING_VDOT_REASON, 400)
+        race_day = date.fromisoformat(setup['raceDate'])
+        req = plan_builder.requirements(setup['distance'], setup['goalSeconds'], race_day, today,
+                                        base_km, current_vdot, athlete['experience'])
+        setup['peakKm'] = setup['peakKm'] or req['suggestedPeakKm']
+        set_cache(RACE_TARGET_KEY, {'distance': setup['distance'], 'seconds': setup['goalSeconds'],
+                                    'deadline': setup['raceDate']}, user_id)
+        set_cache(plan_builder.CACHE_KEY, {**setup, 'createdAt': time.time()}, user_id)
+        set_cache(plan_styles.CACHE_KEY, {'style': plan_builder.style_for(setup)}, user_id)
+        _season_params(user_id, rebuild=True, peak_km=setup['peakKm'])
+        preview = _training_preview(user_id, PLAN_BUILDER_WEEKS, 'current', today)
+        if not preview['available']:
+            return _api_error('plan_unavailable', preview.get('reason') or 'Planen kunde inte räknas.', 400)
+        applied, removed = _write_training_weeks(user_id, preview, today, clear_future=True)
+        numbers = [w['week'] for w in preview['weeks']]
+        logger.info('Plan built with the plan builder', extra={
+            'event': 'plan_builder.built', 'user_id': user_id, 'weeks': numbers,
+            'applied': applied, 'removed': removed, 'distance': setup['distance']})
+        try:
+            # Målet styr prognosens jämförelse; samma omräkning som när målet sparas.
+            _store_race_prediction(user_id, uname())
+        except Exception as exc:
+            print('plan builder prediction:', exc)
+        return jsonify({'applied': applied, 'removed': removed, 'weeks': numbers,
+                        'setup': setup, 'requirements': req})
+    except Exception as exc:
+        return _server_error(exc, 'plan_builder.build_failed', message='Planen kunde inte byggas.')
+
+
+@app.delete('/api/plan-builder')
+def plan_builder_delete():
+    """Ta bort planen: alla planerade pass från i dag och framåt och valen.
+    Genomförda pass, målet och säsongsramen ligger kvar."""
+    try:
+        user_id, today = uid(), datetime.now(LOCAL_TZ).date()
+        with db() as conn:
+            with conn.cursor() as cur:
+                removed = _delete_future_plan(cur, user_id, today)
+        clear_cache(plan_builder.CACHE_KEY, user_id=user_id)
+        logger.info('Plan removed', extra={'event': 'plan_builder.removed', 'user_id': user_id,
+                                           'removed': removed})
+        return jsonify({'removed': removed})
+    except Exception as exc:
+        return _server_error(exc, 'plan_builder.delete_failed', message='Planen kunde inte tas bort.')
 
 def _physiology_zones(zones, lthr):
     heart = (training_engine.hr_zones(lthr) or {}).get('zones', {})
@@ -8686,14 +10532,123 @@ def _physiology_zones(zones, lthr):
     return result
 
 
+def _compute_trainyze_fitness(user_id, today=None):
+    """Beräkna Trainyzes klockoberoende VO₂max och tröskelfart från lokalt sparad data."""
+    today = today or datetime.now(LOCAL_TZ).date()
+    since = today - timedelta(days=222)
+
+    cached_rp = get_cache(RACE_PREDICTION_CACHE_KEY, user_id)
+    rp_payload = (cached_rp[0] or {}).get('payload') if cached_rp and isinstance(cached_rp[0], dict) else None
+
+    activities = []
+    health_rows = []
+    if not APP_TESTING:
+        try:
+            activities = _training_activities(user_id, since, today)
+        except Exception:
+            activities = []
+        if not activities:
+            try:
+                activities = [
+                    {'date': row.get('startTimeLocal'), 'raw': row}
+                    for row in _strava_history(_username_for(user_id), allow_fetch=False)
+                ]
+            except Exception:
+                activities = []
+        try:
+            health_since = (today - timedelta(days=35)).isoformat()
+            with db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        '''SELECT date, resting_hr FROM health_history
+                           WHERE user_id=%s AND date >= %s AND resting_hr IS NOT NULL
+                           ORDER BY date''',
+                        (user_id, health_since),
+                    )
+                    health_rows = [{'date': r[0], 'resting_hr': r[1]} for r in cur.fetchall()]
+        except Exception:
+            health_rows = []
+
+    profile = _training_profile(user_id)
+    lthr_override = _threshold_hr(user_id)
+    return fitness_metrics.compute(
+        activities,
+        health_rows,
+        today,
+        race_prediction=rp_payload,
+        lthr_override=lthr_override,
+        max_hr_override=profile.get('maxHr'),
+        rhr_override=profile.get('restingHr'),
+    )
+
+
+@app.get('/api/fitness-metrics')
+def fitness_metrics_view():
+    try:
+        return jsonify(_compute_trainyze_fitness(uid()))
+    except Exception as exc:
+        return _server_error(exc, 'fitness_metrics.failed',
+                             message='VO₂max och tröskelfart kunde inte räknas.')
+
+
+def _compute_trainyze_endurance(user_id, today=None, fitness=None):
+    """Beräkna Trainyzes klockoberoende Uthållighetspoäng från universell aktivitetsdata."""
+    today = today or datetime.now(LOCAL_TZ).date()
+    since = today - timedelta(days=180)
+    activities = []
+    if not APP_TESTING:
+        try:
+            activities = _training_activities(user_id, since, today)
+        except Exception:
+            activities = []
+        if not activities:
+            try:
+                activities = [
+                    {'date': row.get('startTimeLocal'), 'raw': row}
+                    for row in _strava_history(_username_for(user_id), allow_fetch=False)
+                ]
+            except Exception:
+                activities = []
+
+    fit = fitness if isinstance(fitness, dict) else _compute_trainyze_fitness(user_id, today)
+    inputs = fit.get('inputs') or {}
+    vo2max = (fit.get('vo2max') or {}).get('value') if fit.get('available') else None
+    vo2_by_date = {
+        h['date']: h['vo2max']
+        for h in (fit.get('history') or [])
+        if h.get('date') and h.get('vo2max') is not None
+    }
+    return endurance_score.compute(
+        activities,
+        today,
+        vo2max=vo2max,
+        rhr=inputs.get('rhr') or 50.0,
+        max_hr=inputs.get('maxHr'),
+        vo2_by_date=vo2_by_date or None,
+    )
+
+
+@app.get('/api/endurance-score')
+def endurance_score_view():
+    try:
+        return jsonify(_compute_trainyze_endurance(uid()))
+    except Exception as exc:
+        return _server_error(exc, 'endurance_score.failed',
+                             message='Uthållighetspoängen kunde inte räknas.')
+
+
 @app.get('/api/physiology')
 def physiology_view():
     try:
         user_id, today = uid(), datetime.now(LOCAL_TZ).date()
+        trainyze_fitness = _compute_trainyze_fitness(user_id, today)
+        endurance = _compute_trainyze_endurance(user_id, today, fitness=trainyze_fitness)
         info = _pace_context(user_id).get('vdot') or {}
         if not info.get('paces'):
-            return jsonify({'available': False, 'reason': _TRAINING_VDOT_REASON})
-        lthr = _training_lthr(user_id, today)
+            return jsonify({'available': False, 'reason': _TRAINING_VDOT_REASON,
+                            'trainyzeFitness': trainyze_fitness,
+                            'enduranceScore': endurance})
+        hr, lthr, hr_source = _training_hr(user_id, today)
         goal = None
         target = _season_target(user_id)
         goal_info = info.get('goal') or {}
@@ -8731,12 +10686,59 @@ def physiology_view():
             'available': True,
             'vdot': {'vdot': info['vdot'], 'value': info['vdot'], 'source': info.get('source'),
                      'sourceLabel': info.get('sourceLabel'), 'date': info.get('date')},
-            'zones': _physiology_zones(info['paces'], lthr['value']), 'lthr': lthr,
+            'zones': _physiology_zones(info['paces'], hr), 'lthr': lthr,
+            'paceSource': info.get('pacesSource', 'vdot'), 'hrSource': hr_source,
             'equivalents': load_model.race_equivalents(info['vdot']),
             'goal': goal, 'trend': [trend[w] for w in sorted(trend)],
+            'trainyzeFitness': trainyze_fitness,
+            'enduranceScore': endurance,
         })
     except Exception as exc:
         return _server_error(exc, 'physiology.failed', message='Fysiologin kunde inte räknas.')
+
+
+def _training_status(user_id, today):
+    """Trainyzes träningsstatus (training_status.assess) från lagrad historik."""
+    since = today - timedelta(days=41)
+    activities = _training_activities(user_id, since, today)
+    if not activities:
+        activities = [{'date': row.get('startTimeLocal'), 'raw': row}
+                      for row in _strava_history(_username_for(user_id), allow_fetch=False)]
+    bounds = (user_id, since.isoformat(), today.isoformat())
+    with db() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute('''SELECT date, lactate_pace, vo2max FROM metric_history
+                WHERE user_id=%s AND date BETWEEN %s AND %s''', bounds)
+            metrics = cur.fetchall()
+            cur.execute('''SELECT date, hrv_avg, resting_hr FROM health_history
+                WHERE user_id=%s AND date BETWEEN %s AND %s''', bounds)
+            health = cur.fetchall()
+    target = _season_target(user_id)
+    taper = False
+    if target and target['raceDate'] >= today:
+        weeks_left = plan_calendar.plan_week(target['raceDate']) - plan_calendar.plan_week(today)
+        taper = weeks_left <= season_plan.PHASE_LENGTHS[target['distance']]['taper']
+    cached = get_cache(RACE_PREDICTION_CACHE_KEY, user_id)
+    stored = cached[0] if cached and isinstance(cached[0], dict) else {}
+    payload = stored.get('payload')
+    forecast = (payload or {}).get('history') or []
+    if not forecast:
+        fit = _compute_trainyze_fitness(user_id, today)
+        fit_rows = [
+            {'date': h['date'], 'lactate_pace': h['thresholdPaceSec'], 'vo2max': h['vo2max']}
+            for h in (fit.get('history') or [])
+        ]
+        if fit_rows:
+            metrics = fit_rows + list(metrics)
+    return training_status.assess(activities, metrics, health, today, taper=taper, forecast=forecast)
+
+
+@app.get('/api/training-status')
+def training_status_view():
+    try:
+        return jsonify(_training_status(uid(), datetime.now(LOCAL_TZ).date()))
+    except Exception as exc:
+        return _server_error(exc, 'training_status.failed', message='Träningsstatusen kunde inte räknas.')
 
 
 @app.get('/api/intensity')
@@ -8749,6 +10751,9 @@ def intensity_view():
         today = datetime.now(LOCAL_TZ).date()
         # Include the complete EWMA warmup, plus 42 days of spare history.
         activities = _training_activities(uid(), today - timedelta(days=weeks * 7 + 90 + 42), today)
+        if not activities:
+            activities = [{'date': row.get('startTimeLocal'), 'raw': row}
+                          for row in _strava_history(_username_for(uid()), allow_fetch=False)]
         return jsonify({'weeks': load_model.weekly_intensity(activities, weeks, today),
                         'load': load_model.load_series(activities, weeks * 7, today),
                         'assumptions': load_model.ASSUMPTIONS, 'target': {'low': 0.8}})
@@ -8770,8 +10775,8 @@ def training_library_view():
         frame = next((f for f in frames or [] if f['week'] == current), None)
         weekly_km = frame['targetKm'] if frame else profile.get('weeklyKm') or 50
         distance = meta['target']['distance'] if meta else 'half'
-        lthr = _training_lthr(user_id, today)
-        return jsonify({'available': True, 'groups': training_engine.library(zones, lthr['value'], weekly_km, distance),
+        hr, lthr, _ = _training_hr(user_id, today)
+        return jsonify({'available': True, 'groups': training_engine.library(zones, hr, weekly_km, distance),
                         'research': training_engine.RESEARCH, 'zones': zones})
     except Exception as exc:
         return _server_error(exc, 'training_library.failed', message='Passbanken kunde inte byggas.')
@@ -9022,6 +11027,128 @@ def update_session(session_id):
             cur.execute(f'UPDATE plan_sessions SET {set_clause} WHERE id = %s AND user_id = %s', vals)
         conn.commit()
     return jsonify({'ok': True})
+
+
+# Atleten tar bort ett pass ur planen. Ett genomfört planpass försvinner ur
+# planen, men aktiviteten från klockan ligger kvar (den tas bort för sig, se
+# DELETE /api/activities/<id>).
+@app.delete('/api/plan/<int:session_id>')
+def delete_plan_session(session_id):
+    user_id = uid()
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute('DELETE FROM plan_sessions WHERE id=%s AND user_id=%s', (session_id, user_id))
+            if cur.rowcount != 1:
+                return _api_error('session_not_found', 'Passet finns inte i planen.', 404)
+        conn.commit()
+    logger.info('Plan session deleted', extra={
+        'event': 'plan.session_deleted', 'user_id': user_id, 'session_id': session_id})
+    return jsonify({'ok': True, 'deleted': session_id})
+
+
+# Atleten lägger själv till ett pass ("i morgon 8 km lugnt"), se plan_add.py.
+# Ingår för alla. Ett pass läggs till bredvid det som redan finns den dagen.
+@app.post('/api/plan/sessions')
+def add_plan_session():
+    user_id = uid()
+    try:
+        zones = (_pace_context(user_id).get('vdot') or {}).get('paces')
+    except Exception:
+        zones = None  # utan VDOT blir passet bara utan tempo
+    try:
+        session = plan_add.build(request.get_json(silent=True) or {},
+                                 datetime.now(LOCAL_TZ).date(), zones)
+    except ValueError as exc:
+        return _api_error('invalid_session', str(exc), 400)
+    try:
+        with db() as conn:
+            with conn.cursor() as cur:
+                cur.execute('''INSERT INTO plan_sessions
+                    (week, dow, type, km, title, detail, status, original_week, original_dow,
+                     ai_note, modified_at, user_id)
+                    VALUES (%s,%s,%s,%s,%s,%s,'planned',%s,%s,NULL,%s,%s) RETURNING id''',
+                    (session['week'], session['dow'], session['type'], session['km'],
+                     session['title'], session['detail'], session['week'], session['dow'],
+                     time.time(), user_id))
+                session_id = cur.fetchone()[0]
+            conn.commit()
+    except Exception as exc:
+        return _server_error(exc, 'plan.session_add_failed', message='Passet kunde inte läggas till.')
+    logger.info('Plan session added by user', extra={
+        'event': 'plan.session_added', 'user_id': user_id, 'session_id': session_id,
+        'week': session['week'], 'dow': session['dow']})
+    return jsonify({'ok': True, 'session': {**session, 'id': session_id, 'status': 'planned'}})
+
+
+# ─────────────────────────────────────────────
+# FLYTTA PASS (plan_adjust.py, premium)
+# ─────────────────────────────────────────────
+# Atleten flyttar ett pass och planen anpassar sig runt det: krockar byter
+# plats, hårda pass får en lätt dag emellan, styrkan följer kvalitetspasset
+# och en vecka som tar emot ett pass ökar högst 10 %. dryRun visar ändringarna
+# utan att spara; utan dryRun sparas exakt samma ändringar i en transaktion.
+
+def _premium_status(user_id):
+    if PREMIUM_FOR_ALL:
+        return {'active': True, 'source': 'beta', 'features': list(PREMIUM_FEATURES)}
+    if user_id in PREMIUM_USERS:
+        return {'active': True, 'source': 'account', 'features': list(PREMIUM_FEATURES)}
+    return {'active': False, 'source': None, 'features': []}
+
+
+def _premium_required():
+    return _api_error('premium_required',
+                      'Att flytta pass och låta planen anpassa sig ingår i Trainyze Premium.', 402)
+
+
+@app.post('/api/plan/<int:session_id>/move')
+def move_plan_session(session_id):
+    user_id = uid()
+    if not _premium_status(user_id)['active']:
+        return _premium_required()
+    data = request.get_json(silent=True) or {}
+    try:
+        target = date.fromisoformat(str(data.get('date') or '')[:10])
+    except ValueError:
+        return _api_error('invalid_date', 'Ange dagen som YYYY-MM-DD.', 400)
+    dry_run = bool(data.get('dryRun'))
+    today = datetime.now(LOCAL_TZ).date()
+    to_week, to_dow = plan_calendar.plan_week_dow(target)
+    with db() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute('SELECT week FROM plan_sessions WHERE id=%s AND user_id=%s', (session_id, user_id))
+            row = cur.fetchone()
+            if not row:
+                return _api_error('session_not_found', 'Passet finns inte i planen.', 404)
+            low, high = min(row['week'], to_week) - 1, max(row['week'], to_week) + 1
+            cur.execute("""SELECT id, week, dow, type, km, title, status FROM plan_sessions
+                WHERE user_id=%s AND week BETWEEN %s AND %s""", (user_id, low, high))
+            rows = [dict(r) for r in cur.fetchall()]
+            try:
+                result = plan_adjust.move(rows, session_id, to_week, to_dow, today,
+                                          language=app_language(request.headers.get(LANGUAGE_HEADER, 'sv')))
+            except plan_adjust.MoveError as exc:
+                return _api_error('move_rejected', str(exc), 400)
+            if dry_run:
+                return jsonify({'dryRun': True, **result})
+            now = time.time()
+            for change in result['changes']:
+                cur.execute("""UPDATE plan_sessions
+                    SET week=%s, dow=%s, km=%s, modified_at=%s,
+                        original_week=COALESCE(original_week, week),
+                        original_dow=COALESCE(original_dow, dow)
+                    WHERE id=%s AND user_id=%s AND status='planned'
+                      AND week=%s AND dow=%s""",
+                            (change['toWeek'], change['toDow'], change['toKm'], now, change['id'],
+                             user_id, change['fromWeek'], change['fromDow']))
+                if cur.rowcount != 1:
+                    conn.rollback()
+                    return _api_error('plan_changed', 'Planen ändrades under tiden. Försök igen.', 409)
+        conn.commit()
+    logger.info('Plan session moved', extra={
+        'event': 'plan.session_moved', 'user_id': user_id, 'session_id': session_id,
+        'changes': len(result['changes'])})
+    return jsonify({'dryRun': False, **result})
 
 
 # ─────────────────────────────────────────────
@@ -9656,6 +11783,7 @@ def match_activities_to_plan(days_back=7, user_id=1, username=None):
     lift_types = {'strength_training', 'fitness_equipment', 'weight_training'}
 
     lactate_hr = _latest_lactate_hr(user_id)
+    judged_new = False
     try:
         strength_history = _strength_progression_history(user_id)
     except Exception as e:
@@ -9727,7 +11855,11 @@ def match_activities_to_plan(days_back=7, user_id=1, username=None):
                             cur.execute('''UPDATE plan_sessions SET execution = %s
                                 WHERE id = %s AND user_id = %s''',
                                 (psycopg2.extras.Json(execution), p['id'], user_id))
+                            judged_new = judged_new or bool(pace_adapt.judge(execution))
         conn.commit()
+    if judged_new:
+        # Passet är bedömt: nästa kvalitetspass skärps eller lättas (pace_adapt).
+        _progress_upcoming_safe(user_id)
     print(f'Activity matching complete (last {days_back} days)')
 
 
@@ -10158,7 +12290,26 @@ def today_view():
     readiness = None
     health = None
     try:
-        health = latest_health_snapshot(uid(), date.today().isoformat()) or {}
+        today_str = date.today().isoformat()
+        cached = get_cache('health', uid())
+        if cached and isinstance(cached[0], dict) and (cached[0].get('cns') or {}).get('source') == 'trainyze':
+            health = cached[0]
+        else:
+            health = latest_health_snapshot(uid(), today_str) or {}
+            if not APP_TESTING and health:
+                sl = health.get('sleep') or {}
+                sh = round(sl['totalSec'] / 3600, 2) if sl.get('totalSec') else None
+                _, t_cns = _compute_trainyze_sleep_and_cns(
+                    uid(),
+                    today_str,
+                    sleep_hours=sh,
+                    deep_pct=sl.get('deepPct') if sh else None,
+                    rem_pct=sl.get('remPct') if sh else None,
+                    hrv_avg=(health.get('hrv') or {}).get('lastNightAvg'),
+                    resting_hr=(health.get('restingHR') or {}).get('value'),
+                )
+                if t_cns.get('score') is not None:
+                    health['cns'] = t_cns
         readiness = _cns_score_from_health(health)
     except Exception:
         logger.warning('today: beredskap kunde inte läsas',
@@ -10188,6 +12339,7 @@ def today_view():
         'dataQuality': decision.get('dataQuality'),
         'session': decision.get('session'),
         'proposedChange': decision.get('proposedChange'),
+        'option': decision.get('option'),
         'readiness': readiness,
         'checkin': adaptive.get('checkin') or {},
         'decisionId': adaptive.get('decisionId'),
@@ -10263,6 +12415,30 @@ def lifestyle_save():
                              message='Livsstilsloggen kunde inte sparas.')
 
 
+def _deleted_activity_ids(user_id):
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute('SELECT activity_id FROM deleted_activities WHERE user_id=%s', (user_id,))
+            return {row[0] for row in cur.fetchall()}
+
+
+def _without_deleted(activities, user_id):
+    """Passen utan dem atleten har tagit bort. Går databasen inte att läsa
+    visas allt hellre än inget."""
+    if not activities:
+        return activities
+    try:
+        deleted = _deleted_activity_ids(user_id)
+    except Exception:
+        logger.exception('Deleted activities unavailable', extra={
+            'event': 'activity.deleted_lookup_failed', 'user_id': user_id})
+        return activities
+    if not deleted:
+        return activities
+    deleted = {str(i) for i in deleted}
+    return [a for a in activities if str(a.get('activityId') or a.get('id')) not in deleted]
+
+
 def _unseen_activity_ids(activities, user_id):
     """Vilka av de hämtade passen vi inte har sett förut."""
     ids = [a.get('activityId') for a in activities or [] if a.get('activityId')]
@@ -10283,7 +12459,7 @@ def ingest_activities(activities, user_id=1, announce=True):
     som gamla och notifieringen försvann. All Garmin-import går nu genom denna
     enda ingång, oavsett om den startades av schemat eller av användaren.
     """
-    activities = activities or []
+    activities = _without_deleted(activities or [], user_id)
     try:
         fresh_ids = _unseen_activity_ids(activities, user_id)
     except Exception as exc:
@@ -11274,6 +13450,15 @@ def auto_sync_job():
     first = next(iter(USERS), None)
     for username, rec in list(USERS.items()):
         if not _garmin_connected(username):
+            if _intervals_connected(username):
+                try:
+                    activities_out = _intervals_activities(username, 120, True)
+                    wellness_days = _sync_intervals_wellness(username, 3)
+                    print(f'[{datetime.now().strftime("%H:%M")}] Intervals-sync klar '
+                          f'({username}): {len(activities_out)} aktiviteter, {wellness_days} hälsodagar')
+                except Exception as e:
+                    print(f'Intervals-sync fel ({username}):', e)
+                continue
             if _strava_connected(username):
                 try:
                     activities_out = _strava_activities(username, 120, True)
@@ -11386,9 +13571,12 @@ def _asset_version():
     digest = hashlib.sha256()
     for name in ('app.js', 'styles.css', 'landing.css', 'landing.js', 'ambient-fibers.js',
                  'app/app.js', 'app/styles.css', 'app/ambient-fibers.js',
+                 'app/language.js', 'app/locales/en.json',
                  'app/runner-profile.js', 'app/runner-profile.css',
-                 'app/kropp.js', 'app/kropp.css', 'app/traning.js', 'app/traning.css', 'app/morgon.js', 'app/morgon.css',
-                 'app/intro.css', 'app/manifest.json'):
+                 'app/kropp.js', 'app/kropp.css', 'app/traning.js', 'app/traning.css', 'app/morgon.js', 'app/morgon.css', 'app/morgon-besked.js', 'app/morgon-besked.css',
+                 'app/start.js', 'app/start.css', 'app/start-detalj.js', 'app/start-detalj.css', 'app/prognos.js', 'app/prognos.css', 'app/training-status.js', 'app/training-status.css',
+                 'app/integrations.js', 'app/integrations.css', 'app/start-endurance.js', 'app/start-endurance.css',
+                 'app/intro.css', 'app/manifest.json', 'app/halsa.js', 'app/halsa.css', 'app/lopning.js', 'app/lopning.css', 'app/plan-rum.js', 'app/plan-rum.css', 'app/planbyggare.js', 'app/planbyggare.css', 'app/skal.js', 'app/skal.css', 'app/kalender.js', 'app/kalender.css', 'app/planflytt.js', 'app/planflytt.css', 'app/tabort.js', 'app/tabort.css', 'app/snabbdata.js', 'app/varv.js', 'app/varv.css', 'app/halsa-rum.js', 'app/halsa-rum.css', 'app/nutrition.js', 'app/nutrition.css', 'app/chatt.js', 'app/chatt.css', 'app/styrka.js', 'app/styrka.css', 'app/installningar.js', 'app/installningar.css', 'app/min-sida.js', 'app/min-sida.css', 'app/profil.js', 'app/profil.css', 'app/passnamn.js', 'app/passnamn.css', 'app/nytt-pass.js', 'app/nytt-pass.css'):
         try:
             digest.update((PUBLIC_DIR / name).read_bytes())
         except OSError:
@@ -11420,8 +13608,32 @@ def mobile_app_redirect():
 
 
 @app.get('/app/')
+@app.get('/app/index.html')
 def mobile_app():
-    return _render_page('app/index.html')
+    language = app_language(request.cookies.get(LANGUAGE_COOKIE))
+    html = (PUBLIC_DIR / 'app/index.html').read_text(encoding='utf-8')
+    rendered = render_app_html(html.replace('__ASSETV__', ASSET_VERSION), language)
+    return app.response_class(rendered, mimetype='text/html', headers={
+        'Cache-Control': 'private, no-store',
+        'Content-Language': language,
+        'Vary': 'Cookie',
+    })
+
+
+@app.get('/app/locale-catalog.js')
+def mobile_locale_catalog():
+    return app.response_class(catalog_script(), mimetype='application/javascript')
+
+
+@app.get('/app/manifest.json')
+def mobile_manifest():
+    language = app_language(request.cookies.get(LANGUAGE_COOKIE))
+    manifest = (PUBLIC_DIR / 'app/manifest.json').read_text(encoding='utf-8')
+    return app.response_class(render_manifest(manifest, language), mimetype='application/manifest+json', headers={
+        'Cache-Control': 'private, no-store',
+        'Content-Language': language,
+        'Vary': 'Cookie',
+    })
 
 
 @app.get('/ai')

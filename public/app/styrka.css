@@ -1,0 +1,122 @@
+/* Styrka-fliken: styrkeutvecklingen (st-goal från start.css), nästa pass, "Hur det går"
+   och rummen page-stpass, -stprogram, -stlog, -stprogress och -strecords. Prefix sy-. Kod i styrka.js. */
+
+.sy-home { margin-bottom: var(--section-gap); }
+.sy-muted { color: var(--muted2); font-size: 13px; }
+#sy-next { margin-top: 12px; }
+
+/* Styrkeutvecklingen: samma kort som prognosen på Start, något lägre. */
+.sy-dev { gap: 8px; }
+.sy-dev-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sy-dev-seg button { padding: 3px 9px; font-size: 11px; }
+.sy-dev .st-goal-now strong { font-size: 30px; color: var(--tone, var(--text)); }
+.sy-dev [data-tone="good"] { --tone: var(--green); }
+.sy-dev [data-tone="watch"] { --tone: var(--amber); }
+.sy-dev [data-tone="none"] { --tone: var(--text); }
+.sy-dev-chart { display: block; width: 100%; height: 56px; overflow: visible; }
+.sy-dev-zero { stroke: var(--border2); stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
+.sy-dev-line { fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.sy-dev-area { fill: url(#sy-dev-fill); }
+#sy-dev-fill stop { stop-color: var(--accent); }
+#sy-dev-fill stop:first-child { stop-opacity: .25; }
+#sy-dev-fill stop:last-child { stop-opacity: 0; }
+.sy-dev-dot { fill: var(--accent); stroke: var(--bg2); stroke-width: 2; }
+.sy-lifts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
+.sy-lift { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.sy-lift > small:first-child { font-size: 11px; color: var(--muted2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sy-lift b { font-family: var(--font-num); font-size: 16px; font-weight: 800; }
+.sy-lift b i { font-style: normal; font-size: 11px; font-weight: 600; color: var(--muted2); }
+.sy-lift > small:last-child { font-size: 11px; font-weight: 700; color: var(--tone, var(--muted2)); }
+
+/* Hur det går: en rad per rum. */
+.sy-section { margin: 20px 2px 8px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted2); }
+.sy-how { display: flex; flex-direction: column; background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-xl); overflow: hidden; }
+.sy-how-row { --tone: var(--muted2); display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 0; background: none;
+  color: var(--text); font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.sy-how-row + .sy-how-row { border-top: 1px solid var(--border); }
+.sy-how-row:active { background: var(--bg3); }
+.sy-how-row[data-tone="good"] { --tone: var(--green); }
+.sy-how-row[data-tone="watch"] { --tone: var(--amber); }
+.sy-how-row[data-tone="bad"] { --tone: var(--red); }
+.sy-how-row[data-tone="calm"] { --tone: var(--accent); }
+.sy-how-icon { flex: 0 0 auto; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
+  color: var(--tone); background: color-mix(in srgb, var(--tone) 15%, transparent); }
+.sy-how-text { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+.sy-how-text small { font-size: 11.5px; color: var(--muted2); }
+.sy-how-text b { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; }
+.sy-how-note { font-size: 12px; font-weight: 600; color: var(--muted3); white-space: nowrap; }
+.sy-dots { display: inline-flex; gap: 4px; }
+.sy-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--border2); }
+.sy-dots i[data-on="true"] { background: var(--tone); }
+
+/* Passidan: övningarna, sedan loggningen. När passet är igång fälls listan ihop. */
+.sy-pass-seg { margin-bottom: 12px; }
+.sy-start { display: block; width: 100%; margin-top: 12px; padding: 13px; border: 0; border-radius: var(--radius-lg);
+  background: var(--accent); color: var(--accent-ink); font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
+.sy-start:active { transform: scale(.985); }
+.sy-pass-live { display: none; margin: 0 2px 12px; font-size: 13px; color: var(--muted2); }
+#sy-pass[data-started="true"] .sy-pass-plan { display: none; }
+#sy-pass[data-started="true"] .sy-pass-seg { display: none; }
+#sy-pass[data-started="true"] .sy-pass-live { display: block; }
+#page-stpass .st-log { margin-top: 0; }
+.sy-log-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 12px; padding: 13px;
+  border: 1px dashed var(--border3); border-radius: var(--radius-xl); background: none; color: var(--accent);
+  font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+
+/* Rummen */
+#page-stpass, #page-stprogram, #page-stlog, #page-stprogress, #page-strecords { --room: var(--blue); }
+.sy-card [data-tone="good"] { --tone: var(--green); }
+.sy-card [data-tone="watch"] { --tone: var(--amber); }
+.sy-hero-card { background: linear-gradient(120deg, color-mix(in srgb, var(--room) 14%, var(--bg2)), var(--bg2) 75%); }
+.sy-hero { display: flex; align-items: center; gap: 16px; }
+.sy-hero-big { font-family: var(--font-num); font-size: 44px; font-weight: 800; line-height: 1; }
+.sy-hero-big small { font-size: 20px; color: var(--muted2); }
+.sy-gold { color: var(--amber); }
+.sy-hero-text { display: flex; flex-direction: column; gap: 4px; }
+.sy-hero-text b { font-size: 16px; }
+.sy-hero-text small { font-size: 12.5px; line-height: 1.4; color: var(--muted2); }
+.sy-note { margin: 10px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--muted2); }
+.sy-note[data-tone] { color: var(--tone); }
+.sy-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.sy-stat { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sy-stat b { font-family: var(--font-num); font-size: 18px; font-weight: 800; color: var(--tone, var(--text)); }
+.sy-stat b small { font-size: 11px; color: var(--muted2); }
+.sy-stat > small { font-size: 11px; line-height: 1.3; color: var(--muted2); }
+.sy-chip { margin-left: auto; padding: 3px 9px; border-radius: var(--radius-pill); font-style: normal; font-size: 11px; font-weight: 700;
+  background: color-mix(in srgb, var(--tone, var(--accent)) 20%, var(--bg3)); color: var(--tone, var(--accent)); }
+
+.sy-session-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.sy-session-head > span:nth-child(2) { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sy-session-head strong { font-size: 16px; }
+.sy-session-head small { font-size: 12px; color: var(--muted2); }
+.sy-key { flex: 0 0 auto; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--room) 18%, var(--bg3)); color: var(--room); font-size: 17px; font-weight: 800; }
+
+.sy-ex, .sy-prog, .sy-rows { margin: 0; padding: 0; list-style: none; }
+.sy-ex li, .sy-prog li { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--border); }
+.sy-ex li:first-child, .sy-prog li:first-child { border-top: 0; }
+.sy-ex-name { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.sy-ex-name b { font-size: 14px; }
+.sy-ex-name small { font-size: 11.5px; line-height: 1.35; color: var(--muted2); }
+.sy-ex-dose { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: 0 0 auto; text-align: right; }
+.sy-ex-dose b { font-family: var(--font-num); font-size: 15px; }
+.sy-ex-dose small { font-size: 11px; color: var(--muted2); }
+.sy-ex-dose small[data-tone] { color: var(--tone); font-weight: 700; }
+.sy-spark { flex: 0 0 auto; width: 54px; height: 20px; overflow: visible; }
+.sy-spark polyline { fill: none; stroke: var(--room); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+
+.sy-log-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.sy-log-head > span:first-child { display: flex; flex-direction: column; gap: 2px; }
+.sy-log-head strong { font-size: 15px; }
+.sy-log-head strong::first-letter { text-transform: uppercase; }
+.sy-log-head small { font-size: 11.5px; color: var(--muted2); }
+.sy-log-sum { font-family: var(--font-num); font-size: 13px; font-weight: 700; color: var(--muted3); }
+.sy-rows li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--border); font-size: 13.5px; }
+.sy-rows li:first-child { border-top: 0; }
+.sy-rows b { font-family: var(--font-num); font-weight: 650; text-align: right; }
+
+.sy-bars { display: flex; align-items: flex-end; gap: 4px; height: 90px; }
+.sy-bar { flex: 1; height: 100%; display: flex; align-items: flex-end; }
+.sy-bar i { width: 100%; border-radius: 4px 4px 2px 2px; background: var(--room); }
+.sy-bar i[data-empty] { background: var(--border2); }
+.sy-bars-foot { display: flex; justify-content: space-between; margin-top: 6px; font-size: 11px; color: var(--muted); }

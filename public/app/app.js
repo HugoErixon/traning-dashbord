@@ -6,7 +6,16 @@
   applyDeviceMode();
   phoneMedia.addEventListener?.('change', applyDeviceMode);
 
-const originalFetch = window.fetch.bind(window);
+const browserFetch = window.fetch.bind(window);
+function originalFetch(input, options = {}) {
+  const url = new URL(typeof input === 'string' ? input : input.url, location.href);
+  if (url.origin === location.origin && url.pathname.startsWith('/api/')) {
+    const headers = new Headers(options.headers || (input instanceof Request ? input.headers : undefined));
+    headers.set(appLanguageHeader, appLanguage);
+    options = { ...options, headers };
+  }
+  return browserFetch(input, options);
+}
 const dashboardShell = document.querySelector('.shell');
 let csrfToken = '';
 let currentUserIsAdmin = false;
@@ -38,6 +47,7 @@ function completeAuth(data) {
   stravaConfigured = !!data.stravaConfigured;
   stravaConnected = !!data.stravaConnected;
   stravaAthlete = data.stravaAthlete || null;
+  window.trainyzePremium = data.premium || { active: false, features: [] };
   const usersBtn = document.getElementById('users-btn');
   if (usersBtn) usersBtn.style.display = currentUserIsAdmin ? '' : 'none';
   const mobileUsersBtn = document.getElementById('mobile-users-btn');
@@ -84,7 +94,7 @@ function showLogin(message) {
     return;
   }
   const inputStyle = "width:100%;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;padding:11px 14px;color:var(--text);font-family:'IBM Plex Sans',sans-serif;font-size:14px;outline:none;margin-bottom:10px;box-sizing:border-box;";
-  document.body.insertAdjacentHTML('beforeend', `
+  document.body.insertAdjacentHTML('beforeend', appMarkup`
     <div id="login-screen" style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:999;">
       <div style="background:var(--bg2);border:1px solid var(--border2);border-radius:8px;padding:40px;width:320px;text-align:center;">
         <div id="login-view">
@@ -221,14 +231,14 @@ async function tryRegister() {
   error.style.display = 'none';
   success.style.display = 'none';
   if (!username || !email || !password) {
-    error.textContent = 'Fyll i alla fält.';
+    error.textContent = appText('Fyll i alla fält.');
     error.style.display = 'block';
     return;
   }
   button.disabled = true;
   try {
     const data = await performRegister(username, email, password);
-    success.textContent = data.message || 'Kolla din inkorg för en verifieringslänk.';
+    success.textContent = data.message || appText('Kolla din inkorg för en verifieringslänk.');
     success.style.display = 'block';
     document.getElementById('register-user').value = '';
     document.getElementById('register-email').value = '';
@@ -250,7 +260,7 @@ async function performForgotPassword(email) {
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok || !data.ok) {
-    throw new Error(data.error || 'Något gick fel. Försök igen.');
+    throw new Error(data.error || appText('Något gick fel. Försök igen.'));
   }
   return data;
 }
@@ -263,14 +273,14 @@ async function tryForgotPassword() {
   error.style.display = 'none';
   success.style.display = 'none';
   if (!email) {
-    error.textContent = 'Fyll i din e-postadress.';
+    error.textContent = appText('Fyll i din e-postadress.');
     error.style.display = 'block';
     return;
   }
   button.disabled = true;
   try {
     const data = await performForgotPassword(email);
-    success.textContent = data.message || 'Om kontot finns har vi skickat en återställningslänk.';
+    success.textContent = data.message || appText('Om kontot finns har vi skickat en återställningslänk.');
     success.style.display = 'block';
     document.getElementById('forgot-email').value = '';
   } catch (forgotError) {
@@ -290,7 +300,7 @@ async function performResetPassword(token, password) {
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok || !data.ok) {
-    throw new Error(data.error || 'Länken är ogiltig eller har gått ut.');
+    throw new Error(data.error || appText('Länken är ogiltig eller har gått ut.'));
   }
   return data;
 }
@@ -305,19 +315,19 @@ async function tryResetPassword() {
   error.style.display = 'none';
   success.style.display = 'none';
   if (!password || password.length < 8) {
-    error.textContent = 'Lösenordet måste vara minst 8 tecken.';
+    error.textContent = appText('Lösenordet måste vara minst 8 tecken.');
     error.style.display = 'block';
     return;
   }
   if (password !== passwordConfirm) {
-    error.textContent = 'Lösenorden matchar inte.';
+    error.textContent = appText('Lösenorden matchar inte.');
     error.style.display = 'block';
     return;
   }
   button.disabled = true;
   try {
     await performResetPassword(token, password);
-    success.textContent = 'Lösenordet har återställts. Du kan nu logga in.';
+    success.textContent = appText('Lösenordet har återställts. Du kan nu logga in.');
     success.style.display = 'block';
     document.getElementById('reset-password').value = '';
     document.getElementById('reset-password-confirm').value = '';
@@ -346,7 +356,7 @@ async function performLogin(username, password) {
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok || !data.ok) {
-    const error = new Error(data.error || 'Fel användarnamn eller lösenord.');
+    const error = new Error(data.error || appText('Fel användarnamn eller lösenord.'));
     error.status = response.status;
     throw error;
   }
@@ -388,7 +398,7 @@ window.fetch = async (input, options = {}) => {
   const response = await originalFetch(input, requestOptions);
   if (isApi && !isAuthEndpoint && response.status === 401) {
     sessionExpired = true;
-    showLogin('Sessionen har gått ut. Logga in igen.');
+    showLogin(appText('Sessionen har gått ut. Logga in igen.'));
   }
   return response;
 };
@@ -414,7 +424,7 @@ async function initializeAuth() {
     }
     showLogin();
   } catch (_) {
-    showLogin('Servern kunde inte nås. Försök igen om en stund.');
+    showLogin(appText('Servern kunde inte nås. Försök igen om en stund.'));
   }
 }
 
@@ -450,7 +460,7 @@ async function loadUserGoal() {
 
 function formatGoalDate(iso) {
   try {
-    return new Date(iso + 'T00:00:00').toLocaleDateString('sv-SE', {day: 'numeric', month: 'short', year: 'numeric'});
+    return new Date(iso + 'T00:00:00').toLocaleDateString(appLocale, {day: 'numeric', month: 'short', year: 'numeric'});
   } catch (_) {
     return iso;
   }
@@ -461,22 +471,22 @@ function renderGoalUi() {
   const bar = document.getElementById('days-bar');
   const calSub = document.getElementById('calendar-goal-sub');
   if (!userGoal) {
-    if (text) text.textContent = 'Sätt ditt träningsmål →';
+    if (text) text.textContent = appText('Sätt ditt träningsmål →');
     if (bar) bar.style.width = '0%';
-    if (calSub) calSub.textContent = 'Träningsplan och kalender';
+    if (calSub) calSub.textContent = appText('Träningsplan och kalender');
     return;
   }
   const g = userGoal;
   if (text) {
     if (g.goal_deadline) {
       const left = Math.max(0, Math.ceil((new Date(g.goal_deadline + 'T00:00:00') - new Date()) / 86400000));
-      text.innerHTML = `<span style="color:var(--accent);font-weight:700;font-family:var(--font-num);">${left}</span> dagar till mål · ${escapeHtml(formatGoalDate(g.goal_deadline))}`;
+      text.innerHTML = appMarkup`<span style="color:var(--accent);font-weight:700;font-family:var(--font-num);">${left}</span> dagar till mål · ${escapeHtml(formatGoalDate(g.goal_deadline))}`;
       if (bar && g.start_date) {
         const total = Math.ceil((new Date(g.goal_deadline + 'T00:00:00') - new Date(g.start_date + 'T00:00:00')) / 86400000);
         bar.style.width = total > 0 ? Math.min(100, Math.max(0, (1 - left / total) * 100)) + '%' : '0%';
       }
     } else {
-      text.textContent = `Mål: ${g.goal_title}`;
+      text.textContent = appText`Mål: ${g.goal_title}`;
       if (bar) bar.style.width = '0%';
     }
   }
@@ -490,11 +500,11 @@ function closeGoalModal() {
 function openGoalModal(isOnboarding) {
   if (document.getElementById('goal-modal')) return;
   const g = userGoal || {};
-  const heading = isOnboarding ? 'Välkommen! Vad tränar du mot?' : 'Ditt träningsmål';
+  const heading = isOnboarding ? appText('Välkommen! Vad tränar du mot?') : appText('Ditt träningsmål');
   const intro = isOnboarding
-    ? 'Sätt ditt eget träningsmål — det styr vad coachen och dashboarden fokuserar på. Du kan ändra det när som helst.'
-    : 'Målet styr coachens råd och nedräkningen på startsidan.';
-  document.body.insertAdjacentHTML('beforeend', `
+    ? appText('Sätt ditt eget träningsmål — det styr vad coachen och dashboarden fokuserar på. Du kan ändra det när som helst.')
+    : appText('Målet styr coachens råd och nedräkningen på startsidan.');
+  document.body.insertAdjacentHTML('beforeend', appMarkup`
     <div id="goal-modal" style="position:fixed;inset:0;background:rgba(0,0,0,0.55);display:flex;align-items:center;justify-content:center;z-index:998;">
       <div style="background:var(--bg2);border:1px solid var(--border2);border-radius:12px;padding:28px;width:420px;max-width:92vw;max-height:85vh;overflow-y:auto;">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
@@ -512,7 +522,7 @@ function openGoalModal(isOnboarding) {
         <input id="goal-secondary-input" type="text" maxlength="300" placeholder="t.ex. Styrka 2 pass/vecka" value="${escapeHtml(g.secondary_goal || '')}" style="width:100%;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;padding:10px 12px;color:var(--text);font-family:'IBM Plex Sans',sans-serif;font-size:13.5px;outline:none;margin-bottom:16px;box-sizing:border-box;" />
         <button type="button" data-action="save-goal" id="goal-save-btn" style="width:100%;background:var(--blue);border:none;border-radius:8px;padding:11px;color:var(--accent-ink);font-family:'IBM Plex Sans',sans-serif;font-size:13.5px;font-weight:700;cursor:pointer;">Spara mål</button>
         <button type="button" data-action="save-goal-rebuild" id="goal-rebuild-btn" style="width:100%;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;padding:11px;color:var(--text);font-family:'IBM Plex Sans',sans-serif;font-size:13.5px;font-weight:700;cursor:pointer;margin-top:8px;">Spara mål & bygg om schemat</button>
-        ${isOnboarding ? '<button type="button" data-action="close-goal-modal" style="width:100%;background:none;border:none;color:var(--muted2);font-size:12px;margin-top:10px;cursor:pointer;font-family:\'IBM Plex Mono\',monospace;">Hoppa över — jag sätter det senare</button>' : ''}
+        ${isOnboarding ? appMarkup('<button type="button" data-action="close-goal-modal" style="width:100%;background:none;border:none;color:var(--muted2);font-size:12px;margin-top:10px;cursor:pointer;font-family:\'IBM Plex Mono\',monospace;">Hoppa över — jag sätter det senare</button>') : ''}
         <p id="goal-modal-msg" role="alert" style="font-size:12px;margin-top:10px;display:none;color:var(--red);"></p>
       </div>
     </div>
@@ -536,7 +546,7 @@ async function saveGoalFromForm(keepOpen = false) {
   const title = document.getElementById('goal-title-input').value.trim();
   const button = document.getElementById('goal-save-btn');
   if (!title) {
-    showGoalModalMessage('Skriv in ett mål först.');
+    showGoalModalMessage(appText('Skriv in ett mål först.'));
     return false;
   }
   button.disabled = true;
@@ -553,7 +563,7 @@ async function saveGoalFromForm(keepOpen = false) {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      showGoalModalMessage(data.error || 'Kunde inte spara målet.');
+      showGoalModalMessage(data.error || appText('Kunde inte spara målet.'));
       return false;
     }
     userGoal = data.goal;
@@ -561,7 +571,7 @@ async function saveGoalFromForm(keepOpen = false) {
     if (!keepOpen) closeGoalModal();
     return true;
   } catch (error) {
-    showGoalModalMessage('Servern kunde inte nås. Försök igen.');
+    showGoalModalMessage(appText('Servern kunde inte nås. Försök igen.'));
     return false;
   } finally {
     button.disabled = false;
@@ -571,7 +581,7 @@ async function saveGoalFromForm(keepOpen = false) {
 async function saveGoalAndRebuildPlan() {
   const saved = await saveGoalFromForm(true);
   if (!saved) return;
-  if (!confirm('Bygga om schemat utifrån målet?\n\nPlanmotorn lägger in de fyra kommande veckorna från och med nästa måndag. Redan planerade pass i de veckorna ersätts. Genomförda och missade pass behålls.')) {
+  if (!confirm(appText('Bygga om schemat utifrån målet?\n\nPlanmotorn lägger in de fyra kommande veckorna från och med nästa måndag. Redan planerade pass i de veckorna ersätts. Genomförda och missade pass behålls.'))) {
     closeGoalModal();
     return;
   }
@@ -579,7 +589,7 @@ async function saveGoalAndRebuildPlan() {
   const saveBtn = document.getElementById('goal-save-btn');
   if (rebuildBtn) { rebuildBtn.disabled = true; rebuildBtn.textContent = 'Bygger planen…'; }
   if (saveBtn) saveBtn.disabled = true;
-  showGoalModalMessage('Säsongsplanen räknas om och veckorna byggs efter dina tempon…', 'var(--muted2)');
+  showGoalModalMessage(appText('Säsongsplanen räknas om och veckorna byggs efter dina tempon…'), 'var(--muted2)');
   try {
     // Regelbaserat: säsongsramen räknas om för det nya målet, sedan lägger
     // planmotorn in fyra veckor. Ingen AI.
@@ -588,15 +598,15 @@ async function saveGoalAndRebuildPlan() {
       body: JSON.stringify({weeks: 4, from: 'next'})});
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      showGoalModalMessage(data.reason || data.error || 'Planen kunde inte skapas. Försök igen.');
+      showGoalModalMessage(data.reason || data.error || appText('Planen kunde inte skapas. Försök igen.'));
       return;
     }
-    showGoalModalMessage(`Klart! ${data.applied} pass inlagda för vecka ${(data.weeks || []).join(', ')}. Sidan laddas om…`, 'var(--accent)');
+    showGoalModalMessage(appText`Klart! ${data.applied} pass inlagda för vecka ${(data.weeks || []).join(', ')}. Sidan laddas om…`, 'var(--accent)');
     setTimeout(() => location.reload(), 2000);
   } catch (error) {
-    showGoalModalMessage('Servern kunde inte nås. Försök igen.');
+    showGoalModalMessage(appText('Servern kunde inte nås. Försök igen.'));
   } finally {
-    if (rebuildBtn) { rebuildBtn.disabled = false; rebuildBtn.textContent = 'Spara mål & bygg om schemat'; }
+    if (rebuildBtn) { rebuildBtn.disabled = false; rebuildBtn.textContent = appText('Spara mål & bygg om schemat'); }
     if (saveBtn) saveBtn.disabled = false;
   }
 }
@@ -605,6 +615,7 @@ async function performLogout() {
   // Coachsamtalet är personligt — det får inte ligga kvar i fliken åt nästa
   // användare som loggar in på samma dator.
   clearChatHistory();
+  await window.clearDataCache?.();  // snabbdata.js: sparade svar får inte ligga kvar åt nästa användare
   try {
     Object.keys(localStorage).filter(k => k.startsWith('trainyze:strength:')).forEach(k => localStorage.removeItem(k));
   } catch (_) {}
@@ -628,11 +639,11 @@ function updateGarminSidebar() {
     row.style.cursor = '';
     row.title = '';
   } else {
-    label.textContent = 'Ej kopplad — klicka här';
+    label.textContent = appText('Ej kopplad — klicka här');
     row.dataset.action = 'open-garmin-connect';
     row.setAttribute('role', 'button');
     row.style.cursor = 'pointer';
-    row.title = 'Koppla ditt Garmin-konto';
+    row.title = appText('Koppla ditt Garmin-konto');
   }
 }
 
@@ -644,7 +655,7 @@ function closeGarminConnectModal() {
 function openGarminConnectModal() {
   if (garminConnected || document.getElementById('garmin-modal')) return;
   garminMfaStateId = null;
-  document.body.insertAdjacentHTML('beforeend', `
+  document.body.insertAdjacentHTML('beforeend', appMarkup`
     <div id="garmin-modal" style="position:fixed;inset:0;background:rgba(0,0,0,0.55);display:flex;align-items:center;justify-content:center;z-index:998;">
       <div style="background:var(--bg2);border:1px solid var(--border2);border-radius:12px;padding:28px;width:400px;max-width:92vw;">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
@@ -704,7 +715,7 @@ function garminConnectSucceeded() {
   garminMfaStateId = null;
   updateGarminSidebar();
   const label = document.getElementById('garmin-sync-time');
-  if (label) label.textContent = 'Hämtar din data…';
+  if (label) label.textContent = appText('Hämtar din data…');
   garminModalShowStep('done');
   showGarminModalMessage('', false);
   setTimeout(() => { if (document.getElementById('garmin-modal')) location.reload(); }, 25000);
@@ -715,12 +726,12 @@ async function submitGarminCredentials() {
   const password = document.getElementById('garmin-password').value;
   const button = document.getElementById('garmin-connect-btn');
   if (!email || !password) {
-    showGarminModalMessage('Fyll i både e-post och lösenord.', true);
+    showGarminModalMessage(appText('Fyll i både e-post och lösenord.'), true);
     return;
   }
   button.disabled = true;
   button.textContent = 'Kontaktar Garmin…';
-  showGarminModalMessage('Detta kan ta upp till en minut.', false);
+  showGarminModalMessage(appText('Detta kan ta upp till en minut.'), false);
   try {
     const res = await fetch('/api/garmin/connect', {
       method: 'POST',
@@ -729,7 +740,7 @@ async function submitGarminCredentials() {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      showGarminModalMessage(data.error || 'Kopplingen misslyckades. Försök igen.', true);
+      showGarminModalMessage(data.error || appText('Kopplingen misslyckades. Försök igen.'), true);
       return;
     }
     document.getElementById('garmin-password').value = '';
@@ -742,10 +753,10 @@ async function submitGarminCredentials() {
     }
     garminConnectSucceeded();
   } catch (error) {
-    showGarminModalMessage('Servern kunde inte nås. Försök igen.', true);
+    showGarminModalMessage(appText('Servern kunde inte nås. Försök igen.'), true);
   } finally {
     button.disabled = false;
-    button.textContent = 'Anslut';
+    button.textContent = appText('Anslut');
   }
 }
 
@@ -753,7 +764,7 @@ async function submitGarminMfaCode() {
   const code = document.getElementById('garmin-mfa-code').value.trim();
   const button = document.getElementById('garmin-mfa-btn');
   if (!code) {
-    showGarminModalMessage('Ange engångskoden från Garmin.', true);
+    showGarminModalMessage(appText('Ange engångskoden från Garmin.'), true);
     return;
   }
   button.disabled = true;
@@ -775,10 +786,10 @@ async function submitGarminMfaCode() {
     }
     garminConnectSucceeded();
   } catch (error) {
-    showGarminModalMessage('Servern kunde inte nås. Försök igen.', true);
+    showGarminModalMessage(appText('Servern kunde inte nås. Försök igen.'), true);
   } finally {
     button.disabled = false;
-    button.textContent = 'Verifiera';
+    button.textContent = appText('Verifiera');
   }
 }
 
@@ -790,11 +801,11 @@ function updateStravaSidebar() {
   if (!row || !label) return;
   label.textContent = stravaConnected
     ? `Strava${stravaAthlete ? ` · ${stravaAthlete}` : ' anslutet'}`
-    : (stravaConfigured ? 'Koppla Strava' : 'Aktivera Strava');
+    : (stravaConfigured ? appText('Koppla Strava') : appText('Aktivera Strava'));
   row.dataset.action = 'open-strava';
   row.setAttribute('role', 'button');
   row.style.cursor = 'pointer';
-  row.title = stravaConnected ? 'Hantera Strava' : 'Koppla ditt Strava-konto';
+  row.title = stravaConnected ? appText('Hantera Strava') : appText('Koppla ditt Strava-konto');
   row.classList.toggle('is-connected', stravaConnected);
 }
 
@@ -805,20 +816,20 @@ function closeStravaModal() {
 function openStravaModal() {
   if (document.getElementById('strava-modal')) return;
   const connectedCopy = stravaAthlete
-    ? `Ansluten som ${escapeHtml(stravaAthlete)}.`
-    : 'Ditt Strava-konto är anslutet.';
-  const body = stravaConnected ? `
+    ? appText`Ansluten som ${escapeHtml(stravaAthlete)}.`
+    : appText('Ditt Strava-konto är anslutet.');
+  const body = stravaConnected ? appMarkup`
     <p>${connectedCopy} Aktiviteter från Garmin fortsätter vara förstahandskälla när båda tjänsterna är anslutna, så passen visas inte dubbelt.</p>
     <button type="button" data-action="sync-strava" id="strava-primary-btn" class="strava-connect-btn">Synka Strava nu</button>
-    <button type="button" data-action="disconnect-strava" id="strava-disconnect-btn" class="strava-secondary-btn">Koppla från Strava</button>` : `
+    <button type="button" data-action="disconnect-strava" id="strava-disconnect-btn" class="strava-secondary-btn">Koppla från Strava</button>` : appMarkup`
     <p>${stravaConfigured
-      ? 'Godkänn Trainyze hos Strava för att visa dina aktiviteter, kartor, varv, puls, effekt och annan passdata.'
-      : 'Strava-stödet är installerat men administratören behöver lägga in appens Client ID och Secret på servern innan konton kan anslutas.'}</p>
+      ? appText('Godkänn Trainyze hos Strava för att visa dina aktiviteter, kartor, varv, puls, effekt och annan passdata.')
+      : appText('Strava-stödet är installerat men administratören behöver lägga in appens Client ID och Secret på servern innan konton kan anslutas.')}</p>
     <button type="button" data-action="connect-strava" id="strava-primary-btn" class="strava-connect-btn" ${stravaConfigured ? '' : 'disabled'}>Anslut med Strava</button>`;
-  document.body.insertAdjacentHTML('beforeend', `
+  document.body.insertAdjacentHTML('beforeend', appMarkup`
     <div id="strava-modal" class="strava-overlay" role="presentation">
       <div class="strava-modal" role="dialog" aria-modal="true" aria-labelledby="strava-title">
-        <div class="strava-modal-head"><div><span>STRAVA</span><h2 id="strava-title">${stravaConnected ? 'Strava är anslutet' : 'Koppla Strava'}</h2></div>
+        <div class="strava-modal-head"><div><span>STRAVA</span><h2 id="strava-title">${stravaConnected ? appText('Strava är anslutet') : appText('Koppla Strava')}</h2></div>
           <button type="button" data-action="close-strava" aria-label="Stäng">✕</button></div>
         <div class="strava-modal-body">${body}<p id="strava-modal-msg" role="status"></p></div>
       </div>
@@ -840,11 +851,11 @@ async function connectStrava() {
   const button = document.getElementById('strava-primary-btn')
     || document.getElementById('settings-strava-primary');
   if (button) button.disabled = true;
-  showStravaMessage('Öppnar Strava…');
+  showStravaMessage(appText('Öppnar Strava…'));
   try {
     const response = await fetch('/api/strava/connect', {method: 'POST'});
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload.error || 'Strava kunde inte öppnas.');
+    if (!response.ok) throw new Error(payload.error || appText('Strava kunde inte öppnas.'));
     const popup = window.open(payload.authorizationUrl, 'trainyze-strava', 'popup,width=620,height=780');
     if (!popup) location.assign(payload.authorizationUrl);
   } catch (error) {
@@ -858,13 +869,13 @@ async function syncStrava() {
   const button = document.getElementById('strava-primary-btn')
     || document.getElementById('settings-strava-primary');
   if (button) button.disabled = true;
-  if (button) button.textContent = 'Synkar…';
-  showStravaMessage('Hämtar dina senaste aktiviteter…');
+  if (button) button.textContent = appText('Synkar…');
+  showStravaMessage(appText('Hämtar dina senaste aktiviteter…'));
   try {
     const response = await fetch('/api/strava/sync', {method: 'POST'});
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload.error || 'Strava kunde inte synkas.');
-    showStravaMessage(`${payload.activities} aktiviteter hämtade. Kalendern uppdateras nu.`);
+    if (!response.ok) throw new Error(payload.error || appText('Strava kunde inte synkas.'));
+    showStravaMessage(appText`${payload.activities} aktiviteter hämtade. Kalendern uppdateras nu.`);
     await loadRecentActivities(false);
   } catch (error) {
     showStravaMessage(error.message, true);
@@ -876,13 +887,13 @@ async function syncStrava() {
 }
 
 async function disconnectStrava() {
-  if (!confirm('Koppla från Strava? Redan sparad Garmin-data påverkas inte.')) return;
+  if (!confirm(appText('Koppla från Strava? Redan sparad Garmin-data påverkas inte.'))) return;
   const button = document.getElementById('strava-disconnect-btn');
   if (button) button.disabled = true;
   try {
     const response = await fetch('/api/strava/disconnect', {method: 'POST'});
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload.error || 'Strava kunde inte kopplas från.');
+    if (!response.ok) throw new Error(payload.error || appText('Strava kunde inte kopplas från.'));
     stravaConnected = false;
     stravaAthlete = null;
     closeStravaModal();
@@ -897,7 +908,7 @@ async function disconnectStrava() {
 window.addEventListener('message', async event => {
   if (event.origin !== location.origin || event.data?.type !== 'strava-oauth') return;
   if (event.data.status !== 'connected') {
-    showStravaMessage('Strava kunde inte anslutas. Kontrollera behörigheten och försök igen.', true);
+    showStravaMessage(appText('Strava kunde inte anslutas. Kontrollera behörigheten och försök igen.'), true);
     return;
   }
   try {
@@ -908,10 +919,10 @@ window.addEventListener('message', async event => {
     closeStravaModal();
     updateStravaSidebar();
     openStravaModal();
-    showStravaMessage('Anslutningen lyckades. Dina aktiviteter synkas i bakgrunden.');
+    showStravaMessage(appText('Anslutningen lyckades. Dina aktiviteter synkas i bakgrunden.'));
     await loadRecentActivities(false);
   } catch (_) {
-    showStravaMessage('Strava anslöts, men sidan behöver laddas om för att visa statusen.', true);
+    showStravaMessage(appText('Strava anslöts, men sidan behöver laddas om för att visa statusen.'), true);
   }
 });
 
@@ -923,8 +934,8 @@ function setIntegrationState(id, connected, label) {
 }
 
 function renderSettingsPage() {
-  const username = currentUsername || 'Konto';
-  const displayName = username ? username.charAt(0).toUpperCase() + username.slice(1) : 'Konto';
+  const username = currentUsername || appText('Konto');
+  const displayName = username ? username.charAt(0).toUpperCase() + username.slice(1) : appText('Konto');
   const accountName = document.getElementById('topbar-account-name');
   const settingsName = document.getElementById('settings-username');
   const avatar = document.getElementById('settings-avatar');
@@ -933,24 +944,24 @@ function renderSettingsPage() {
   if (accountName) accountName.textContent = displayName;
   if (settingsName) settingsName.textContent = displayName;
   if (avatar) avatar.textContent = displayName.charAt(0).toUpperCase();
-  if (role) role.textContent = currentUserIsAdmin ? 'Administratör' : 'Användare';
-  if (accountTitle) accountTitle.textContent = `Inloggad som ${displayName}`;
+  if (role) role.textContent = currentUserIsAdmin ? appText('Administratör') : appText('Användare');
+  if (accountTitle) accountTitle.textContent = appText`Inloggad som ${displayName}`;
 
   setIntegrationState('settings-garmin-state', garminConnected,
-    garminConnected ? 'Ansluten' : 'Ej ansluten');
+    garminConnected ? appText('Ansluten') : appText('Ej ansluten'));
   setIntegrationState('settings-strava-state', stravaConnected,
-    stravaConnected ? 'Ansluten' : (stravaConfigured ? 'Ej ansluten' : 'Ej konfigurerad'));
+    stravaConnected ? appText('Ansluten') : (stravaConfigured ? appText('Ej ansluten') : appText('Ej konfigurerad')));
   setIntegrationState('settings-calendar-state', calendarConnected,
-    calendarConnected ? 'Ansluten' : 'Ej ansluten');
+    calendarConnected ? appText('Ansluten') : appText('Ej ansluten'));
 
   const garminPrimary = document.getElementById('settings-garmin-primary');
   const garminDisconnect = document.getElementById('settings-garmin-disconnect');
-  if (garminPrimary) garminPrimary.textContent = garminConnected ? 'Synka Garmin nu' : 'Koppla Garmin';
+  if (garminPrimary) garminPrimary.textContent = garminConnected ? appText('Synka Garmin nu') : appText('Koppla Garmin');
   if (garminDisconnect) garminDisconnect.style.display = garminConnected ? '' : 'none';
   const stravaPrimary = document.getElementById('settings-strava-primary');
   const stravaDisconnect = document.getElementById('settings-strava-disconnect');
   if (stravaPrimary) {
-    stravaPrimary.textContent = stravaConnected ? 'Synka Strava nu' : 'Koppla Strava';
+    stravaPrimary.textContent = stravaConnected ? appText('Synka Strava nu') : appText('Koppla Strava');
     stravaPrimary.disabled = !stravaConnected && !stravaConfigured;
   }
   if (stravaDisconnect) stravaDisconnect.style.display = stravaConnected ? '' : 'none';
@@ -959,7 +970,7 @@ function renderSettingsPage() {
 
   const connectedCount = [garminConnected, stravaConnected, calendarConnected].filter(Boolean).length;
   const summary = document.getElementById('settings-connection-summary');
-  if (summary) summary.textContent = `${connectedCount} av 3 anslutna`;
+  if (summary) summary.textContent = appText`${connectedCount} av 3 anslutna`;
   const topLabel = document.getElementById('topbar-connection-label');
   if (topLabel) topLabel.textContent = `${connectedCount} anslutningar`;
   const topDot = document.getElementById('topbar-connection-dot');
@@ -989,11 +1000,11 @@ async function loadSettingsPage() {
 }
 
 async function disconnectGarmin() {
-  if (!confirm('Koppla från Garmin Connect? Strava används då som aktivitetskälla om det är anslutet.')) return;
+  if (!confirm(appText('Koppla från Garmin Connect? Strava används då som aktivitetskälla om det är anslutet.'))) return;
   try {
     const response = await fetch('/api/garmin/disconnect', {method: 'POST'});
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload.error || 'Garmin kunde inte kopplas från.');
+    if (!response.ok) throw new Error(payload.error || appText('Garmin kunde inte kopplas från.'));
     garminConnected = false;
     updateGarminSidebar();
     await loadRecentActivities(false);
@@ -1009,7 +1020,7 @@ function closeUsersPanel() {
 
 async function openUsersPanel() {
   if (document.getElementById('users-panel')) return;
-  document.body.insertAdjacentHTML('beforeend', `
+  document.body.insertAdjacentHTML('beforeend', appMarkup`
     <div id="users-panel" class="users-overlay" role="presentation">
       <div class="users-modal" role="dialog" aria-modal="true" aria-labelledby="users-title">
         <div class="users-modal-header">
@@ -1069,7 +1080,7 @@ async function loadUsersList() {
   try {
     const res = await fetch('/api/users');
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Kunde inte hämta användare');
+    if (!res.ok) throw new Error(data.error || appText('Kunde inte hämta användare'));
     usersPanelData = data.users;
     updateUsersSummary();
     renderUsersList(usersPanelData);
@@ -1082,7 +1093,7 @@ function updateUsersSummary() {
   const summary = document.getElementById('users-summary');
   if (!summary) return;
   const connected = usersPanelData.filter(u => u.garminConnected).length;
-  summary.innerHTML = `<span><strong>${usersPanelData.length}</strong> ${usersPanelData.length === 1 ? 'konto' : 'konton'}</span><span><i class="users-summary-dot connected"></i>${connected} med Garmin</span>`;
+  summary.innerHTML = appMarkup`<span><strong>${usersPanelData.length}</strong> ${usersPanelData.length === 1 ? 'konto' : 'konton'}</span><span><i class="users-summary-dot connected"></i>${connected} med Garmin</span>`;
 }
 
 function renderUsersList(users) {
@@ -1093,11 +1104,11 @@ function renderUsersList(users) {
     return `
       <div class="user-row">
         <div class="user-avatar">${initial}</div>
-        <div class="user-main"><strong>${escapeHtml(u.username)}</strong><span class="user-status ${u.garminConnected ? 'is-connected' : ''}"><i></i>${u.garminConnected ? 'Garmin ansluten' : 'Garmin ej ansluten'}</span></div>
-        ${u.isAdmin ? '<span class="user-role">ADMIN</span>' : '<span class="user-role user-role-muted">ANVÄNDARE</span>'}
+        <div class="user-main"><strong>${escapeHtml(u.username)}</strong><span class="user-status ${u.garminConnected ? 'is-connected' : ''}"><i></i>${u.garminConnected ? appText('Garmin ansluten') : appText('Garmin ej ansluten')}</span></div>
+        ${u.isAdmin ? '<span class="user-role">ADMIN</span>' : appMarkup('<span class="user-role user-role-muted">ANVÄNDARE</span>')}
         ${u.isAdmin ? '' : `<button type="button" data-action="delete-user" data-id="${Number(u.id)}" data-username="${escapeHtml(u.username)}" class="user-delete" title="Ta bort ${escapeHtml(u.username)}" aria-label="Ta bort ${escapeHtml(u.username)}">✕</button>`}
       </div>`;
-  }).join('') || '<p class="users-empty">Ingen användare matchar sökningen.</p>';
+  }).join('') || appMarkup('<p class="users-empty">Ingen användare matchar sökningen.</p>');
 }
 
 function filterUsersList(event) {
@@ -1129,7 +1140,7 @@ async function createUserFromForm() {
   const username = nameInput.value.trim();
   const password = passwordInput.value;
   if (!username || !password) {
-    showUsersPanelMessage('Fyll i både användarnamn och lösenord.', true);
+    showUsersPanelMessage(appText('Fyll i både användarnamn och lösenord.'), true);
     return;
   }
   button.disabled = true;
@@ -1141,33 +1152,33 @@ async function createUserFromForm() {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      showUsersPanelMessage(data.error || 'Kunde inte skapa användaren.', true);
+      showUsersPanelMessage(data.error || appText('Kunde inte skapa användaren.'), true);
       return;
     }
-    showUsersPanelMessage(`${username} skapad. Dela lösenordet på ett säkert sätt — det visas inte igen.`, false);
+    showUsersPanelMessage(appText`${username} skapad. Dela lösenordet på ett säkert sätt — det visas inte igen.`, false);
     nameInput.value = '';
     passwordInput.value = '';
     await loadUsersList();
     document.getElementById('users-search')?.focus();
   } catch (error) {
-    showUsersPanelMessage('Servern kunde inte nås.', true);
+    showUsersPanelMessage(appText('Servern kunde inte nås.'), true);
   } finally {
     button.disabled = false;
   }
 }
 
 async function deleteUser(userId, username) {
-  if (!confirm(`Ta bort användaren "${username}"? Kontot försvinner men träningsdatan ligger kvar i databasen.`)) return;
+  if (!confirm(appText`Ta bort användaren "${username}"? Kontot försvinner men träningsdatan ligger kvar i databasen.`)) return;
   try {
     const res = await fetch(`/api/users/${userId}`, {method: 'DELETE'});
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      showUsersPanelMessage(data.error || 'Kunde inte ta bort användaren.', true);
+      showUsersPanelMessage(data.error || appText('Kunde inte ta bort användaren.'), true);
       return;
     }
     await loadUsersList();
   } catch (error) {
-    showUsersPanelMessage('Servern kunde inte nås.', true);
+    showUsersPanelMessage(appText('Servern kunde inte nås.'), true);
   }
 }
 
@@ -1201,7 +1212,7 @@ async function loadAdaptivePlan() {
   try {
     const response = await fetch('/api/adaptive-plan/today');
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload.error || 'Kunde inte räkna dagens anpassning.');
+    if (!response.ok) throw new Error(payload.error || appText('Kunde inte räkna dagens anpassning.'));
     renderAdaptivePlan(payload);
   } catch (error) {
     const detail = document.getElementById('adaptive-plan-detail');
@@ -1215,7 +1226,7 @@ async function loadAdaptivePlan() {
 // glida isär. AI-texten från /api/training-review skrivs fortfarande ut, men
 // som motivering bakom "Varför?" — den fäller inte längre en egen dom.
 const DECISION_BADGE = {
-  keep: 'KÖR', reduce: 'LÄTTA', reschedule: 'FLYTTA',
+  keep: appText('KÖR'), reduce: appText('LÄTTA'), reschedule: 'FLYTTA',
   rest: 'VILA', no_session: 'VILODAG',
 };
 const CONFIDENCE_TEXT = { high: 'starkt underlag', medium: 'tunt underlag', low: 'svagt underlag' };
@@ -1236,7 +1247,7 @@ function renderToday(payload) {
   if (confidence) confidence.textContent = CONFIDENCE_TEXT[payload.confidence] || '';
 
   const headline = document.getElementById('review-headline');
-  if (headline) headline.textContent = payload.headline || payload.summary || 'Väntar på underlag';
+  if (headline) headline.textContent = payload.headline || payload.summary || appText('Väntar på underlag');
   const body = document.getElementById('review-body');
   if (body) body.textContent = payload.detail || '';
 
@@ -1294,12 +1305,12 @@ async function loadToday() {
   try {
     const response = await fetch('/api/today');
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload.message || payload.error || 'Dagens besked kunde inte hämtas.');
+    if (!response.ok) throw new Error(payload.message || payload.error || appText('Dagens besked kunde inte hämtas.'));
     renderToday(payload);
   } catch (error) {
     const headline = document.getElementById('review-headline');
     const body = document.getElementById('review-body');
-    if (headline) headline.textContent = 'Dagens besked är tillfälligt otillgängligt';
+    if (headline) headline.textContent = appText('Dagens besked är tillfälligt otillgängligt');
     if (body) body.textContent = error.message;
   }
   // Incheckningsfältens sparade svar ligger i den adaptiva payloaden.
@@ -1321,20 +1332,20 @@ async function saveAdaptiveCheckin() {
     illness_symptoms: note,
     note,
   };
-  if (button) { button.disabled = true; button.textContent = 'Räknar om…'; }
-  if (status) status.textContent = 'Sparar dagens känsla…';
+  if (button) { button.disabled = true; button.textContent = appText('Räknar om…'); }
+  if (status) status.textContent = appText('Sparar dagens känsla…');
   try {
     const response = await fetch('/api/adaptive-plan/checkin', {
       method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload),
     });
     const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(result.error || 'Incheckningen kunde inte sparas.');
+    if (!response.ok) throw new Error(result.error || appText('Incheckningen kunde inte sparas.'));
     renderAdaptivePlan(result);
-    if (status) status.textContent = 'Sparad – dagens råd är omräknat.';
+    if (status) status.textContent = appText('Sparad – dagens råd är omräknat.');
   } catch (error) {
     if (status) status.textContent = error.message;
   } finally {
-    if (button) { button.disabled = false; button.textContent = 'Spara och räkna om'; }
+    if (button) { button.disabled = false; button.textContent = appText('Spara och räkna om'); }
   }
 }
 
@@ -1361,7 +1372,7 @@ function renderThemeToggle() {
   const dark = currentTheme() === 'dark';
   // Knappen visar vad den byter TILL, inte vad som gäller nu — annars läser
   // man den som en statusindikator och trycker åt fel håll.
-  label.textContent = dark ? 'Dagläge' : 'Nattläge';
+  label.textContent = dark ? appText('Dagläge') : appText('Nattläge');
   icon.innerHTML = dark
     ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M18.8 5.2l-1.4 1.4M6.6 17.4l-1.4 1.4"/></svg>'
     : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>';
@@ -1406,8 +1417,6 @@ function executeAction(trigger, event) {
   else if (action === 'open-ai-control') location.href = '/ai';
   else if (action === 'refresh-data') refreshData();
   else if (action === 'save-adaptive-checkin') saveAdaptiveCheckin();
-  else if (action === 'set-activity-feeling') setActivityFeeling(Number(trigger.dataset.value));
-  else if (action === 'save-activity-feedback') saveActivityFeedback();
   else if (action === 'fill-belt-speeds') fillBeltSpeeds();
   else if (action === 'save-belt-speeds') saveBeltSpeeds();
   else if (action === 'sync-calendar') syncGcal();
@@ -1417,7 +1426,7 @@ function executeAction(trigger, event) {
     Number(trigger.dataset.activityId), trigger.dataset.activitySource);
   else if (action === 'open-today-activity') openTodayActivity();
   else if (action === 'close-activity') closeActivityDetails();
-  else if (action === 'retry-activity-ai') retryActivityAiOverview();
+  else if (action === 'activity-chart-tab') selectActivityChart(trigger.dataset.chart);
   else if (action === 'activity-map-expand') toggleActivityMapExpanded();
   else if (action === 'activity-map-zoom-in') zoomActivityMap(1);
   else if (action === 'activity-map-zoom-out') zoomActivityMap(-1);
@@ -1444,22 +1453,23 @@ function executeAction(trigger, event) {
   else if (action === 'pace-decide') decidePaceProposals(trigger.dataset.decision, trigger.dataset.id);
   else if (action === 'calc-load-pace') loadPaceIntoCalculator(trigger.dataset.pace);
   else if (action === 'coach-ask-pacing') {
-    qa('Hur ska jag lägga upp dagens pass vad gäller farthållning, intervallsplittar och pulszoner?');
+    qa(appText('Hur ska jag lägga upp dagens pass vad gäller farthållning, intervallsplittar och pulszoner?'));
     document.querySelector('.home-assistant')?.scrollIntoView({ behavior: 'smooth' });
   }
   else if (action === 'coach-ask-shorten') {
-    qa('Jag har ont om tid idag. Hur kan jag korta ner dagens pass och behålla den viktigaste träningseffekten?');
+    qa(appText('Jag har ont om tid idag. Hur kan jag korta ner dagens pass och behålla den viktigaste träningseffekten?'));
     document.querySelector('.home-assistant')?.scrollIntoView({ behavior: 'smooth' });
   }
   else if (action === 'coach-ask-tired') {
-    qa('Jag känner mig lite sliten idag. Hur anpassar vi dagens pass eller intensitet bäst?');
+    qa(appText('Jag känner mig lite sliten idag. Hur anpassar vi dagens pass eller intensitet bäst?'));
     document.querySelector('.home-assistant')?.scrollIntoView({ behavior: 'smooth' });
   }
   else if (action === 'coach-ask-switch') {
-    qa('Jag vill köra styrketräning för löpare istället för dagens löppass. Kan du justera planen och ge ett pass?');
+    qa(appText('Jag vill köra styrketräning för löpare istället för dagens löppass. Kan du justera planen och ge ett pass?'));
     document.querySelector('.home-assistant')?.scrollIntoView({ behavior: 'smooth' });
   }
   else if (action === 'save-journal') saveJournalEntry();
+  else if (action === 'profile-tab') setProfileTab(trigger.dataset.tab);
   else if (action === 'quick-prompt') qa(trigger.dataset.prompt);
   else if (action === 'send-chat') send();
   else if (action === 'reset-chat') resetChat();
@@ -1491,15 +1501,14 @@ document.addEventListener('keydown', event => {
 });
 
   // Navigation
-  // Vilken av de fyra flikarna en sida hör under. Sidorna finns kvar som egna
-  // vyer och nås via underflikarna; kartan gör att rätt flik lyser upp.
-  //   Start: Idag, Översikt · Träning: Plan, Fysiologi, Intensitet, Styrka, Utveckling (traning.js)
-  //   Kropp: Läget, Sömn, Känningar, Vanor (kropp.js) · Profil: Profil, Klimat
+  // Markera fliken när en befintlig undersida öppnas via en genväg.
   const NAV_SECTION = {
     home: 'home', overview: 'home', morning: 'home',
-    upcoming: 'upcoming', physiology: 'upcoming', intensity: 'upcoming', strength: 'upcoming', analysis: 'upcoming',
-    health: 'health', sleep: 'health', niggles: 'health', habits: 'health',
-    settings: 'settings', climate: 'settings',
+    trainingstatus: 'home', stress: 'home', night: 'home', prognosis: 'home', cns: 'home',  // rutornas egna sidor (start-detalj.js, prognos.js)
+    upcoming: 'running', physiology: 'running', intensity: 'running', analysis: 'running', planroom: 'running', calendar: 'running', planbuilder: 'running',
+    strength: 'strength-tab', stpass: 'strength-tab', stprogram: 'strength-tab', stlog: 'strength-tab', stprogress: 'strength-tab', strecords: 'strength-tab',
+    health: 'health-tab', sleep: 'health-tab', niggles: 'health-tab', habits: 'health-tab',
+    heart: 'health-tab', food: 'health-tab', recovery: 'health-tab', breath: 'health-tab',  // Hälsans rum (halsa-rum.js)
   };
 
   function goto(id) {
@@ -1517,21 +1526,81 @@ document.addEventListener('keydown', event => {
     });
     document.querySelector('.topbar-account')?.classList.toggle('is-active', id === 'settings');
     window.scrollTo(0, 0);
+    if (id === 'health-tab') loadHealth();
     if (id === 'health')   { loadHealth(); window.loadBody?.(); }
     if (id === 'niggles')  loadNiggles();
     if (id === 'habits')   { loadJournal(); window.loadHabits?.(); }
     if (id === 'sleep')    { loadHealth(); loadSleepOverview(); setTimeout(() => { if (currentHealthData) renderSleepStageChart(currentHealthData.sleep?.levels || [], currentHealthData.sleep?.startGMT, currentHealthData.sleep?.endGMT); }, 50); }
     if (id === 'analysis') { loadAnalysis(); }
-    if (id === 'strength') loadStrengthPage();
+    if (id === 'strength' || id === 'stpass') loadStrengthPage();
     if (id === 'physiology') window.loadPhysiology?.();
     if (id === 'intensity')  window.loadIntensity?.();
     if (id === 'upcoming') { checkGcalStatus(); loadWeeklyReport(); loadSeasonPlan(); window.loadTraining?.(); }
     if (id === 'climate')  { loadWeatherStatus(); loadClimateStatus(); loadClimateHistory(); }
-    if (id === 'settings') { loadSettingsPage(); refreshPushUi(); loadPaceProposals(); loadLabTests(); initPaceCalculator(); }
-    if (id === 'home') loadToday();
+    if (id === 'settings') { setProfileTab(activeProfileTab); loadSettingsPage(); refreshPushUi(); loadPaceProposals(); loadLabTests(); initPaceCalculator(); }
+    if (id === 'home') { loadToday(); window.loadStart?.(); }
+    if (id === 'trainingstatus' || id === 'stress' || id === 'night' || id === 'cns') window.loadStartDetail?.(id);
+    if (id === 'prognosis') window.loadPrognosis?.();
+    if (id === 'running') window.loadRunning?.();
+    if (id === 'planroom') window.loadPlanRoom?.();
+    if (id === 'planbuilder') window.loadPlanBuilder?.();
+    if (id === 'calendar') window.loadCalendar?.();
+    if (id === 'strength-tab') window.loadStrengthTab?.();
+    if (id.startsWith('prefs')) window.loadPrefs?.(id);
+    if (id === 'me') window.loadMe?.();
+    if (id === 'profile' || id.startsWith('pf')) window.loadProfileRoom?.(id);
+    if (id === 'stpass' || id === 'stprogram' || id === 'stlog' || id === 'stprogress' || id === 'strecords') window.loadStrengthRoom?.(id);
+    if (id === 'heart' || id === 'food' || id === 'recovery' || id === 'breath') window.loadHealthRoom?.(id);
     if (id === 'morning') window.loadMorning?.();
     if (id === 'overview') { loadHealth(); loadOverview(); loadRacePrediction(); }
   }
+
+  let activeProfileTab = 'runner';
+  function classifyProfileSection(el) {
+    if (!el || el.classList.contains('settings-hero') || el.id === 'profile-subnav') return null;
+    if (
+      el.id === 'profile-runner-placeholder' ||
+      el.classList.contains('rp-overview') ||
+      el.id === 'rp-load-status' ||
+      el.id === 'rp-retry' ||
+      el.id === 'runner-profile-form' ||
+      el.id === 'rp-goal-card'
+    ) return 'runner';
+    if (el.classList.contains('settings-physiology') || (el.classList.contains('rp-card') && el.querySelector('#pace-calc-wrap'))) {
+      return 'physiology';
+    }
+    return 'settings';
+  }
+
+  function setProfileTab(tab) {
+    if (tab === 'runner' || tab === 'physiology' || tab === 'settings') activeProfileTab = tab;
+    const subnav = document.getElementById('profile-subnav');
+    if (subnav) {
+      subnav.querySelectorAll('.subnav-item').forEach(btn => {
+        const on = btn.dataset.tab === activeProfileTab;
+        btn.classList.toggle('active', on);
+        btn.setAttribute('aria-selected', String(on));
+      });
+    }
+    const page = document.getElementById('page-settings');
+    if (!page) return;
+    const hasRunnerForm = !!document.getElementById('runner-profile-form');
+    Array.from(page.children).forEach(el => {
+      const target = classifyProfileSection(el);
+      if (!target) return;
+      if (el.id === 'profile-runner-placeholder' && hasRunnerForm) {
+        el.classList.add('profile-pane-hidden');
+        return;
+      }
+      el.classList.toggle('profile-pane-hidden', target !== activeProfileTab);
+    });
+  }
+
+  document.getElementById('rp-goal-shortcut')?.addEventListener('click', () => {
+    setProfileTab('runner');
+  });
+
+  setProfileTab(activeProfileTab);
 
   renderThemeToggle();
   // Har man inte valt läge själv ska appen följa systemet direkt när det byter,
@@ -1552,10 +1621,10 @@ document.addEventListener('keydown', event => {
   // Nattens siffror kommer från /api/health, historik och härledda mått
   // från /api/sleep (se sleep_analysis.py).
   const SL_STAGES = [
-    {key: 'deep',  label: 'Djup',  color: 'var(--stage-deep)', target: '15–25%'},
+    {key: 'deep',  label: appText('Djup'),  color: 'var(--stage-deep)', target: '15–25%'},
     {key: 'rem',   label: 'REM',   color: 'var(--stage-rem)', target: '20–25%'},
-    {key: 'light', label: 'Lätt',  color: 'var(--stage-light)', target: ''},
-    {key: 'awake', label: 'Vaken', color: 'var(--stage-awake)', target: ''},
+    {key: 'light', label: appText('Lätt'),  color: 'var(--stage-light)', target: ''},
+    {key: 'awake', label: appText('Vaken'), color: 'var(--stage-awake)', target: ''},
   ];
 
   function slFmtHours(seconds) {
@@ -1592,17 +1661,17 @@ document.addEventListener('keydown', event => {
     const scoreEl = document.getElementById('sl-score');
     if (scoreEl) { scoreEl.textContent = score || '–'; scoreEl.style.color = colour; }
 
-    setText('sl-verdict', !totalSec ? 'Ingen sömn registrerad i natt'
-      : score >= 80 ? 'God återhämtning'
-      : score >= 60 ? 'Godkänt, men det finns mer att hämta'
-      : 'Prioritera sömnen i natt');
+    setText('sl-verdict', !totalSec ? appText('Ingen sömn registrerad i natt')
+      : score >= 80 ? appText('God återhämtning')
+      : score >= 60 ? appText('Godkänt, men det finns mer att hämta')
+      : appText('Prioritera sömnen i natt'));
 
     // Total sömn mot mål
     const targetSec = 7.5 * 3600;
     setText('sl-total', slFmtHours(totalSec));
-    setText('sl-total-sub', !totalSec ? 'Ingen data'
-      : totalSec >= targetSec ? 'Mål uppnått'
-      : 'Saknar ' + slFmtHours(targetSec - totalSec));
+    setText('sl-total-sub', !totalSec ? appText('Ingen data')
+      : totalSec >= targetSec ? appText('Mål uppnått')
+      : appText('Saknar ') + slFmtHours(targetSec - totalSec));
     const totalBar = document.getElementById('sl-total-bar');
     if (totalBar) totalBar.style.width = Math.min(100, totalSec / targetSec * 100) + '%';
 
@@ -1630,7 +1699,7 @@ document.addEventListener('keydown', event => {
 
     if (!total) {
       bar.innerHTML = '';
-      legend.innerHTML = '<p class="sl-empty">Ingen stadiedata för i natt.</p>';
+      legend.innerHTML = appMarkup('<p class="sl-empty">Ingen stadiedata för i natt.</p>');
       if (note) note.textContent = '';
       return;
     }
@@ -1649,14 +1718,14 @@ document.addEventListener('keydown', event => {
         <span class="sl-stage-dot" style="background:${stage.color}"></span>
         <span class="sl-stage-name">${escapeHtml(stage.label)}</span>
         <strong class="sl-stage-val${low ? ' sl-low' : ''}">${value}%</strong>
-        ${stage.target ? `<span class="sl-stage-target">mål ${escapeHtml(stage.target)}</span>` : ''}
+        ${stage.target ? appMarkup`<span class="sl-stage-target">mål ${escapeHtml(stage.target)}</span>` : ''}
       </div>`;
     }).join('');
 
     const shortfalls = [];
-    if (values.deep < 15) shortfalls.push('djupsömnen under 15%');
+    if (values.deep < 15) shortfalls.push(appText('djupsömnen under 15%'));
     if (values.rem < 20) shortfalls.push('REM under 20%');
-    if (note) note.textContent = shortfalls.length ? shortfalls.join(' · ') : 'Fördelningen ser bra ut';
+    if (note) note.textContent = shortfalls.length ? shortfalls.join(' · ') : appText('Fördelningen ser bra ut');
   }
 
   // ─── Historik, läggdags och regelbundenhet ───
@@ -1681,17 +1750,17 @@ document.addEventListener('keydown', event => {
     panel.style.display = '';
 
     document.getElementById('sl-tonight-eyebrow').textContent =
-      (tonight.headline || 'I kväll').toUpperCase();
+      (tonight.headline || appText('I kväll')).toUpperCase();
     document.getElementById('sl-tonight-bed').textContent = night.bedtime;
     document.getElementById('sl-tonight-wake').textContent =
-      night.wake ? `för att vakna ${night.wake}` : '';
+      night.wake ? appText`för att vakna ${night.wake}` : '';
     document.getElementById('sl-tonight-why').textContent =
       night.reason || tonight.summary || '';
 
     const steps = [];
-    if (night.windDown) steps.push(['Varva ner', night.windDown]);
-    if (night.acPrecool) steps.push(['Kyl sovrummet', night.acPrecool]);
-    if (night.targetHours) steps.push(['Mål i natt', night.targetHours + ' h']);
+    if (night.windDown) steps.push([appText('Varva ner'), night.windDown]);
+    if (night.acPrecool) steps.push([appText('Kyl sovrummet'), night.acPrecool]);
+    if (night.targetHours) steps.push([appText('Mål i natt'), night.targetHours + ' h']);
     document.getElementById('sl-tonight-steps').innerHTML = steps
       .map(([label, value]) => `<div class="sl-step"><span>${escapeHtml(label)}</span>`
         + `<strong>${escapeHtml(String(value))}</strong></div>`)
@@ -1703,7 +1772,7 @@ document.addEventListener('keydown', event => {
     if (!container) return;
     const withHours = nights.filter(n => n.sleep_hours != null);
     if (!withHours.length) {
-      container.innerHTML = '<p class="sl-empty">Ingen historik ännu.</p>';
+      container.innerHTML = appMarkup('<p class="sl-empty">Ingen historik ännu.</p>');
       return;
     }
 
@@ -1720,7 +1789,7 @@ document.addEventListener('keydown', event => {
           : score >= 80 ? 'sl-bar-good' : score >= 60 ? 'sl-bar-ok' : 'sl-bar-low';
         const day = new Date(n.date + 'T00:00:00');
         const tip = `${n.date} · ${n.sleep_hours.toFixed(1)} h`
-          + (score != null ? ` · poäng ${score}` : '');
+          + (score != null ? appText` · poäng ${score}` : '');
         return `<span class="sl-bar ${tone}" style="height:${height.toFixed(1)}%"`
           + ` data-freetip="${escapeHtml(tip)}">`
           + `<i>${day.getDate()}</i></span>`;
@@ -1736,7 +1805,7 @@ document.addEventListener('keydown', event => {
     if (debt) {
       const owed = debt.debtH > 0;
       setText('sl-debt', owed ? '-' + debt.debtH.toFixed(1) + ' h' : '+' + debt.surplusH.toFixed(1) + ' h');
-      setText('sl-debt-sub', `${debt.nights} nätter · snitt ${debt.averageH.toFixed(1)} h`);
+      setText('sl-debt-sub', appText`${debt.nights} nätter · snitt ${debt.averageH.toFixed(1)} h`);
       const bar = document.getElementById('sl-debt-bar');
       if (bar) {
         // Full stapel = en hel natts sömn skuldsatt, inte veckomålet.
@@ -1750,7 +1819,7 @@ document.addEventListener('keydown', event => {
 
     // Streck
     setText('sl-streak', summary.streak != null ? summary.streak : '–');
-    setText('sl-streak-sub', summary.streak === 1 ? 'natt i rad på 7,5 h' : 'nätter i rad på 7,5 h');
+    setText('sl-streak-sub', summary.streak === 1 ? appText('natt i rad på 7,5 h') : appText('nätter i rad på 7,5 h'));
 
     // Sänggående — måste komma från samma natt som siffrorna ovanför, annars
     // visas en tid från en helt annan natt bredvid nattens totalsumma.
@@ -1759,16 +1828,16 @@ document.addEventListener('keydown', event => {
     const wake = latest && slClock(latest.sleep_end);
     if (bed) {
       setText('sl-window', wake ? `${bed} – ${wake}` : bed);
-      setText('sl-window-sub', 'sänggående och uppstigning');
+      setText('sl-window-sub', appText('sänggående och uppstigning'));
     } else {
       setText('sl-window', '–');
-      setText('sl-window-sub', 'Garmin har inte rapporterat tider för natten');
+      setText('sl-window-sub', appText('Garmin har inte rapporterat tider för natten'));
     }
 
     // Trendchips
     const trendsEl = document.getElementById('sl-trends');
     if (trendsEl) {
-      const labels = {sleep_score: 'Poäng', sleep_hours: 'Timmar', deep_pct: 'Djup', rem_pct: 'REM'};
+      const labels = {sleep_score: appText('Poäng'), sleep_hours: appText('Timmar'), deep_pct: appText('Djup'), rem_pct: 'REM'};
       const arrows = {improving: '↑', declining: '↓', stable: '→'};
       trendsEl.innerHTML = Object.entries(summary.trends || {})
         .filter(([, t]) => t)
@@ -1782,12 +1851,12 @@ document.addEventListener('keydown', event => {
     const consistencyEl = document.getElementById('sl-consistency');
     const pill = document.getElementById('sl-consistency-pill');
     if (consistency && consistencyEl) {
-      const words = {steady: 'Jämn', drifting: 'Vandrar', irregular: 'Oregelbunden'};
+      const words = {steady: appText('Jämn'), drifting: appText('Vandrar'), irregular: appText('Oregelbunden')};
       if (pill) {
         pill.textContent = words[consistency.verdict] || '';
         pill.className = 'sl-pill sl-pill-' + consistency.verdict;
       }
-      consistencyEl.innerHTML = `
+      consistencyEl.innerHTML = appMarkup`
         <div class="sl-con-main"><strong>${escapeHtml(consistency.averageBedtime || '–')}</strong>
           <span>snittid för sänggående</span></div>
         <div class="sl-con-range">
@@ -1796,8 +1865,8 @@ document.addEventListener('keydown', event => {
         </div>
         <p class="sl-con-note">Spridning ±${consistency.spreadMin} min över ${consistency.nights} nätter.
           ${consistency.verdict === 'steady'
-            ? 'Kroppen vet när den ska sova — behåll det.'
-            : 'Jämnare tider ger djupare sömn även vid samma antal timmar.'}</p>`;
+            ? appText('Kroppen vet när den ska sova — behåll det.')
+            : appText('Jämnare tider ger djupare sömn även vid samma antal timmar.')}</p>`;
     }
 
     // Bästa och sämsta natt
@@ -1807,8 +1876,8 @@ document.addEventListener('keydown', event => {
         <span class="sl-extreme-label">${label}</span>
         <strong class="${tone}">${item.score}</strong>
         <span class="sl-extreme-date">${escapeHtml(item.date)}</span></div>`;
-      extremes.innerHTML = row(summary.best, 'Bäst', 'sl-good')
-        + (summary.worst ? row(summary.worst, 'Sämst', 'sl-low') : '');
+      extremes.innerHTML = row(summary.best, appText('Bäst'), 'sl-good')
+        + (summary.worst ? row(summary.worst, appText('Sämst'), 'sl-low') : '');
     }
   }
 
@@ -1854,20 +1923,21 @@ document.addEventListener('keydown', event => {
     };
 
     // Sleep start/end times below the chart
-    const fmtLocal = d => d.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit', timeZone: TZ });
+    const fmtLocal = d => d.toLocaleTimeString(appLocale, { hour: '2-digit', minute: '2-digit', timeZone: TZ });
     if (timesEl) {
       timesEl.style.display = 'flex';
       const sEl = document.getElementById('sleep-chart-t-start');
       const eEl = document.getElementById('sleep-chart-t-end');
-      if (sEl) sEl.innerHTML = `<span style="color:var(--muted3);">Somnade</span> <span style="color:var(--muted3);">${fmtLocal(chartStart)}</span>`;
-      if (eEl) eEl.innerHTML = `<span style="color:var(--muted3);">Vaknade</span> <span style="color:var(--muted3);">${fmtLocal(chartEnd)}</span>`;
+      if (sEl) sEl.innerHTML = appMarkup`<span style="color:var(--muted3);">Somnade</span> <span style="color:var(--muted3);">${fmtLocal(chartStart)}</span>`;
+      if (eEl) eEl.innerHTML = appMarkup`<span style="color:var(--muted3);">Vaknade</span> <span style="color:var(--muted3);">${fmtLocal(chartEnd)}</span>`;
     }
 
     const STAGE = {
-      0: { color: 'var(--stage-deep)', name: 'Djup' },
-      1: { color: 'var(--stage-light)', name: 'Lätt' },
-      2: { color: 'var(--stage-awake)', name: 'Vaken' },
-      3: { color: 'var(--stage-rem)', name: 'REM' },
+      0: { color: 'var(--stage-deep)', name: appText('Djup') },
+      1: { color: 'var(--stage-light)', name: appText('Lätt') },
+      // Garmin: 0 djup, 1 lätt, 2 REM, 3 vaken (stämt mot deepSec/remSec).
+      2: { color: 'var(--stage-rem)', name: 'REM' },
+      3: { color: 'var(--stage-awake)', name: appText('Vaken') },
     };
 
     const W = container.clientWidth || 600;
@@ -1875,7 +1945,7 @@ document.addEventListener('keydown', event => {
     const TICK_H = 20;
     const H = BAR_H + TICK_H;
 
-    const fmtTime = d => d.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit', timeZone: TZ });
+    const fmtTime = d => d.toLocaleTimeString(appLocale, { hour: '2-digit', minute: '2-digit', timeZone: TZ });
     const fmtDur = ms => { const m = Math.round(ms / 60000); return m >= 60 ? Math.floor(m/60)+'h '+(m%60)+'m' : m+'m'; };
 
     const parts = [
@@ -2003,14 +2073,14 @@ document.addEventListener('keydown', event => {
     const hiEl = document.getElementById('appbar-hi');
     if (hiEl) {
       const hr = new Date().getHours();
-      const greet = hr < 12 ? 'God morgon' : hr < 17 ? 'God eftermiddag' : 'God kväll';
+      const greet = hr < 12 ? appText('God morgon') : hr < 17 ? appText('God eftermiddag') : appText('God kväll');
       hiEl.textContent = currentUsername ? `${greet}, ${currentUsername}` : greet;
     }
     const dateEl = document.getElementById('appbar-date');
     if (dateEl) {
       const d = new Date();
-      const days = ['Söndag','Måndag','Tisdag','Onsdag','Torsdag','Fredag','Lördag'];
-      dateEl.textContent = days[d.getDay()] + ' · vecka ' + isoWeekNumber(d);
+      const days = [appText('Söndag'),appText('Måndag'),appText('Tisdag'),appText('Onsdag'),appText('Torsdag'),appText('Fredag'),appText('Lördag')];
+      dateEl.textContent = appText`${days[d.getDay()]} · vecka ${isoWeekNumber(d)}`;
     }
   })();
 
@@ -2052,30 +2122,30 @@ document.addEventListener('keydown', event => {
   }
 
   function getHrvBaselineText(hrv) {
-    if (!hrv) return 'Ingen baslinje';
+    if (!hrv) return appText('Ingen baslinje');
     if (hrv.balancedLow != null && hrv.balancedUpper != null) {
-      return `baslinje ${hrv.balancedLow}-${hrv.balancedUpper} ms`;
+      return appText`baslinje ${hrv.balancedLow}-${hrv.balancedUpper} ms`;
     }
-    if (hrv.weeklyAvg != null) return `snitt ${hrv.weeklyAvg} ms`;
-    return 'Ingen baslinje';
+    if (hrv.weeklyAvg != null) return appText`snitt ${hrv.weeklyAvg} ms`;
+    return appText('Ingen baslinje');
   }
 
   function getHrvStatusLabel(status) {
     const key = String(status || '').toUpperCase();
     return {
-      BALANCED: 'HRV balanserad',
-      UNBALANCED: 'HRV i obalans',
-      LOW: 'HRV låg',
-      POOR: 'HRV mycket låg',
+      BALANCED: appText('HRV balanserad'),
+      UNBALANCED: appText('HRV i obalans'),
+      LOW: appText('HRV låg'),
+      POOR: appText('HRV mycket låg'),
     }[key] || '';
   }
 
   function getHrvStatusText(hrv) {
-    if (!hrv) return 'HRV otillgängligt';
+    if (!hrv) return appText('HRV otillgängligt');
     const status = hrv.status && hrv.status !== 'NONE' ? getHrvStatusLabel(hrv.status) : null;
     if (status) return status;
     if (hrv.pct != null) return `HRV ${hrv.pct}%`;
-    return 'HRV otillgängligt';
+    return appText('HRV otillgängligt');
   }
 
 
@@ -2174,18 +2244,18 @@ document.addEventListener('keydown', event => {
     const plannedKm = Math.round(sessions.reduce((sum, s) => sum + (Number(s.km) || 0), 0) * 10) / 10;
     const left = sessions.filter(s => s.date >= today && open(s) && s.type !== 'rest').length;
     document.getElementById('cockpit-week-title').textContent = sessions.length
-      ? `Vecka ${week}${week === currentWeek ? '' : ' · nästa vecka'}`
+      ? `Vecka ${week}${week === currentWeek ? '' : appText(' · nästa vecka')}`
       : `Vecka ${week} · inget inplanerat`;
     const tag = document.getElementById('cockpit-compliance');
     tag.textContent = sessions.length
-      ? `${plannedKm.toLocaleString('sv-SE')} km${left ? ` · ${left} pass kvar` : ''}`
-      : 'Planera under Plan';
+      ? `${plannedKm.toLocaleString('sv-SE')} km${left ? appText` · ${left} pass kvar` : ''}`
+      : appText('Planera under Plan');
     tag.className = 'wk-summary';
 
     const kind = s => ({ run: 'quality', easy: 'easy', lift: 'strength', race: 'race', rest: 'rest' }[s.type] || 'easy');
-    const kindLabel = s => ({ run: 'Kvalitet', easy: 'Lugnt', lift: 'Styrka', race: 'Lopp', rest: 'Vila' }[s.type] || 'Pass');
-    const statusLabel = s => s.status === 'completed' ? 'Klart' : s.status === 'skipped' ? 'Överhoppat'
-      : s.status === 'missed' ? 'Missat' : '';
+    const kindLabel = s => ({ run: appText('Kvalitet'), easy: appText('Lugnt'), lift: appText('Styrka'), race: appText('Lopp'), rest: appText('Vila') }[s.type] || appText('Pass'));
+    const statusLabel = s => s.status === 'completed' ? appText('Klart') : s.status === 'skipped' ? appText('Överhoppat')
+      : s.status === 'missed' ? appText('Missat') : '';
     const days = [];
     for (let dow = 0; dow < 7; dow++) {
       const date = new Date(monday);
@@ -2194,20 +2264,20 @@ document.addEventListener('keydown', event => {
       const isToday = date.getTime() === today.getTime();
       const past = date < today;
       const items = daySessions.length ? daySessions.map(s => {
-        const sub = (s.type === 'lift' && s.strength_recommendation_text) || s.detail || '';
+        const sub = (s.type === 'lift' && s.strength_recommendation_text) || s.displayDetail || s.detail || '';
         const status = statusLabel(s);
-        return `<button type="button" class="wk-session wk-${kind(s)}${status ? ' wk-done' : ''}"${planSessionOpenAttrs(s.planIndex)}>
+        return appMarkup`<button type="button" class="wk-session wk-${kind(s)}${status ? ' wk-done' : ''}"${planSessionOpenAttrs(s.planIndex)}>
           <span class="wk-session-top"><span class="wk-kind">${escapeHtml(kindLabel(s))}</span>
             ${s.km ? `<span class="wk-km">${escapeHtml(String(s.km).replace('.', ','))} km</span>` : ''}</span>
-          <span class="wk-title">${escapeHtml(s.title)}</span>
+          <span class="wk-title">${escapeHtml(s.displayTitle || s.title)}</span>
           ${sub ? `<span class="wk-detail">${escapeHtml(sub)}</span>` : ''}
           ${status ? `<span class="wk-status">${escapeHtml(status)}</span>` : ''}
           <span class="wk-open">Visa upplägg <span aria-hidden="true">↗</span></span>
         </button>`;
-      }).join('') : '<div class="wk-empty">Ledigt</div>';
+      }).join('') : appMarkup('<div class="wk-empty">Ledigt</div>');
       days.push(`<div class="wk-day${isToday ? ' wk-today' : ''}${past ? ' wk-past' : ''}">
-        <div class="wk-day-head"><span>${escapeHtml(date.toLocaleDateString('sv-SE', { weekday: 'short' }).replace('.', ''))}</span>
-          <strong>${date.getDate()}</strong>${isToday ? '<em>Idag</em>' : ''}</div>
+        <div class="wk-day-head"><span>${escapeHtml(date.toLocaleDateString(appLocale, { weekday: 'short' }).replace('.', ''))}</span>
+          <strong>${date.getDate()}</strong>${isToday ? appMarkup('<em>Idag</em>') : ''}</div>
         <div class="wk-items">${items}</div></div>`);
     }
     list.className = 'wk-grid';
@@ -2227,7 +2297,7 @@ document.addEventListener('keydown', event => {
       } catch(e2) {}
     } catch(e) {
       const titleEl = document.getElementById('cockpit-week-title');
-      if (titleEl) titleEl.textContent = 'Veckan kunde inte ritas upp';
+      if (titleEl) titleEl.textContent = appText('Veckan kunde inte ritas upp');
       console.error('Cockpit render error:', e);
     }
   }
@@ -2236,8 +2306,9 @@ document.addEventListener('keydown', event => {
     try {
       const res = await fetch('/api/health');
       const h = await res.json();
-      if (h.error) return;
+      if (!res.ok || h.error) throw new Error(h.error || appText('Hälsodatan kunde inte hämtas'));
       currentHealthData = h;
+      window.renderHealthTab?.(h);
       renderSleepPage(h);
       // Kropp-sidan (Läget) ritas av kropp.js. Den gamla CNS-poängen räknades
       // här i klienten; nu kommer beredskapen från /api/today som på Idag.
@@ -2246,7 +2317,7 @@ document.addEventListener('keydown', event => {
       // Snapshot på hemsidan
       const snapSets = [
         { valId:'snap-readiness-val', subId:'snap-readiness-sub', barId:'snap-readiness-bar',
-          val: h.readiness?.score, sub: (()=>{ const m={VERY_HIGH:'Mycket hög',HIGH:'Hög',MODERATE:'Måttlig',LOW:'Låg',VERY_LOW:'Mycket låg'}; return m[h.readiness?.level]||''; })(),
+          val: h.readiness?.score, sub: (()=>{ const m={VERY_HIGH:appText('Mycket hög'),HIGH:appText('Hög'),MODERATE:appText('Måttlig'),LOW:appText('Låg'),VERY_LOW:appText('Mycket låg')}; return m[h.readiness?.level]||''; })(),
           col: h.readiness?.score >= 70 ? 'var(--green)' : h.readiness?.score >= 40 ? 'var(--amber)' : 'var(--red)', pct: h.readiness?.score },
         { valId:'snap-rhr-val', subId:'snap-rhr-sub', barId:'snap-rhr-bar',
           val: h.restingHR?.value, sub: 'Snitt 7d: ' + (h.restingHR?.sevenDayAvg || '-') + ' bpm',
@@ -2262,7 +2333,7 @@ document.addEventListener('keydown', event => {
         const score = h.sleep.score;
         snapSets.push({ valId:'snap-sleep-val', subId:'snap-sleep-sub', barId:'snap-sleep-bar',
           val: `${hours} h ${String(minutes).padStart(2, '0')} min`,
-          sub: (score != null ? `Sömnpoäng ${score}` : 'Ingen sömnpoäng') + (h.sleep.fallback ? ' · föregående natt' : ''),
+          sub: (score != null ? appText`Sömnpoäng ${score}` : appText('Ingen sömnpoäng')) + (h.sleep.fallback ? appText(' · föregående natt') : ''),
           col: score == null ? 'var(--muted2)' : score >= 80 ? 'var(--green)' : score >= 60 ? 'var(--amber)' : 'var(--red)',
           pct: score ?? Math.min(100, h.sleep.totalSec / 3600 / 8 * 100) });
       }
@@ -2316,7 +2387,10 @@ document.addEventListener('keydown', event => {
         if (sp.hrv?.length >= 2)    drawSparkline(document.getElementById('spark-hrv'),    sp.hrv,    'var(--accent)');
       } catch (e) { /* sparklines are optional decoration */ }
 
-    } catch(e) { console.error('Health error:', e); }
+    } catch(e) {
+      window.showHealthTabError?.();
+      console.error('Health error:', e);
+    }
   }
 
   function setButtons(ids, text, color, disabled) {
@@ -2334,29 +2408,30 @@ document.addEventListener('keydown', event => {
     setButtons(refreshIds, 'Uppdaterar…', 'var(--amber)', true);
     try {
       await fetch('/api/sync', { method: 'POST' });
+      window.loadTrainingStatus?.();
       await Promise.all([loadHealth(), loadRecentActivities(), loadTrainingLoad(), loadPlan(), loadStrain(), loadSessionVerdict(), loadToday(), loadOverview(), loadRacePrediction()]);
       const res = await fetch('/api/refresh', { method: 'POST' });
       const data = await res.json();
       if (data.error) throw new Error(data.error);
       if (data.todayRecommendation) {
-        const titles = { easy:'Lugnt pass idag', quality:'Kvalitetspass idag', rest:'Vilodag idag' };
+        const titles = { easy:appText('Lugnt pass idag'), quality:appText('Kvalitetspass idag'), rest:appText('Vilodag idag') };
         const badges = { easy:'badge-green', quality:'badge-amber', rest:'badge-red' };
         const badgeText = { easy:'LUGNT', quality:'KVALITET', rest:'VILA' };
         const todayTitle = document.getElementById('today-title');
         const todayBody = document.getElementById('today-body');
         const badge = document.getElementById('today-badge');
-        if (todayTitle) todayTitle.textContent = titles[data.todayType] || 'Rekommendation';
+        if (todayTitle) todayTitle.textContent = titles[data.todayType] || appText('Rekommendation');
         if (todayBody) todayBody.textContent = data.todayRecommendation;
         if (badge) {
           badge.className = 'today-badge ' + (badges[data.todayType] || 'badge-amber');
           badge.textContent = badgeText[data.todayType] || 'IDAG';
         }
       }
-      setButtons(refreshIds, 'Uppdaterat', 'var(--green)', true);
-      setTimeout(() => setButtons(refreshIds, 'Uppdatera data', '', false), 3000);
+      setButtons(refreshIds, appText('Uppdaterat'), 'var(--green)', true);
+      setTimeout(() => setButtons(refreshIds, appText('Uppdatera data'), '', false), 3000);
     } catch(e) {
-      setButtons(refreshIds, e.message || 'Uppdatering misslyckades', 'var(--red)', true);
-      setTimeout(() => setButtons(refreshIds, 'Uppdatera data', '', false), 4000);
+      setButtons(refreshIds, e.message || appText('Uppdatering misslyckades'), 'var(--red)', true);
+      setTimeout(() => setButtons(refreshIds, appText('Uppdatera data'), '', false), 4000);
     }
   }
 
@@ -2405,7 +2480,7 @@ document.addEventListener('keydown', event => {
     } catch(e) {
       console.error('Journal error:', e);
       const list = document.getElementById('journal-list');
-      if (list) list.innerHTML = '<div class="journal-empty">Kunde inte ladda dagboken.</div>';
+      if (list) list.innerHTML = appMarkup('<div class="journal-empty">Kunde inte ladda dagboken.</div>');
     }
   }
 
@@ -2434,14 +2509,14 @@ document.addEventListener('keydown', event => {
     const list = document.getElementById('journal-list');
     const count = document.getElementById('journal-count');
     if (!list) return;
-    if (count) count.textContent = userJournal.length + (userJournal.length === 1 ? ' dag' : ' dagar');
+    if (count) count.textContent = userJournal.length + (userJournal.length === 1 ? appText(' dag') : appText(' dagar'));
     if (!userJournal.length) {
-      list.innerHTML = '<div class="journal-empty">Inga dagboksinlägg än. Börja med dagens incheckning.</div>';
+      list.innerHTML = appMarkup('<div class="journal-empty">Inga dagboksinlägg än. Börja med dagens incheckning.</div>');
       return;
     }
     list.innerHTML = userJournal.map(j => {
       const d = new Date(j.date + 'T12:00:00');
-      const dateLabel = d.toLocaleDateString('sv-SE', { weekday:'short', day:'numeric', month:'short' });
+      const dateLabel = d.toLocaleDateString(appLocale, { weekday:'short', day:'numeric', month:'short' });
       const meta = [j.mood, j.energy ? `Energi ${j.energy}/5` : ''].filter(Boolean);
       return `<article class="journal-entry" data-action="edit-journal" data-date="${escapeHtml(j.date)}">
         <div class="journal-entry-top">
@@ -2472,7 +2547,7 @@ document.addEventListener('keydown', event => {
     const status = document.getElementById('journal-save-status');
     const text = textInput.value.trim();
     if (!text) { textInput.focus(); return; }
-    if (btn) { btn.disabled = true; btn.textContent = 'Sparar…'; }
+    if (btn) { btn.disabled = true; btn.textContent = appText('Sparar…'); }
     try {
       await fetch('/api/journal', {
         method: 'POST',
@@ -2490,7 +2565,7 @@ document.addEventListener('keydown', event => {
       }
       await loadJournal();
     } finally {
-      if (btn) { btn.disabled = false; btn.textContent = 'Spara dagbok'; }
+      if (btn) { btn.disabled = false; btn.textContent = appText('Spara dagbok'); }
     }
   }
 
@@ -2576,13 +2651,13 @@ document.addEventListener('keydown', event => {
     const note = document.getElementById('strain-reference-note');
     if (note) {
       const sources = {
-        garmin:  ref => `Mot din kroniska belastning (${ref})`,
-        history: ref => `Mot ditt 28-dagarssnitt (${ref})`,
+        garmin:  ref => appText`Mot din kroniska belastning (${ref})`,
+        history: ref => appText`Mot ditt 28-dagarssnitt (${ref})`,
       };
       const describe = sources[data.referenceSource];
       note.textContent = describe && data.referenceLoad
         ? describe(Math.round(data.referenceLoad))
-        : 'För lite historik — siffran är preliminär';
+        : appText('För lite historik — siffran är preliminär');
     }
 
     const bars = document.getElementById('strain-bars');
@@ -2618,17 +2693,17 @@ document.addEventListener('keydown', event => {
     if (!title) return;
 
     if (!verdict) {
-      title.textContent = 'Inget bedömt pass än';
-      if (tag) { tag.textContent = 'VÄNTAR'; tag.className = 'cockpit-tag'; }
-      if (detail) detail.textContent = 'Ett omdöme skrivs när synken hittar ett nytt pass.';
+      title.textContent = appText('Inget bedömt pass än');
+      if (tag) { tag.textContent = appText('VÄNTAR'); tag.className = 'cockpit-tag'; }
+      if (detail) detail.textContent = appText('Ett omdöme skrivs när synken hittar ett nytt pass.');
       if (timing) timing.style.display = 'none';
       if (actions) actions.innerHTML = '';
       return;
     }
 
-    title.textContent = verdict.name || verdict.headline || 'Pass';
+    title.textContent = verdict.name || verdict.headline || appText('Pass');
     if (tag) {
-      const tags = { easy:['', 'LÄTT'], moderate:['good','MÅTTLIGT'], hard:['warn','HÅRT'], very_hard:['bad','MYCKET HÅRT'] };
+      const tags = { easy:['', appText('LÄTT')], moderate:['good',appText('MÅTTLIGT')], hard:['warn',appText('HÅRT')], very_hard:['bad',appText('MYCKET HÅRT')] };
       const [tone, label] = tags[verdict.intensity] || ['', 'PASS'];
       tag.className = 'cockpit-tag' + (tone ? ' ' + tone : '');
       tag.textContent = label;
@@ -2645,7 +2720,7 @@ document.addEventListener('keydown', event => {
             <div class="verdict-action-title">${escapeHtml(action.title)}</div>
             <div class="verdict-action-why">${escapeHtml(action.why)}</div>
           </div>
-        </div>`).join('') || '<div class="verdict-empty">Inga åtgärder föreslagna.</div>';
+        </div>`).join('') || appMarkup('<div class="verdict-empty">Inga åtgärder föreslagna.</div>');
     }
   }
 
@@ -2674,7 +2749,7 @@ document.addEventListener('keydown', event => {
       if (d.body) {
         // Servern faller tillbaka på en utgången analys när AI-kvoten är slut.
         // Säg det rakt ut i stället för att låtsas att den är färsk.
-        const age = d._stale ? ` (analys från ${d._stale_age_min} min sedan — AI-kvoten är slut just nu)` : '';
+        const age = d._stale ? appText` (analys från ${d._stale_age_min} min sedan — AI-kvoten är slut just nu)` : '';
         coachLines.push(d.body + age);
       }
       const coach = document.getElementById('review-coach');
@@ -2695,7 +2770,7 @@ document.addEventListener('keydown', event => {
         const assessment = document.getElementById('review-assessment');
         if (assessment) assessment.textContent = d.assessment || '';
         setLine('review-adjust', 'Justera:', d.adjust);
-        setLine('review-next', 'Nästa pass:', d.next);
+        setLine('review-next', appText('Nästa pass:'), d.next);
         more.style.display = (d.assessment || d.adjust || d.next || coachLines.length) ? 'block' : 'none';
       }
       // Statusmärket ägs av beslutsmotorn (KÖR/LÄTTA/FLYTTA/VILA). Passets
@@ -2719,19 +2794,19 @@ document.addEventListener('keydown', event => {
       const wind = Number(d.wind_speed_ms);
       const humidity = Number(d.humidity_pct);
       const fmt = n => Number.isFinite(n) ? n.toFixed(1) : '-';
-      const updated = d.time ? new Date(d.time).toLocaleTimeString('sv-SE', { hour:'2-digit', minute:'2-digit' }) : '-';
-      hl.textContent = 'Ute ' + fmt(temp) + '\u00B0C';
+      const updated = d.time ? new Date(d.time).toLocaleTimeString(appLocale, { hour:'2-digit', minute:'2-digit' }) : '-';
+      hl.textContent = appText('Ute ') + fmt(temp) + '\u00B0C';
       badge.className = 'today-badge badge-green';
-      badge.textContent = (d.location || 'UTE').toUpperCase();
+      badge.textContent = (d.location || appText('UTE')).toUpperCase();
       body.textContent =
-        (d.weather_text || 'Aktuellt väder') +
-        '. Känns som ' + fmt(feels) + '\u00B0C' +
-        (Number.isFinite(wind) ? ', vind ' + fmt(wind) + ' m/s' : '') +
-        (Number.isFinite(humidity) ? ', luftfuktighet ' + humidity.toFixed(0) + '%' : '') +
-        '. Uppdaterat ' + updated + ' via ' + (d.source || 'väder-API') + '.';
+        (d.weather_text || appText('Aktuellt väder')) +
+        appText`. Känns som ${fmt(feels)}\u00B0C` +
+        (Number.isFinite(wind) ? appText`, vind ${fmt(wind)} m/s` : '') +
+        (Number.isFinite(humidity) ? appText`, luftfuktighet ${humidity.toFixed(0)}%` : '') +
+        appText`. Uppdaterat ${updated} via ${d.source || appText('väder-API')}.`;
     } catch(e) {
-      hl.textContent = 'Väder otillgängligt';
-      body.textContent = 'Kunde inte hämta aktuell utetemperatur just nu.';
+      hl.textContent = appText('Väder otillgängligt');
+      body.textContent = appText('Kunde inte hämta aktuell utetemperatur just nu.');
       badge.className = 'today-badge badge-red';
       badge.textContent = 'OFFLINE';
     }
@@ -2740,11 +2815,11 @@ document.addEventListener('keydown', event => {
   setInterval(whileAuthenticated(loadWeatherStatus), 300000);
 
   function humidityVerdict(value) {
-    if (!Number.isFinite(value)) return ['badge-amber', 'OKANT', 'Ingen luftfuktighet från sensorerna än.'];
-    if (value < 30) return ['badge-amber', 'TORRT', 'Torr luft. Sikta helst på 40-55% för sovrumskomfort.'];
-    if (value <= 60) return ['badge-green', 'BRA', 'Inom ett bra spann för komfort och återhämtning.'];
-    if (value <= 70) return ['badge-amber', 'FUKTIGT', 'Lite hög luftfuktighet. Ventilation eller avfuktning kan hjälpa.'];
-    return ['badge-red', 'HOGT', 'Hög luftfuktighet. Risk för kvav känsla och sämre komfort.'];
+    if (!Number.isFinite(value)) return ['badge-amber', 'OKANT', appText('Ingen luftfuktighet från sensorerna än.')];
+    if (value < 30) return ['badge-amber', 'TORRT', appText('Torr luft. Sikta helst på 40-55% för sovrumskomfort.')];
+    if (value <= 60) return ['badge-green', 'BRA', appText('Inom ett bra spann för komfort och återhämtning.')];
+    if (value <= 70) return ['badge-amber', 'FUKTIGT', appText('Lite hög luftfuktighet. Ventilation eller avfuktning kan hjälpa.')];
+    return ['badge-red', 'HOGT', appText('Hög luftfuktighet. Risk för kvav känsla och sämre komfort.')];
   }
 
   function formatSensorAge(seconds) {
@@ -2759,7 +2834,7 @@ document.addEventListener('keydown', event => {
     const el = document.getElementById('sensor-list');
     if (!el) return;
     if (!sensors || !sensors.length) {
-      el.innerHTML = '<div class="sensor-row"><span class="sensor-name">Inga sensorer hittade</span></div>';
+      el.innerHTML = appMarkup('<div class="sensor-row"><span class="sensor-name">Inga sensorer hittade</span></div>');
       return;
     }
     el.innerHTML = sensors.map(s => {
@@ -2789,7 +2864,7 @@ document.addEventListener('keydown', event => {
     try {
       const res = await fetch('/api/climate');
       const d = await res.json();
-      if (!res.ok || !d.available) throw new Error(d.error || 'Klimatdata otillgänglig');
+      if (!res.ok || !d.available) throw new Error(d.error || appText('Klimatdata otillgänglig'));
       const sensors = d.sensors || [];
       renderSensorList(sensors);
       const avg = d.average || {};
@@ -2798,30 +2873,30 @@ document.addEventListener('keydown', event => {
       const [badgeClass, badgeText, verdict] = humidityVerdict(humidity);
 
       if (temp == null && humidity == null) {
-        hl.textContent = 'Inga aktuella värden';
+        hl.textContent = appText('Inga aktuella värden');
         badge.className = 'today-badge badge-red';
         badge.textContent = 'TYST';
         const silent = sensors.length;
         body.textContent = silent
-          ? `Ingen av ${silent} sensor${silent === 1 ? '' : 'er'} har hört av sig på sistone.`
-          : 'Inga sensorer har rapporterat än.';
+          ? appText`Ingen av ${silent} sensor${silent === 1 ? '' : 'er'} har hört av sig på sistone.`
+          : appText('Inga sensorer har rapporterat än.');
         if (fill) fill.style.width = '0%';
         return;
       }
 
-      hl.textContent = 'Inne ' + (temp != null ? temp.toFixed(1) + '°C' : '–') +
+      hl.textContent = appText('Inne ') + (temp != null ? temp.toFixed(1) + '°C' : '–') +
         (humidity != null ? ' · fukt ' + humidity.toFixed(0) + '%' : '');
       badge.className = 'today-badge ' + badgeClass;
       badge.textContent = badgeText;
       const stale = sensors.filter(s => s.stale).length;
       const count = avg.sensor_count || 0;
-      const source = count > 1 ? ` Snitt från ${count} sensorer.` : count === 1 ? ' Från 1 sensor.' : '';
+      const source = count > 1 ? appText` Snitt från ${count} sensorer.` : count === 1 ? appText(' Från 1 sensor.') : '';
       const warn = stale ? ` ${stale} sensor${stale === 1 ? '' : 'er'} tyst.` : '';
       body.textContent = verdict + source + warn;
       if (fill) fill.style.width = Math.max(0, Math.min(100, humidity || 0)).toFixed(0) + '%';
     } catch(e) {
-      hl.textContent = 'Rumsklimat otillgängligt';
-      body.textContent = 'Kunde inte hämta sensordata just nu.';
+      hl.textContent = appText('Rumsklimat otillgängligt');
+      body.textContent = appText('Kunde inte hämta sensordata just nu.');
       badge.className = 'today-badge badge-red';
       badge.textContent = 'NERE';
       if (fill) fill.style.width = '0%';
@@ -2847,15 +2922,15 @@ document.addEventListener('keydown', event => {
         const vals = humidityRaw.map(p => Number(p.humidity)).filter(Number.isFinite);
         if (vals.length) {
           const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
-          avgEl.textContent = '24h snitt: ' + mean.toFixed(0) + '%';
-          rangeEl.textContent = 'spann: ' + Math.min(...vals).toFixed(0) + '-' + Math.max(...vals).toFixed(0) + '%';
+          avgEl.textContent = appText`24h snitt: ${mean.toFixed(0)}%`;
+          rangeEl.textContent = appText`spann: ${Math.min(...vals).toFixed(0)}-${Math.max(...vals).toFixed(0)}%`;
         } else {
-          avgEl.textContent = '24h snitt: –';
-          rangeEl.textContent = 'spann: –';
+          avgEl.textContent = appText('24h snitt: –');
+          rangeEl.textContent = appText('spann: –');
         }
       }
 
-      if (!raw.length) { el.textContent = d.error ? 'Temperaturhistorik otillgänglig.' : 'Samlar temperaturdata...'; return; }
+      if (!raw.length) { el.textContent = d.error ? appText('Temperaturhistorik otillgänglig.') : 'Samlar temperaturdata...'; return; }
       const outsideRaw = (d.outside_points || []).filter(p => p.temp != null);
       const temps = raw.map(p => p.temp);
       const outsideTemps = outsideRaw.map(p => p.temp);
@@ -2881,7 +2956,7 @@ document.addEventListener('keydown', event => {
         }
       }
       const YH = v => padT + (1 - (v - hLo) / Math.max(1, hHi - hLo)) * innerH;
-      const fmt = ms => new Date(ms).toLocaleTimeString('sv-SE', { hour:'2-digit', minute:'2-digit' });
+      const fmt = ms => new Date(ms).toLocaleTimeString(appLocale, { hour:'2-digit', minute:'2-digit' });
       const P = raw.map(p => { const ms = new Date(p.t).getTime(); return { ms, temp: p.temp, x: X(ms), y: Y(p.temp), sensors: p.sensors || 0 }; });
       const OP = outsideRaw.map(p => { const ms = new Date(p.t).getTime(); return { ms, temp: p.temp, x: X(ms), y: Y(p.temp) }; }).filter(p => p.ms >= t0 && p.ms <= t1);
       const HP = humidityRaw.map(p => { const ms = new Date(p.t).getTime(); const humidity = Number(p.humidity); return { ms, humidity, x: X(ms), y: YH(humidity), sensors: p.sensors || 0 }; }).filter(p => Number.isFinite(p.humidity) && p.ms >= t0 && p.ms <= t1);
@@ -2966,13 +3041,13 @@ document.addEventListener('keydown', event => {
       svg.addEventListener('pointermove', e => at(e.clientX));
       svg.addEventListener('pointerdown', e => at(e.clientX));
       svg.addEventListener('pointerleave', hide);
-    } catch(e) { el.textContent = 'Temperaturhistorik otillgänglig.'; }
+    } catch(e) { el.textContent = appText('Temperaturhistorik otillgänglig.'); }
   }
   loadClimateHistory();
   setInterval(whileAuthenticated(loadClimateHistory), 300000);
 
   function renderInsightCards(items) {
-    if (!items || !items.length) return '<div style="font-size:12px;color:var(--muted3);">Inga mönster hittade ännu.</div>';
+    if (!items || !items.length) return appMarkup('<div style="font-size:12px;color:var(--muted3);">Inga mönster hittade ännu.</div>');
     return items.map(it => {
       const col = it.color === 'green' ? 'var(--green)' : it.color === 'red' ? 'var(--red)' : 'var(--amber)';
       return `<div class="insight-row">
@@ -3040,15 +3115,15 @@ document.addEventListener('keydown', event => {
   function updateAppbar(h) {
     const greet = (() => {
       const hr = new Date().getHours();
-      return hr < 12 ? 'God morgon' : hr < 17 ? 'God eftermiddag' : 'God kväll';
+      return hr < 12 ? appText('God morgon') : hr < 17 ? appText('God eftermiddag') : appText('God kväll');
     })();
     const hiEl = document.getElementById('appbar-hi');
     if (hiEl) hiEl.textContent = currentUsername ? `${greet}, ${currentUsername}` : greet;
     const dateEl = document.getElementById('appbar-date');
     if (dateEl) {
       const d = new Date();
-      const days = ['Söndag','Måndag','Tisdag','Onsdag','Torsdag','Fredag','Lördag'];
-      dateEl.textContent = days[d.getDay()] + ' · vecka ' + isoWeekNumber(d);
+      const days = [appText('Söndag'),appText('Måndag'),appText('Tisdag'),appText('Onsdag'),appText('Torsdag'),appText('Fredag'),appText('Lördag')];
+      dateEl.textContent = appText`${days[d.getDay()]} · vecka ${isoWeekNumber(d)}`;
     }
     const rEl = document.getElementById('appbar-readiness');
     if (rEl && h?.readiness?.score != null) {
@@ -3194,7 +3269,7 @@ document.addEventListener('keydown', event => {
     inp.value = '';
     const box = document.getElementById('messages');
     appendChatMessage('user', escapeHtml(msg));
-    const aDiv = appendChatMessage('assistant', '<span class="typing" aria-label="Coachen skriver"><i></i><i></i><i></i></span>');
+    const aDiv = appendChatMessage('assistant', appMarkup('<span class="typing" aria-label="Coachen skriver"><i></i><i></i><i></i></span>'));
     box.scrollTop = box.scrollHeight;
     // Historiken skickas som den såg ut före den här frågan — frågan själv
     // ligger i message-fältet, och en dubblett skulle bara förvirra modellen.
@@ -3215,7 +3290,7 @@ document.addEventListener('keydown', event => {
         // skärmen släcks för att kopplingen ska brytas. Svaret finns då redan
         // på servern — ett försök till hämtar hem det i stället för att kasta
         // bort det och skylla på servern.
-        aDiv.innerHTML = '<div class="msg-from">COACH</div><span style="color:var(--muted)">Tappade kontakten — hämtar svaret igen…</span>';
+        aDiv.innerHTML = appMarkup('<div class="msg-from">COACH</div><span style="color:var(--muted)">Tappade kontakten — hämtar svaret igen…</span>');
         res = await post();
       }
       // Ett felsvar behöver inte vara JSON — en proxy emellan kan svara med
@@ -3226,7 +3301,7 @@ document.addEventListener('keydown', event => {
       const reply = data && data.reply;
       const failure = data && !reply
         ? (data.error || 'Inget svar.')
-        : (res.ok ? null : 'Servern svarade ' + res.status + '.');
+        : (res.ok ? null : appText('Servern svarade ') + res.status + '.');
       if (reply) {
         aDiv.innerHTML = '<div class="msg-from">COACH</div>' + formatCoachReply(reply);
         // Först när svaret finns är utbytet komplett; ett halvt utbyte i
@@ -3250,7 +3325,7 @@ document.addEventListener('keydown', event => {
       // Frågan är värd mer än felmeddelandet: den läggs tillbaka i rutan så
       // den inte behöver skrivas om för hand.
       aDiv.innerHTML = '<div class="msg-from">COACH</div>' + formatCoachReply(
-        'Kontakten bröts innan svaret kom fram. Din fråga ligger kvar i rutan — skicka den igen.');
+        appText('Kontakten bröts innan svaret kom fram. Din fråga ligger kvar i rutan — skicka den igen.'));
       if (inp && !inp.value.trim()) inp.value = msg;
     } finally {
       coachBusy = false;
@@ -3261,10 +3336,10 @@ document.addEventListener('keydown', event => {
   function qa(t) { send(t); }
 
   // --- Styrka ---
-  const SUGGESTIONS = ['Bänkpress','Marklyft','Knäböj','Axelpress','Latsdrag','Rodd','Dips','Chins','Bicepscurl','Tricepspress','Benpress','Vadpress','Planka','Situps','Rumänsk marklyft','Frontböj','Bulgarisk utfall','Bröststödd rodd','Flyes','Tricepspushdown','Hammarcurl','Face pull','Bål','Ryggresning'];
+  const SUGGESTIONS = [appText('Bänkpress'),appText('Marklyft'),appText('Knäböj'),appText('Axelpress'),appText('Latsdrag'),appText('Rodd'),'Dips',appText('Chins'),'Bicepscurl','Tricepspress','Benpress',appText('Vadpress'),appText('Planka'),'Situps',appText('Rumänsk marklyft'),appText('Frontböj'),appText('Bulgarisk utfall'),appText('Bröststödd rodd'),'Flyes','Tricepspushdown','Hammarcurl','Face pull',appText('Bål'),appText('Ryggresning')];
 
   const fmtDur = s => { const h=Math.floor(s/3600), m=Math.floor((s%3600)/60); return h>0?h+'h '+m+'m':m+' min'; };
-  const fmtDateStr = s => new Date(s).toLocaleDateString('sv-SE',{weekday:'short',day:'numeric',month:'short'});
+  const fmtDateStr = s => new Date(s).toLocaleDateString(appLocale,{weekday:'short',day:'numeric',month:'short'});
 
   // ANALYS — en sammanhållen bild av utveckling, genomförande och mål.
   let analysisData = null;
@@ -3272,9 +3347,9 @@ document.addEventListener('keydown', event => {
   let analysisMetricKey = 'vo2max';
 
   const ANALYSIS_DIRECTIONS = {
-    improving: ['↗', 'Förbättras'], declining: ['↘', 'Behöver vändas'],
-    stable: ['→', 'Stabil'], rising: ['↑', 'Stiger'], falling: ['↓', 'Sjunker'],
-    unknown: ['·', 'Samlar data'],
+    improving: ['↗', appText('Förbättras')], declining: ['↘', appText('Behöver vändas')],
+    stable: ['→', appText('Stabil')], rising: ['↑', 'Stiger'], falling: ['↓', appText('Sjunker')],
+    unknown: ['·', appText('Samlar data')],
   };
 
   function analysisMetricValue(value, fmt) {
@@ -3295,7 +3370,7 @@ document.addEventListener('keydown', event => {
 
   function analysisRate(metric) {
     const value = metric.slopePerWeek;
-    if (value == null || metric.samples < 2) return metric.samples ? 'Behöver mer historik' : 'Ingen Garmin-data';
+    if (value == null || metric.samples < 2) return metric.samples ? appText('Behöver mer historik') : appText('Ingen Garmin-data');
     const sign = value > 0 ? '+' : value < 0 ? '−' : '';
     const amount = metric.fmt === 'pace'
       ? Math.abs(value).toFixed(1) + ' s/km'
@@ -3328,8 +3403,8 @@ document.addEventListener('keydown', event => {
     const chart = document.getElementById('an-chart');
     const note = document.getElementById('an-chart-note');
     if (!metric || metric.series.length < 2) {
-      chart.innerHTML = '<div class="an-chart-empty">Behöver minst två mätningar för att rita en kurva.</div>';
-      note.textContent = metric ? analysisRate(metric) : 'Ingen historik ännu';
+      chart.innerHTML = appMarkup('<div class="an-chart-empty">Behöver minst två mätningar för att rita en kurva.</div>');
+      note.textContent = metric ? analysisRate(metric) : appText('Ingen historik ännu');
       return;
     }
     const W = 720, H = 190, left = 48, right = 16, top = 18, bottom = 28;
@@ -3344,11 +3419,11 @@ document.addEventListener('keydown', event => {
     const pts = metric.series.map(p => [x(p.t), y(Number(p.v))]);
     const line = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
     const area = `${line} L${pts.at(-1)[0].toFixed(1)} ${H-bottom} L${pts[0][0].toFixed(1)} ${H-bottom} Z`;
-    const dateFmt = value => new Date(value).toLocaleDateString('sv-SE', {day:'numeric', month:'short'});
+    const dateFmt = value => new Date(value).toLocaleDateString(appLocale, {day:'numeric', month:'short'});
     const unit = analysisUnit(metric);
     const dm = ANALYSIS_DIRECTIONS[metric.direction] || ANALYSIS_DIRECTIONS.unknown;
     note.textContent = `${dm[0]} ${dm[1]} · ${analysisRate(metric)}`;
-    chart.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${escapeHtml(metric.label)} över tid">
+    chart.innerHTML = appMarkup`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${escapeHtml(metric.label)} över tid">
       <defs><linearGradient id="an-chart-gradient" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--accent)" stop-opacity=".18"/><stop offset="1" style="stop-color:var(--accent)" stop-opacity="0"/></linearGradient></defs>
       ${[0,.5,1].map(f => `<line class="an-chart-grid" x1="${left}" x2="${W-right}" y1="${(top+f*(H-top-bottom)).toFixed(1)}" y2="${(top+f*(H-top-bottom)).toFixed(1)}"/>`).join('')}
       <path class="an-chart-area" d="${area}"/><path class="an-chart-line" d="${line}" vector-effect="non-scaling-stroke"/>
@@ -3369,7 +3444,7 @@ document.addEventListener('keydown', event => {
         style="height:${Math.max(2, week.km / peak * 125).toFixed(1)}px" title="${week.km} km · ${week.sessions} pass"><span>${week.km || ''}</span></div>
         <span>${escapeHtml(week.label)}</span></div>`).join('');
     const delta = volume.delta7Pct;
-    document.getElementById('an-volume-summary').innerHTML = `
+    document.getElementById('an-volume-summary').innerHTML = appMarkup`
       <div><span>7 dygn</span><strong>${volume.current7Km ?? 0} km</strong></div>
       <div><span>4 veckor snitt</span><strong>${volume.average4WeeksKm ?? 0} km</strong></div>
       <div><span>Mot föregående</span><strong>${delta == null ? '–' : (delta > 0 ? '+' : '') + delta + '%'}</strong></div>`;
@@ -3378,34 +3453,34 @@ document.addEventListener('keydown', event => {
   function renderAnalysisGoal(goal) {
     const el = document.getElementById('an-goal');
     if (!goal?.title) {
-      el.innerHTML = '<p class="an-empty">Sätt ett träningsmål så visar analysen hur nuvarande kapacitet förhåller sig till det.</p>';
+      el.innerHTML = appMarkup('<p class="an-empty">Sätt ett träningsmål så visar analysen hur nuvarande kapacitet förhåller sig till det.</p>');
       return;
     }
     const f = goal.feasibility;
-    const verdicts = {within_reach:['Inom räckhåll','good'], stretch:['Utmanande','warn'], out_of_reach:['Gap kvar','warn']};
-    const verdict = verdicts[f?.verdict] || ['Samlar tempodata',''];
+    const verdicts = {within_reach:[appText('Inom räckhåll'),'good'], stretch:[appText('Utmanande'),'warn'], out_of_reach:[appText('Gap kvar'),'warn']};
+    const verdict = verdicts[f?.verdict] || [appText('Samlar tempodata'),''];
     const capable = f?.currentCapablePace || goal.anchor?.ltPace || '–';
     const target = f?.goalPace || goal.goalPace?.pace || '–';
     const progress = f ? Math.max(8, Math.min(100, 100 - Math.max(0, f.gapSec || 0) * 2.5)) : 12;
-    const deadline = goal.deadline ? new Date(goal.deadline + 'T12:00:00').toLocaleDateString('sv-SE',{day:'numeric',month:'short',year:'numeric'}) : null;
+    const deadline = goal.deadline ? new Date(goal.deadline + 'T12:00:00').toLocaleDateString(appLocale,{day:'numeric',month:'short',year:'numeric'}) : null;
     el.innerHTML = `<div class="an-goal-title">${escapeHtml(goal.title)}</div>
       <div class="an-goal-meta">${deadline ? `<span class="an-chip">${escapeHtml(deadline)}</span>` : ''}
-        ${goal.daysLeft != null ? `<span class="an-chip">${goal.daysLeft} dagar kvar</span>` : ''}
+        ${goal.daysLeft != null ? appMarkup`<span class="an-chip">${goal.daysLeft} dagar kvar</span>` : ''}
         <span class="an-chip ${verdict[1] ? 'an-chip-' + verdict[1] : ''}">${verdict[0]}</span></div>
       <div class="an-goal-track"><i style="width:${progress}%"></i></div>
       <p class="an-goal-copy">Målfart <strong>${escapeHtml(target)}</strong> · nuvarande uppskattad kapacitet <strong>${escapeHtml(capable)}</strong>.
-        ${f?.gapSec > 0 ? `Gapet är cirka ${f.gapSec} sekunder per kilometer.` : f ? 'Kapaciteten stödjer målfarten just nu.' : 'Fler tröskelmätningar krävs för en ärlig bedömning.'}</p>`;
+        ${f?.gapSec > 0 ? appText`Gapet är cirka ${f.gapSec} sekunder per kilometer.` : f ? appText('Kapaciteten stödjer målfarten just nu.') : appText('Fler tröskelmätningar krävs för en ärlig bedömning.')}</p>`;
   }
 
   function renderAnalysisExecution(execution) {
     const adherence = execution.adherencePct;
     const quality = execution.qualityPct;
-    document.getElementById('an-execution').innerHTML = `<div class="an-execution-grid">
+    document.getElementById('an-execution').innerHTML = appMarkup`<div class="an-execution-grid">
       <div class="an-execution-stat"><span>Genomförda</span><strong>${execution.completed ?? 0}</strong></div>
       <div class="an-execution-stat"><span>Missade</span><strong>${execution.missed ?? 0}</strong></div>
       <div class="an-execution-stat"><span>Utvärderade</span><strong>${execution.evaluated ?? 0}</strong></div>
-      </div><p class="an-execution-note">${adherence == null ? 'Inga avgjorda planpass i perioden ännu.' : `${adherence}% planföljsamhet.`}
-      ${quality == null ? ' När fler pass har tempo-, puls- eller styrkedata visas även kvaliteten.' : ` ${quality}% av utvärderade pass genomfördes utan tydliga avvikelser.`}</p>`;
+      </div><p class="an-execution-note">${adherence == null ? appText('Inga avgjorda planpass i perioden ännu.') : appText`${adherence}% planföljsamhet.`}
+      ${quality == null ? appText(' När fler pass har tempo-, puls- eller styrkedata visas även kvaliteten.') : appText` ${quality}% av utvärderade pass genomfördes utan tydliga avvikelser.`}</p>`;
   }
 
   // Trendpoängen är meningslös utan sin uträkning — posterna kommer från
@@ -3436,7 +3511,7 @@ document.addEventListener('keydown', event => {
     const scale = overview.scale || {};
     const clamped = overview.rawScore != null && overview.rawScore !== overview.score;
 
-    document.body.insertAdjacentHTML('beforeend', `
+    document.body.insertAdjacentHTML('beforeend', appMarkup`
       <div id="trend-modal" class="tb-backdrop">
         <div class="tb-panel" role="dialog" aria-modal="true" aria-label="Så räknas trendpoängen">
           <div class="tb-head">
@@ -3450,7 +3525,7 @@ document.addEventListener('keydown', event => {
           <div class="tb-rows">${rows}</div>
           <div class="tb-foot">
             <div><strong>Summa</strong> ${escapeHtml(String(overview.base ?? 60))} i utgångsläge${clamped
-              ? ` → ${escapeHtml(String(overview.rawScore))}, begränsat till ${escapeHtml(String(overview.score))}`
+              ? appText` → ${escapeHtml(String(overview.rawScore))}, begränsat till ${escapeHtml(String(overview.score))}`
               : ` → ${escapeHtml(String(overview.score ?? '–'))}`}.
               Skalan går mellan ${escapeHtml(String(scale.min ?? 20))} och ${escapeHtml(String(scale.max ?? 95))}.</div>
             ${overview.confidenceNote ? `<div class="tb-confidence">${escapeHtml(overview.confidenceNote)}</div>` : ''}
@@ -3470,21 +3545,21 @@ document.addEventListener('keydown', event => {
     ring.style.strokeDashoffset = 358.14 * (1 - (overview.score || 0) / 100);
     ring.style.stroke = colors[overview.status] || 'var(--accent)';
     setText('an-score', overview.score ?? '–');
-    setText('an-verdict', overview.title || 'Samlar en tydligare trendbild');
-    setText('an-confidence', `UNDERLAG ${overview.confidencePct ?? 0}% · ${overview.signals ?? 0} TRENDMARKÖRER`);
+    setText('an-verdict', overview.title || appText('Samlar en tydligare trendbild'));
+    setText('an-confidence', appText`UNDERLAG ${overview.confidencePct ?? 0}% · ${overview.signals ?? 0} TRENDMARKÖRER`);
     setText('an-volume', `${volume.current7Km ?? 0} km`);
     const delta = volume.delta7Pct;
-    setText('an-volume-sub', `${volume.current7Sessions ?? 0} pass${delta == null ? '' : ` · ${delta > 0 ? '+' : ''}${delta}% mot föregående 7 dygn`}`);
+    setText('an-volume-sub', `${volume.current7Sessions ?? 0} ${appText('pass')}${delta == null ? '' : appText` · ${delta > 0 ? '+' : ''}${delta}% mot föregående 7 dygn`}`);
     setText('an-adherence', execution.adherencePct == null ? '–' : execution.adherencePct + '%');
-    setText('an-adherence-sub', `${execution.completed ?? 0} genomförda · ${execution.missed ?? 0} missade`);
+    setText('an-adherence-sub', appText`${execution.completed ?? 0} genomförda · ${execution.missed ?? 0} missade`);
     setText('an-quality', execution.qualityPct == null ? '–' : execution.qualityPct + '%');
-    setText('an-quality-sub', execution.evaluated ? `${execution.onTarget} av ${execution.evaluated} utvärderade pass` : 'Behöver pass med utförandedata');
+    setText('an-quality-sub', execution.evaluated ? appText`${execution.onTarget} av ${execution.evaluated} utvärderade pass` : appText('Behöver pass med utförandedata'));
     const threshold = (data.metrics || []).find(m => m.key === 'lt_pace');
     setText('an-threshold', threshold?.latest != null ? analysisMetricValue(threshold.latest, 'pace') + '/km' : '–');
-    setText('an-threshold-sub', threshold ? analysisRate(threshold) : 'Ingen tröskeldata');
+    setText('an-threshold-sub', threshold ? analysisRate(threshold) : appText('Ingen tröskeldata'));
 
     const priorities = overview.priorities || [];
-    document.getElementById('an-focus').innerHTML = '<div class="an-focus-label">Fokus nu</div>' + priorities.map(p =>
+    document.getElementById('an-focus').innerHTML = appMarkup('<div class="an-focus-label">Fokus nu</div>') + priorities.map(p =>
       `<div class="an-priority an-priority-${escapeHtml(p.tone || 'neutral')}"><strong>${escapeHtml(p.title)}</strong><span>${escapeHtml(p.detail)}</span></div>`).join('');
 
     document.getElementById('an-metrics').innerHTML = (data.metrics || []).map(metric => {
@@ -3519,17 +3594,17 @@ document.addEventListener('keydown', event => {
     const loading = document.getElementById('analysis-loading');
     const content = document.getElementById('analysis-content');
     loading.style.display = 'block';
-    loading.textContent = 'Bygger din trendbild…';
+    loading.textContent = appText('Bygger din trendbild…');
     content.style.display = 'none';
     try {
       const response = await fetch(`/api/analysis?days=${analysisWindowDays}`);
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Analysen kunde inte hämtas.');
+      if (!response.ok) throw new Error(data.error || appText('Analysen kunde inte hämtas.'));
       renderAnalysis(data);
       loading.style.display = 'none';
       content.style.display = 'block';
     } catch (error) {
-      loading.textContent = 'Kunde inte ladda analysen: ' + error.message;
+      loading.textContent = appText('Kunde inte ladda analysen: ') + error.message;
       loading.style.color = 'var(--red)';
     }
   }
@@ -3542,12 +3617,12 @@ document.addEventListener('keydown', event => {
   let overviewCharts = {};
 
   const OVERVIEW_DIRECTIONS = {
-    improving: ['↗', 'Förbättras'], declining: ['↘', 'Går åt fel håll'],
-    stable: ['→', 'Stabil'], unknown: ['·', 'Samlar data'],
+    improving: ['↗', appText('Förbättras')], declining: ['↘', appText('Går åt fel håll')],
+    stable: ['→', appText('Stabil')], unknown: ['·', appText('Samlar data')],
   };
 
   function overviewNumber(value, decimals = 0) {
-    return Number(value).toLocaleString('sv-SE', {minimumFractionDigits: decimals, maximumFractionDigits: decimals});
+    return Number(value).toLocaleString(appLocale, {minimumFractionDigits: decimals, maximumFractionDigits: decimals});
   }
 
   function overviewHours(hours) {
@@ -3579,21 +3654,21 @@ document.addEventListener('keydown', event => {
   }
 
   function overviewShortDate(iso) {
-    return new Date(iso + 'T12:00:00').toLocaleDateString('sv-SE', {day: 'numeric', month: 'short'});
+    return new Date(iso + 'T12:00:00').toLocaleDateString(appLocale, {day: 'numeric', month: 'short'});
   }
 
   function overviewCard(trend) {
     const dm = OVERVIEW_DIRECTIONS[trend.direction] || OVERVIEW_DIRECTIONS.unknown;
     const daily = trend.kind === 'daily';
     const caption = daily
-      ? (trend.now != null ? 'snitt senaste 7 dygnen' : `senast ${overviewShortDate(trend.latestDate)}`)
-      : `senast mätt ${overviewShortDate(trend.latestDate)}`;
+      ? (trend.now != null ? appText('snitt senaste 7 dygnen') : `senast ${overviewShortDate(trend.latestDate)}`)
+      : appText`senast mätt ${overviewShortDate(trend.latestDate)}`;
     const big = daily && trend.now != null ? trend.now : trend.latest;
-    let change = 'För kort historik för att se en riktning.';
+    let change = appText('För kort historik för att se en riktning.');
     if (trend.delta != null) {
       const from = overviewValue(trend, trend.then);
       change = `<strong>${escapeHtml(overviewDelta(trend))}</strong> sedan ${escapeHtml(overviewShortDate(trend.thenDate))}`
-        + ` <span>(från ${escapeHtml(from)})</span>`;
+        + appMarkup` <span>(från ${escapeHtml(from)})</span>`;
     }
     return `<article class="ov-card ov-dir-${escapeHtml(trend.direction)}" data-key="${escapeHtml(trend.key)}">
       <div class="ov-card-top">
@@ -3615,7 +3690,7 @@ document.addEventListener('keydown', event => {
     const raw = trend.series || [];
     const line = trend.kind === 'daily' ? (trend.smooth || []) : raw;
     if (raw.length < 2) {
-      el.innerHTML = '<div class="ov-chart-empty">Behöver fler mätningar</div>';
+      el.innerHTML = appMarkup('<div class="ov-chart-empty">Behöver fler mätningar</div>');
       overviewCharts[trend.key] = null;
       return;
     }
@@ -3670,7 +3745,7 @@ document.addEventListener('keydown', event => {
     const tip = el.querySelector('.ov-tip');
     const unit = overviewUnit(chart.trend);
     tip.innerHTML = `<span>${escapeHtml(overviewShortDate(best.t))}</span><strong>${escapeHtml(overviewValue(chart.trend, best.v))}${unit ? ' ' + escapeHtml(unit) : ''}</strong>`
-      + (smooth && chart.trend.kind === 'daily' ? `<em>7 d snitt ${escapeHtml(overviewValue(chart.trend, smooth.v))}</em>` : '');
+      + (smooth && chart.trend.kind === 'daily' ? appMarkup`<em>7 d snitt ${escapeHtml(overviewValue(chart.trend, smooth.v))}</em>` : '');
     tip.style.display = 'flex';
     const tipW = tip.offsetWidth;
     tip.style.left = Math.max(0, Math.min(chart.W - tipW, cx - tipW / 2)) + 'px';
@@ -3688,14 +3763,14 @@ document.addEventListener('keydown', event => {
   function renderOverviewSummary(data, trends) {
     const label = key => trends.find(t => t.key === key)?.label || key;
     const groups = [
-      ['improving', 'Förbättras', data.summary.improving],
-      ['declining', 'Går åt fel håll', data.summary.declining],
-      ['stable', 'Stabilt', data.summary.stable],
+      ['improving', appText('Förbättras'), data.summary.improving],
+      ['declining', appText('Går åt fel håll'), data.summary.declining],
+      ['stable', appText('Stabilt'), data.summary.stable],
     ].filter(([, , keys]) => keys.length);
-    const period = overviewWindowDays === 180 ? 'Senaste halvåret' : `Senaste ${overviewWindowDays} dagarna`;
+    const period = overviewWindowDays === 180 ? appText('Senaste halvåret') : appText`Senaste ${overviewWindowDays} dagarna`;
     const el = document.getElementById('ov-summary');
     if (!groups.length) {
-      el.innerHTML = `<p class="ov-summary-text">${period}: för lite historik för att se några riktningar ännu.</p>`;
+      el.innerHTML = appMarkup`<p class="ov-summary-text">${period}: för lite historik för att se några riktningar ännu.</p>`;
       return;
     }
     el.innerHTML = `<p class="ov-summary-text"><strong>${period}</strong></p>`
@@ -3709,7 +3784,7 @@ document.addEventListener('keydown', event => {
     const el = document.getElementById('ov-weeks');
     const goal = data.sleepGoalHours || 7.5;
     if (!weeks.length) {
-      el.innerHTML = '<p class="an-empty">Ingen sömndata i perioden ännu.</p>';
+      el.innerHTML = appMarkup('<p class="an-empty">Ingen sömndata i perioden ännu.</p>');
       return;
     }
     const top = Math.max(goal + 1.5, ...weeks.map(w => w.avgHours));
@@ -3717,7 +3792,7 @@ document.addEventListener('keydown', event => {
     const labelEvery = weeks.length > 16 ? 3 : weeks.length > 9 ? 2 : 1;
     const bars = weeks.map((w, i) => {
       const pct = Math.max(2, w.avgHours / top * 100);
-      const title = `v.${w.week}: ${overviewHours(w.avgHours)} per natt${w.avgScore != null ? ` · sömnpoäng ${w.avgScore}` : ''} · ${w.nightsOnGoal} av ${w.nights} nätter på mål${w.current ? ' · pågående vecka' : ''}`;
+      const title = `v.${w.week}: ${overviewHours(w.avgHours)} per natt${w.avgScore != null ? appText` · sömnpoäng ${w.avgScore}` : ''} · ${w.nightsOnGoal} av ${w.nights} nätter på mål${w.current ? appText(' · pågående vecka') : ''}`;
       const showLabel = (weeks.length - 1 - i) % labelEvery === 0;
       return `<div class="ov-week${w.current ? ' current' : ''}" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}">
         <div class="ov-week-track"><i style="height:${pct.toFixed(1)}%"></i></div>
@@ -3730,8 +3805,8 @@ document.addEventListener('keydown', event => {
     const nights = weeks.reduce((n, w) => n + w.nights, 0);
     const onGoal = weeks.reduce((n, w) => n + w.nightsOnGoal, 0);
     const avg = weeks.reduce((n, w) => n + w.avgHours * w.nights, 0) / Math.max(1, nights);
-    document.getElementById('ov-sleep-note').textContent = `Snitt per natt · streckad linje = målet ${overviewNumber(goal, 1)} h · randig = pågående vecka`;
-    el.innerHTML = `<div class="ov-weeks-plot"><div class="ov-goal-area"><div class="ov-goal-line" style="bottom:${goalPct.toFixed(1)}%"></div></div>${bars}</div>
+    document.getElementById('ov-sleep-note').textContent = appText`Snitt per natt · streckad linje = målet ${overviewNumber(goal, 1)} h · randig = pågående vecka`;
+    el.innerHTML = appMarkup`<div class="ov-weeks-plot"><div class="ov-goal-area"><div class="ov-goal-line" style="bottom:${goalPct.toFixed(1)}%"></div></div>${bars}</div>
       <div class="an-volume-summary ov-weeks-summary">
         <div><span>Snitt per natt</span><strong>${overviewHours(avg)}</strong></div>
         <div><span>Nätter på mål</span><strong>${onGoal} av ${nights}</strong></div>
@@ -3742,28 +3817,28 @@ document.addEventListener('keydown', event => {
   function renderOverviewRelation(rel) {
     const el = document.getElementById('ov-relation');
     if (!rel || !rel.enough) {
-      const have = rel ? `${rel.shortNights} korta och ${rel.normalNights} normala nätter hittills` : 'ingen data ännu';
-      el.innerHTML = `<p class="an-empty">Jämförelsen behöver minst fem nätter under ${overviewNumber(rel?.thresholdHours || 7)} h och fem över (${escapeHtml(have)}).</p>`;
+      const have = rel ? appText`${rel.shortNights} korta och ${rel.normalNights} normala nätter hittills` : appText('ingen data ännu');
+      el.innerHTML = appMarkup`<p class="an-empty">Jämförelsen behöver minst fem nätter under ${overviewNumber(rel?.thresholdHours || 7)} h och fem över (${escapeHtml(have)}).</p>`;
       return;
     }
     const limit = overviewNumber(rel.thresholdHours);
     const row = (label, short, normal, unit, decimals) => {
       const max = Math.max(short, normal) || 1;
-      return `<div class="ov-rel-row"><div class="ov-rel-name">${label}</div>
+      return appMarkup`<div class="ov-rel-row"><div class="ov-rel-name">${label}</div>
         <div class="ov-rel-bar"><span>Under ${limit} h</span><i style="width:${(short / max * 100).toFixed(1)}%"></i><strong>${overviewNumber(short, decimals)} ${unit}</strong></div>
         <div class="ov-rel-bar normal"><span>${limit} h eller mer</span><i style="width:${(normal / max * 100).toFixed(1)}%"></i><strong>${overviewNumber(normal, decimals)} ${unit}</strong></div></div>`;
     };
     const hrvClear = rel.hrvDiff != null && Math.abs(rel.hrvDiff) >= 2;
     const rhrClear = rel.rhrDiff != null && Math.abs(rel.rhrDiff) >= 1;
     const parts = [];
-    if (hrvClear) parts.push(`HRV ${overviewNumber(Math.abs(rel.hrvDiff), 1)} ms ${rel.hrvDiff < 0 ? 'lägre' : 'högre'}`);
-    if (rhrClear) parts.push(`vilopulsen ${overviewNumber(Math.abs(rel.rhrDiff), 1)} slag ${rel.rhrDiff > 0 ? 'högre' : 'lägre'}`);
+    if (hrvClear) parts.push(`HRV ${overviewNumber(Math.abs(rel.hrvDiff), 1)} ms ${rel.hrvDiff < 0 ? appText('lägre') : appText('högre')}`);
+    if (rhrClear) parts.push(`vilopulsen ${overviewNumber(Math.abs(rel.rhrDiff), 1)} slag ${rel.rhrDiff > 0 ? appText('högre') : appText('lägre')}`);
     const verdict = parts.length
-      ? `Efter nätter under ${limit} h är din ${parts.join(' och ')} än efter längre nätter.`
-      : `Ingen tydlig skillnad: korta nätter syns knappt i din HRV eller vilopuls just nu.`;
-    el.innerHTML = `<p class="ov-rel-verdict">${escapeHtml(verdict)}</p>
+      ? appText`Efter nätter under ${limit} h är din ${parts.join(' och ')} än efter längre nätter.`
+      : appText`Ingen tydlig skillnad: korta nätter syns knappt i din HRV eller vilopuls just nu.`;
+    el.innerHTML = appMarkup`<p class="ov-rel-verdict">${escapeHtml(verdict)}</p>
       ${rel.hrvShort != null ? row('HRV', rel.hrvShort, rel.hrvNormal, 'ms', 1) : ''}
-      ${rel.rhrShort != null ? row('Vilopuls', rel.rhrShort, rel.rhrNormal, 'slag/min', 1) : ''}
+      ${rel.rhrShort != null ? row(appText('Vilopuls'), rel.rhrShort, rel.rhrNormal, appText('slag/min'), 1) : ''}
       <p class="ov-rel-note">${rel.shortNights} korta och ${rel.normalNights} längre nätter. Ett samband i din data, inte ett bevis.</p>`;
   }
 
@@ -3771,12 +3846,12 @@ document.addEventListener('keydown', event => {
     overviewData = data;
     overviewCharts = {};
     const trends = (data.trends || []).filter(t => t.samples > 0);
-    document.getElementById('ov-period-note').textContent = 'Senaste 7 dygnen jämfört med periodens början';
+    document.getElementById('ov-period-note').textContent = appText('Senaste 7 dygnen jämfört med periodens början');
     renderOverviewSummary(data, trends);
     const grid = document.getElementById('ov-grid');
     grid.innerHTML = trends.length
       ? trends.map(overviewCard).join('')
-      : '<p class="an-empty">Ingen historik ännu. Trenderna fylls på när Garmin har synkat några dygn.</p>';
+      : appMarkup('<p class="an-empty">Ingen historik ännu. Trenderna fylls på när Garmin har synkat några dygn.</p>');
     grid.querySelectorAll('.ov-chart').forEach(el => {
       const trend = trends.find(t => t.key === el.dataset.key);
       if (trend) drawOverviewChart(el, trend);
@@ -3799,10 +3874,10 @@ document.addEventListener('keydown', event => {
     try {
       const response = await fetch(`/api/overview?days=${overviewWindowDays}`);
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.message || data.error || 'Trenderna kunde inte hämtas.');
+      if (!response.ok) throw new Error(data.message || data.error || appText('Trenderna kunde inte hämtas.'));
       renderOverview(data);
     } catch (error) {
-      summary.innerHTML = `<p class="ov-summary-text ov-error">Kunde inte ladda trenderna: ${escapeHtml(error.message)}</p>`;
+      summary.innerHTML = appMarkup`<p class="ov-summary-text ov-error">Kunde inte ladda trenderna: ${escapeHtml(error.message)}</p>`;
     }
   }
 
@@ -3832,8 +3907,8 @@ document.addEventListener('keydown', event => {
   let racePredictionRetry = null;
   let racePredictionPolls = 0;
   const RP_DIRECTION = {
-    improving: ['↗', 'Förbättras'], declining: ['↘', 'Går åt fel håll'],
-    stable: ['→', 'Stabilt'], unclear: ['·', 'För lite data'],
+    improving: ['↗', appText('Förbättras')], declining: ['↘', appText('Går åt fel håll')],
+    stable: ['→', appText('Stabilt')], unclear: ['·', appText('För lite data')],
   };
 
   function rpTime(seconds) {
@@ -3872,7 +3947,7 @@ document.addEventListener('keydown', event => {
     const clean = points.filter(p => Number.isFinite(p.v));
     const other = compare.filter(p => Number.isFinite(p.v));
     if (clean.length < 2) {
-      el.innerHTML = '<div class="ov-chart-empty">Behöver fler mätningar</div>';
+      el.innerHTML = appMarkup('<div class="ov-chart-empty">Behöver fler mätningar</div>');
       el._points = null;
       return;
     }
@@ -3942,22 +4017,22 @@ document.addEventListener('keydown', event => {
   }
   // Varifrån tröskelpulsen kommer — en uppskattning ska synas som en uppskattning.
   function rpLthrSource(m) {
-    if (m.lthrSource === 'manual') return 'din egen siffra';
-    if (m.lthrSource === 'lab') return 'från ditt labbtest (Plan → Labbtest)';
-    if (m.lthrSource === 'estimated') return `uppskattad: 90 % av maxpulsen ${m.maxHr}, ändra under "Ändra mål"`;
-    return 'uppmätt av klockan';
+    if (m.lthrSource === 'manual') return appText('din egen siffra');
+    if (m.lthrSource === 'lab') return appText('från ditt labbtest (Plan → Labbtest)');
+    if (m.lthrSource === 'estimated') return appText`uppskattad: 90 % av maxpulsen ${m.maxHr}, ändra under "Ändra mål"`;
+    return appText('uppmätt av klockan');
   }
 
   function rpDefaultReadout() {
     const data = racePrediction;
     const label = data?.predictions?.find(p => p.key === raceDistance)?.label || '';
     const own = rpWindowHistory().filter(p => Number.isFinite(p[raceDistance]));
-    const period = overviewWindowDays === 180 ? 'senaste halvåret' : `senaste ${overviewWindowDays} dagarna`;
-    if (own.length < 2 || own[0].t === own.at(-1).t) return `${label}: för kort historik ${period} för en riktning.`;
+    const period = overviewWindowDays === 180 ? appText('senaste halvåret') : appText`senaste ${overviewWindowDays} dagarna`;
+    if (own.length < 2 || own[0].t === own.at(-1).t) return appText`${label}: för kort historik ${period} för en riktning.`;
     const change = own.at(-1)[raceDistance] - own[0][raceDistance];
-    const since = new Date(own[0].t + 'T12:00:00').toLocaleDateString('sv-SE', {day: 'numeric', month: 'short'});
-    const partial = own[0].t > rpWindowStart() ? ` (sedan ${since}, då egen prognos finns)` : '';
-    return `${label}: ${rpSigned(change)} ${period}${partial}${change < 0 ? ' · snabbare' : change > 0 ? ' · långsammare' : ''}${rpHasGarmin() ? ' · streckad linje = Garmin' : ''}`;
+    const since = new Date(own[0].t + 'T12:00:00').toLocaleDateString(appLocale, {day: 'numeric', month: 'short'});
+    const partial = own[0].t > rpWindowStart() ? appText` (sedan ${since}, då egen prognos finns)` : '';
+    return `${label}: ${rpSigned(change)} ${period}${partial}${change < 0 ? appText(' · snabbare') : change > 0 ? appText(' · långsammare') : ''}${rpHasGarmin() ? appText(' · streckad linje = Garmin') : ''}`;
   }
 
   function renderRaceChart() {
@@ -3982,7 +4057,7 @@ document.addEventListener('keydown', event => {
     const body = document.getElementById('rp-body');
     if (!data.available) {
       status.hidden = false;
-      status.textContent = data.reason || 'Ingen prognos ännu.';
+      status.textContent = data.reason || appText('Ingen prognos ännu.');
       body.hidden = true;
       return;
     }
@@ -4002,25 +4077,25 @@ document.addEventListener('keydown', event => {
       const tone = t.reached ? 'good' : (t.recentPerWeekSec != null && t.neededPerWeekSec != null
         && t.recentPerWeekSec >= t.neededPerWeekSec ? 'good' : 'warn');
       const pace = t.recentPerWeekSec != null && t.neededPerWeekSec != null
-        ? `<div class="rp-target-row"><span>Takt senaste 4 v</span><strong>${t.recentPerWeekSec > 0 ? '−' : '+'}${Math.abs(t.recentPerWeekSec)} s/vecka</strong></div>
+        ? appMarkup`<div class="rp-target-row"><span>Takt senaste 4 v</span><strong>${t.recentPerWeekSec > 0 ? '−' : '+'}${Math.abs(t.recentPerWeekSec)} s/vecka</strong></div>
            <div class="rp-target-row"><span>Behövs till loppet</span><strong>−${t.neededPerWeekSec} s/vecka</strong></div>` : '';
-      targetEl.innerHTML = `<div class="rp-target-box" data-tone="${tone}">
+      targetEl.innerHTML = appMarkup`<div class="rp-target-box" data-tone="${tone}">
         <div class="rp-target-row"><span>Mål ${escapeHtml(t.label.toLowerCase())}</span><strong>${escapeHtml(t.time)} <small>${escapeHtml(t.pace)}</small></strong></div>
-        <div class="rp-target-row"><span>${t.reached ? 'Före målet med' : 'Kvar till målet'}</span><strong>${rpTime(Math.abs(t.gapSec))} <small>${Math.abs(t.paceGapSec)} s/km</small></strong></div>
+        <div class="rp-target-row"><span>${t.reached ? appText('Före målet med') : appText('Kvar till målet')}</span><strong>${rpTime(Math.abs(t.gapSec))} <small>${Math.abs(t.paceGapSec)} s/km</small></strong></div>
         ${t.deadline ? `<div class="rp-target-row"><span>Till ${escapeHtml(t.deadline)}</span><strong>${t.weeksLeft} veckor</strong></div>` : ''}
         ${pace}</div>`;
       document.getElementById('rp-target-distance').value = t.distance;
       document.getElementById('rp-target-time').value = t.time;
       document.getElementById('rp-target-date').value = t.deadline || '';
     } else {
-      targetEl.innerHTML = '<p class="rp-target-empty">Sätt ett mål under "Ändra mål" så ser du hur långt kvar det är.</p>';
+      targetEl.innerHTML = appMarkup('<p class="rp-target-empty">Sätt ett mål under "Ändra mål" så ser du hur långt kvar det är.</p>');
     }
 
     document.getElementById('rp-distances').innerHTML = data.predictions.map(p => {
       const change = data.change28?.[p.key];
       return `<button type="button" class="rp-dist" data-distance="${p.key}" aria-pressed="false">
         <span>${escapeHtml(p.label)}</span><strong>${escapeHtml(p.time)}</strong>
-        <small>${change != null ? escapeHtml(rpSigned(change)) + ' på 4 v' : escapeHtml(p.pace)}</small></button>`;
+        <small>${change != null ? escapeHtml(rpSigned(change)) + appText(' på 4 v') : escapeHtml(p.pace)}</small></button>`;
     }).join('');
 
     const m = data.model || {};
@@ -4029,21 +4104,21 @@ document.addEventListener('keydown', event => {
       lthrInput.value = (m.lthrSource === 'manual' || m.lthrSource === 'lab') ? m.lthr : '';
       lthrInput.placeholder = m.lthr ? String(m.lthr) : 't.ex. 178';
     }
-    const boxes = [`<div class="rp-source"><span>Byggd på</span><strong>${m.laps} varv + ${m.reps || 0} drag</strong>
+    const boxes = [appMarkup`<div class="rp-source"><span>Byggd på</span><strong>${m.laps} varv + ${m.reps || 0} drag</strong>
         <small>varv ≥ 6 min och intervalldrag 2–6 min (slutpuls) senaste 6 veckorna, ${m.nearLaps} nära tröskelpulsen</small></div>`,
-      `<div class="rp-source"><span>Läst vid puls</span><strong>${Math.round(m.targetHr)} slag</strong>
+      appMarkup`<div class="rp-source"><span>Läst vid puls</span><strong>${Math.round(m.targetHr)} slag</strong>
         <small>97 % av tröskelpulsen ${m.lthr} (${escapeHtml(rpLthrSource(m))}) · varje slag ≈ ${overviewNumber(m.secPerBeat, 1)} s/km</small></div>`];
-    (data.comparisons || []).forEach(c => boxes.push(`<div class="rp-source rp-source-compare"><span>Jämförelse: ${escapeHtml(c.label)}</span>
+    (data.comparisons || []).forEach(c => boxes.push(appMarkup`<div class="rp-source rp-source-compare"><span>Jämförelse: ${escapeHtml(c.label)}</span>
         <strong>${rpTime(c.half)}</strong><small>Ingår inte i prognosen</small></div>`));
     (data.checks || []).forEach(c => boxes.push(`<div class="rp-source rp-source-note"><span>Kontroll: ${escapeHtml(c.name.split(' - ').pop().split('(')[0].trim())}</span>
-        <strong>${escapeHtml(c.gapTime || c.time)}</strong><small>${escapeHtml(c.date)} · ${c.gapTime ? 'terrängjusterat, ' : ''}${
-          c.predicted ? `modellen sa ${escapeHtml(c.predicted)} dagen innan` : 'för lite data dagen innan'}. Justerar inget.</small></div>`));
+        <strong>${escapeHtml(c.gapTime || c.time)}</strong><small>${escapeHtml(c.date)} · ${c.gapTime ? appText('terrängjusterat, ') : ''}${
+          c.predicted ? `modellen sa ${escapeHtml(c.predicted)} dagen innan` : appText('för lite data dagen innan')}. Justerar inget.</small></div>`));
     document.getElementById('rp-sources').innerHTML = boxes.join('');
     document.getElementById('rp-method').textContent = data.method;
     const computed = data.computedAt ? data.computedAt.slice(0, 16).replace('T', ' ') : '';
     document.getElementById('rp-updated').textContent = data.refreshing
-      ? 'Nytt pass synkat · räknar om prognosen…'
-      : `Räknad ${computed} · räknas om när ett nytt pass synkas`;
+      ? appText('Nytt pass synkat · räknar om prognosen…')
+      : appText`Räknad ${computed} · räknas om när ett nytt pass synkas`;
     // Omräkningen pågår redan på servern; hämta resultatet när den är klar.
     clearTimeout(racePredictionRetry);
     if (data.refreshing && racePredictionPolls < 10) {
@@ -4061,11 +4136,11 @@ document.addEventListener('keydown', event => {
     try {
       const response = await fetch('/api/race-predictor');
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.message || 'Prognosen kunde inte hämtas.');
+      if (!response.ok) throw new Error(data.message || appText('Prognosen kunde inte hämtas.'));
       renderRacePrediction(data);
     } catch (error) {
       status.hidden = false;
-      status.textContent = `Kunde inte räkna prognosen: ${error.message}`;
+      status.textContent = appText`Kunde inte räkna prognosen: ${error.message}`;
     }
   }
 
@@ -4074,7 +4149,7 @@ document.addEventListener('keydown', event => {
     chart?.addEventListener('pointermove', event => {
       const p = rpNearest(chart, event);
       if (!p) return;
-      const when = new Date(p.t + 'T12:00:00').toLocaleDateString('sv-SE', {day: 'numeric', month: 'short'});
+      const when = new Date(p.t + 'T12:00:00').toLocaleDateString(appLocale, {day: 'numeric', month: 'short'});
       const g = (racePrediction?.history || []).find(h => h.t === p.t)?.garmin?.[raceDistance];
       document.getElementById('rp-readout').textContent = `${when}: ${rpTime(p.v)}${g ? ` · Garmin ${rpTime(g)}` : ''}`;
     });
@@ -4092,8 +4167,8 @@ document.addEventListener('keydown', event => {
       event.preventDefault();
       const msg = document.getElementById('rp-target-msg');
       const seconds = rpParseTime(document.getElementById('rp-target-time').value);
-      if (!seconds) { msg.textContent = 'Skriv tiden som t.ex. 1:22:00.'; return; }
-      msg.textContent = 'Sparar…';
+      if (!seconds) { msg.textContent = appText('Skriv tiden som t.ex. 1:22:00.'); return; }
+      msg.textContent = appText('Sparar…');
       try {
         const response = await fetch('/api/race-target', {
           method: 'PUT', headers: {'Content-Type': 'application/json'},
@@ -4102,7 +4177,7 @@ document.addEventListener('keydown', event => {
             lthr: document.getElementById('rp-target-lthr').value || ''}),
         });
         const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.message || 'Målet kunde inte sparas.');
+        if (!response.ok) throw new Error(data.message || appText('Målet kunde inte sparas.'));
         raceDistance = data.target?.distance || raceDistance;
         renderRacePrediction(data);
         msg.textContent = 'Sparat.';
@@ -4147,19 +4222,19 @@ document.addEventListener('keydown', event => {
 
   function fmtKg(value) {
     if (value === null || value === undefined || value === '') return '–';
-    return Number(value).toLocaleString('sv-SE', { maximumFractionDigits: 2 }) + ' kg';
+    return Number(value).toLocaleString(appLocale, { maximumFractionDigits: 2 }) + ' kg';
   }
   function fmtVolume(value) {
     const n = Number(value || 0);
-    if (n >= 1000) return (n / 1000).toLocaleString('sv-SE', { maximumFractionDigits: 1 }) + ' ton';
-    return n.toLocaleString('sv-SE', { maximumFractionDigits: 0 }) + ' kg';
+    if (n >= 1000) return appText`${(n / 1000).toLocaleString(appLocale, { maximumFractionDigits: 1 })} ton`;
+    return n.toLocaleString(appLocale, { maximumFractionDigits: 0 }) + ' kg';
   }
   function stShortDate(iso) {
-    return iso ? new Date(iso + 'T12:00:00').toLocaleDateString('sv-SE', { day: 'numeric', month: 'short' }) : '';
+    return iso ? new Date(iso + 'T12:00:00').toLocaleDateString(appLocale, { day: 'numeric', month: 'short' }) : '';
   }
   function stSetText(row) {
-    const rir = row.rir == null || row.rir === '' ? '' : ` · ${row.rir} kvar`;
-    return `${row.weight ? fmtKg(row.weight) : 'Kroppsvikt'} × ${row.reps || '–'}${rir}`;
+    const rir = row.rir == null || row.rir === '' ? '' : appText` · ${row.rir} kvar`;
+    return `${row.weight ? fmtKg(row.weight) : appText('Kroppsvikt')} × ${row.reps || '–'}${rir}`;
   }
 
   function stSaveDrafts() {
@@ -4209,7 +4284,7 @@ document.addEventListener('keydown', event => {
   function stTargetText(target) {
     if (!target) return '';
     const reps = target.reps == null ? '' : `${target.reps}${target.unit === 'seconds' ? ' s' : ''}`;
-    return `Mål ${target.sets || ''}×${reps}${target.weight ? ' @ ' + fmtKg(target.weight) : ''}`;
+    return appText`Mål ${target.sets || ''}×${reps}${target.weight ? ' @ ' + fmtKg(target.weight) : ''}`;
   }
 
   function stExerciseHtml(key) {
@@ -4223,13 +4298,13 @@ document.addEventListener('keydown', event => {
       ? `<ol class="st-sets">${sets.map((row, i) => `<li><span class="st-set-no">${i + 1}</span><span class="st-set-val">${escapeHtml(stSetText(row))}</span>
           <button type="button" class="st-set-del" data-action="st-remove-set" data-row="${Number(row.id)}" aria-label="Ta bort set ${i + 1} i ${escapeHtml(name)}">×</button></li>`).join('')}</ol>`
       : '';
-    return `<article class="st-ex" data-key="${escapeHtml(key)}" aria-labelledby="${id}-name">
+    return appMarkup`<article class="st-ex" data-key="${escapeHtml(key)}" aria-labelledby="${id}-name">
       <header class="st-ex-head">
         <h4 id="${id}-name">${escapeHtml(name)}</h4>
         ${draft.target ? `<span class="st-ex-target">${escapeHtml(stTargetText(draft.target))}</span>` : ''}
-        ${sets.length ? '' : `<button type="button" class="st-ex-remove" data-action="st-remove-exercise" aria-label="Ta bort ${escapeHtml(name)} från passet">×</button>`}
+        ${sets.length ? '' : appMarkup`<button type="button" class="st-ex-remove" data-action="st-remove-exercise" aria-label="Ta bort ${escapeHtml(name)} från passet">×</button>`}
       </header>
-      ${previous ? `<p class="st-ex-last">Förra gången ${escapeHtml(stShortDate(previous.date))}: ${escapeHtml(previous.label)}</p>` : '<p class="st-ex-last">Ny övning – välj en vikt du klarar med 2 reps kvar.</p>'}
+      ${previous ? appMarkup`<p class="st-ex-last">Förra gången ${escapeHtml(stShortDate(previous.date))}: ${escapeHtml(previous.label)}</p>` : appMarkup('<p class="st-ex-last">Ny övning – välj en vikt du klarar med 2 reps kvar.</p>')}
       ${setsHtml}
       <div class="st-entry">
         <div class="st-stepper">
@@ -4261,10 +4336,10 @@ document.addEventListener('keydown', event => {
     if (!lift) { el.hidden = true; el.innerHTML = ''; return; }
     el.hidden = false;
     el.innerHTML = `<div class="st-planned-head"><strong>${escapeHtml(lift.title || 'Gympass')}</strong>
-        ${recs.length > 1 ? '<button type="button" class="st-chip st-chip-all" data-action="st-start-planned" data-index="all">Lägg till alla</button>' : ''}</div>
+        ${recs.length > 1 ? appMarkup('<button type="button" class="st-chip st-chip-all" data-action="st-start-planned" data-index="all">Lägg till alla</button>') : ''}</div>
       ${recs.length ? `<div class="st-planned-list">${recs.map(r => `<button type="button" class="st-chip" data-action="st-start-planned" data-index="${(lift.strength_recommendations || []).indexOf(r)}">
-        <span>${escapeHtml(r.exercise)}</span><small>${escapeHtml(stTargetText(r).replace('Mål ', ''))}</small></button>`).join('')}</div>`
-        : `<p class="st-log-sub">${lift.detail ? escapeHtml(lift.detail) : 'Alla planerade övningar är tillagda.'}</p>`}`;
+        <span>${escapeHtml(r.exercise)}</span><small>${escapeHtml(stTargetText(r).replace(appText('Mål '), ''))}</small></button>`).join('')}</div>`
+        : `<p class="st-log-sub">${lift.detail ? escapeHtml(lift.detail) : appText('Alla planerade övningar är tillagda.')}</p>`}`;
   }
 
   function renderStrengthQuick() {
@@ -4283,19 +4358,19 @@ document.addEventListener('keydown', event => {
     const activity = strengthData?.todaySession?.activity;
     const totalSets = stSession.rows.reduce((n, r) => n + Number(r.sets || 1), 0);
     document.getElementById('st-log-sub').textContent = [
-      totalSets ? `${totalSets} set loggade` : 'Inga set loggade än',
-      activity ? `kopplat till Garmin-passet "${activity.name}"` : 'kopplas till Garmin-passet när klockan synkar',
+      totalSets ? `${totalSets} set loggade` : appText('Inga set loggade än'),
+      activity ? appText`kopplat till Garmin-passet "${activity.name}"` : appText('kopplas till Garmin-passet när klockan synkar'),
     ].join(' · ');
   }
 
   function renderStrengthLog() {
     const today = strengthData?.today;
-    const day = today ? new Date(today + 'T12:00:00').toLocaleDateString('sv-SE', { weekday: 'long', day: 'numeric', month: 'long' }) : '';
-    document.getElementById('st-log-title').textContent = `Dagens pass · ${day}`;
+    const day = today ? new Date(today + 'T12:00:00').toLocaleDateString(appLocale, { weekday: 'long', day: 'numeric', month: 'long' }) : '';
+    document.getElementById('st-log-title').textContent = appText`Dagens pass · ${day}`;
     stUpdateSub();
     const list = document.getElementById('st-exercises');
     list.innerHTML = stOrder.length ? stOrder.map(stExerciseHtml).join('')
-      : '<p class="st-empty">Lägg till en övning nedan eller välj från planen, så loggar du ett set i taget.</p>';
+      : appMarkup('<p class="st-empty">Lägg till en övning nedan eller välj från planen, så loggar du ett set i taget.</p>');
     renderStrengthPlanned();
     renderStrengthQuick();
   }
@@ -4363,17 +4438,17 @@ document.addEventListener('keydown', event => {
     const card = trigger.closest('.st-ex');
     const weight = stParseWeight(card.querySelector('input[data-field="weight"]').value);
     const reps = parseInt(card.querySelector('input[data-field="reps"]').value, 10);
-    if (Number.isNaN(weight)) { stMessage('Vikten måste vara ett tal mellan 0 och 1000 kg.', 'bad'); return; }
+    if (Number.isNaN(weight)) { stMessage(appText('Vikten måste vara ett tal mellan 0 och 1000 kg.'), 'bad'); return; }
     if (!(reps >= 1 && reps <= 200)) { stMessage('Ange antal reps (1–200).', 'bad'); return; }
     trigger.disabled = true;
-    trigger.textContent = 'Sparar…';
+    trigger.textContent = appText('Sparar…');
     try {
       const response = await fetch(`/api/strength/${encodeURIComponent(stSession.sessionId)}/sets`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ exercise: stName(key), weight, reps, rir: stDrafts[key]?.rir ?? null }),
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || 'Setet kunde inte sparas.');
+      if (!response.ok) throw new Error(data.error || appText('Setet kunde inte sparas.'));
       const index = stSession.rows.findIndex(r => r.id === data.row.id);
       if (index >= 0) stSession.rows[index] = data.row; else stSession.rows.push(data.row);
       stDrafts[key] = { ...stDrafts[key], weight: weight ?? '', reps };
@@ -4384,9 +4459,9 @@ document.addEventListener('keydown', event => {
       stScheduleProgress();
     } catch (error) {
       // Värdena står kvar, så det räcker att trycka igen när täckningen är tillbaka.
-      stMessage(`${error.message} Tryck igen när du har täckning.`, 'bad');
+      stMessage(appText`${error.message} Tryck igen när du har täckning.`, 'bad');
       trigger.disabled = false;
-      trigger.textContent = 'Försök igen';
+      trigger.textContent = appText('Försök igen');
     }
   }
 
@@ -4401,10 +4476,10 @@ document.addEventListener('keydown', event => {
         ? await fetch(`/api/strength/exercises/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sets: Number(row.sets) - 1 }) })
         : await fetch(`/api/strength/exercises/${id}`, { method: 'DELETE' });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || 'Setet kunde inte tas bort.');
+      if (!response.ok) throw new Error(data.error || appText('Setet kunde inte tas bort.'));
       if (data.row) Object.assign(row, data.row);
       else stSession.rows = stSession.rows.filter(r => r.id !== id);
-      stMessage(`Tog bort ett set ${stName(key)}.`);
+      stMessage(appText`Tog bort ett set ${stName(key)}.`);
       stRerenderCard(key);
       stScheduleProgress();
     } catch (error) {
@@ -4431,23 +4506,23 @@ document.addEventListener('keydown', event => {
   // --- Progress ---
   function renderStrengthSummary(data) {
     const s = data.summary || {};
-    const period = data.days === 180 ? 'senaste halvåret' : `senaste ${data.days} dagarna`;
+    const period = data.days === 180 ? appText('senaste halvåret') : appText`senaste ${data.days} dagarna`;
     document.getElementById('st-period-note').textContent = period[0].toUpperCase() + period.slice(1);
     const el = document.getElementById('st-summary');
     if (!s.sessions && !s.lastDate) {
-      el.innerHTML = '<p class="ov-summary-text">Inga styrkepass loggade än. Logga ditt första set ovan, så börjar progressen räknas.</p>';
+      el.innerHTML = appMarkup('<p class="ov-summary-text">Inga styrkepass loggade än. Logga ditt första set ovan, så börjar progressen räknas.</p>');
       return;
     }
-    const diff = (now, before, fmt = v => v) => before ? ` <span class="st-diff">(förra perioden ${fmt(before)})</span>` : '';
+    const diff = (now, before, fmt = v => v) => before ? appMarkup` <span class="st-diff">(förra perioden ${fmt(before)})</span>` : '';
     const records = (data.records || []).slice(0, 3).map(r =>
       `<li><strong>${escapeHtml(r.exercise)}</strong> ${escapeHtml(r.label)} · ${escapeHtml(stShortDate(r.date))}</li>`).join('');
-    el.innerHTML = `<div class="st-kpis">
+    el.innerHTML = appMarkup`<div class="st-kpis">
         <div class="st-kpi"><span>Pass</span><strong>${s.sessions}</strong><small>${s.perWeek} per vecka${diff(s.sessions, s.previousSessions)}</small></div>
         <div class="st-kpi"><span>Set</span><strong>${s.sets}</strong><small>${diff(s.sets, s.previousSets).trim() || '&nbsp;'}</small></div>
         <div class="st-kpi"><span>Volym</span><strong>${escapeHtml(fmtVolume(s.volume))}</strong><small>set × reps × kg${diff(s.volume, s.previousVolume, fmtVolume)}</small></div>
-        <div class="st-kpi"><span>Nya rekord</span><strong>${s.records}</strong><small>${s.lastDate ? 'senaste pass ' + escapeHtml(stShortDate(s.lastDate)) : ''}</small></div>
+        <div class="st-kpi"><span>Nya rekord</span><strong>${s.records}</strong><small>${s.lastDate ? appText('senaste pass ') + escapeHtml(stShortDate(s.lastDate)) : ''}</small></div>
       </div>
-      ${records ? `<ul class="st-records" aria-label="Senaste rekorden">${records}</ul>` : ''}`;
+      ${records ? appMarkup`<ul class="st-records" aria-label="Senaste rekorden">${records}</ul>` : ''}`;
   }
 
   function renderStrengthWeeks(data) {
@@ -4456,9 +4531,9 @@ document.addEventListener('keydown', event => {
     // En etikett per ~64 px, så att datumen inte krockar på en telefon.
     const width = document.getElementById('st-weeks').clientWidth || 600;
     const every = Math.max(1, Math.ceil(weeks.length / Math.max(3, Math.floor(width / 64))));
-    document.getElementById('st-weeks-badge').textContent = `${data.summary?.perWeek ?? 0} pass/vecka`;
+    document.getElementById('st-weeks-badge').textContent = appText`${data.summary?.perWeek ?? 0} pass/vecka`;
     document.getElementById('st-weeks').innerHTML = weeks.map((w, i) => {
-      const label = `Vecka från ${stShortDate(w.weekStart)}: ${fmtVolume(w.volume)}, ${w.sessions} pass, ${w.sets} set`;
+      const label = appText`Vecka från ${stShortDate(w.weekStart)}: ${fmtVolume(w.volume)}, ${w.sessions} pass, ${w.sets} set`;
       return `<div class="st-week" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" role="img">
         <div class="st-week-bar${w.volume ? '' : ' empty'}" style="height:${w.volume ? Math.max(6, Math.round(w.volume / max * 100)) : 2}%"></div>
         <span class="st-week-label">${i % every === 0 ? escapeHtml(stShortDate(w.weekStart)) : ''}</span></div>`;
@@ -4484,12 +4559,12 @@ document.addEventListener('keydown', event => {
       const value = ex.weighted
         ? `${escapeHtml(fmtKg(ex.current).replace(' kg', ''))} <small>kg uppskattat max</small>`
         : `${escapeHtml(ex.last.topReps || '–')} <small>reps</small>`;
-      return `<article class="ov-card st-card ${tone}">
+      return appMarkup`<article class="ov-card st-card ${tone}">
         <div class="ov-card-top"><h3 class="ov-card-label">${escapeHtml(ex.exercise)}</h3>${badge}</div>
         <div class="ov-card-value">${value}</div>
         <div class="ov-card-caption">Senast ${escapeHtml(stShortDate(ex.last.t))}: ${escapeHtml(ex.last.label)}</div>
         <div class="ov-chart st-chart" data-key="${escapeHtml(ex.key)}" aria-hidden="true"></div>
-        <div class="ov-card-change">${ex.sessions} pass i perioden${ex.best ? ` · bästa ${escapeHtml(fmtKg(ex.best))}` : ''}</div>
+        <div class="ov-card-change">${ex.sessions} pass i perioden${ex.best ? appText` · bästa ${escapeHtml(fmtKg(ex.best))}` : ''}</div>
       </article>`;
     }).join('');
     stDrawExerciseCharts();
@@ -4498,11 +4573,11 @@ document.addEventListener('keydown', event => {
   function renderStrengthHistory(data) {
     const el = document.getElementById('st-history');
     const sessions = (data.sessions || []).filter(s => s.date !== data.today);
-    if (!sessions.length) { el.innerHTML = '<p class="st-empty">Inga tidigare pass i perioden.</p>'; return; }
+    if (!sessions.length) { el.innerHTML = appMarkup('<p class="st-empty">Inga tidigare pass i perioden.</p>'); return; }
     el.innerHTML = sessions.map(s => {
       const exercises = [...new Set(s.rows.map(r => r.exercise))];
       return `<details class="st-past">
-        <summary><span class="st-past-date">${escapeHtml(new Date(s.date + 'T12:00:00').toLocaleDateString('sv-SE', { weekday: 'short', day: 'numeric', month: 'short' }))}</span>
+        <summary><span class="st-past-date">${escapeHtml(new Date(s.date + 'T12:00:00').toLocaleDateString(appLocale, { weekday: 'short', day: 'numeric', month: 'short' }))}</span>
           <span class="st-past-title">${escapeHtml(s.title || exercises.slice(0, 3).join(', ') + (exercises.length > 3 ? ' …' : ''))}</span>
           <span class="st-past-meta">${s.sets} set · ${escapeHtml(fmtVolume(s.volume))}</span></summary>
         <ul class="st-past-rows">${s.rows.map(r => `<li><span>${escapeHtml(r.exercise)}</span>
@@ -4523,7 +4598,7 @@ document.addEventListener('keydown', event => {
   async function fetchStrength() {
     const response = await fetch(`/api/strength/overview?days=${strengthWindowDays}`);
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || 'Styrkedatan kunde inte hämtas.');
+    if (!response.ok) throw new Error(data.error || appText('Styrkedatan kunde inte hämtas.'));
     return data;
   }
 
@@ -4551,6 +4626,7 @@ document.addEventListener('keydown', event => {
 
   // Progressen hämtas om en stund efter sista loggade setet, inte vid varje tryck.
   function stScheduleProgress() {
+    window.invalidateStrengthTab?.();
     clearTimeout(stProgressTimer);
     stProgressTimer = setTimeout(async () => {
       try {
@@ -4593,10 +4669,10 @@ document.addEventListener('keydown', event => {
       const chosen = trigger.dataset.index === 'all' ? recs : [recs[Number(trigger.dataset.index)]];
       chosen.filter(Boolean).forEach(r => stAddExercise(r.exercise, { sets: r.sets, reps: r.reps, unit: r.unit, weight: r.weight }));
     } else if (action === 'st-delete-row') {
-      if (!confirm('Ta bort raden från passet?')) return;
+      if (!confirm(appText('Ta bort raden från passet?'))) return;
       fetch(`/api/strength/exercises/${Number(trigger.dataset.row)}`, { method: 'DELETE' })
         .then(r => { if (!r.ok) throw new Error(); stScheduleProgress(); trigger.closest('li')?.remove(); })
-        .catch(() => alert('Raden kunde inte tas bort.'));
+        .catch(() => alert(appText('Raden kunde inte tas bort.')));
     }
   }
 
@@ -4634,123 +4710,123 @@ document.addEventListener('keydown', event => {
   // ─── TOOLTIPS ───────────────────────────────────────────────
   const TIPS = {
     readiness: {
-      title: 'Träningsberedskap',
-      desc: 'Garmins samlade uppskattning av hur redo kroppen är för hård träning, baserat på HRV, sömn, stress och aktivitetshistorik.',
+      title: appText('Träningsberedskap'),
+      desc: appText('Garmins samlade uppskattning av hur redo kroppen är för hård träning, baserat på HRV, sömn, stress och aktivitetshistorik.'),
       ranges: [
         { label: '75 - 100', val: 'Toppform – kvalitetspass ok', col: 'var(--green)' },
-        { label: '50 - 74',  val: 'Redo – normal träning',  col: 'var(--amber)' },
-        { label: '25 - 49',  val: 'Återhämtar',         col: 'var(--amber)' },
-        { label: '0 - 24',   val: 'Låg – vila/Z2 max',      col: 'var(--red)'   },
+        { label: '50 - 74',  val: appText('Redo – normal träning'),  col: 'var(--amber)' },
+        { label: '25 - 49',  val: appText('Återhämtar'),         col: 'var(--amber)' },
+        { label: '0 - 24',   val: appText('Låg – vila/Z2 max'),      col: 'var(--red)'   },
       ]
     },
     hrv: {
-      title: 'HRV – Hjärtfrekvensvariabilitet',
-      desc: 'Variationen mellan hjärtslag under sömnen. Hög HRV betyder att kroppen är i parasympatiskt läge och återhämtar sig väl. Mycket individuellt – jämför alltid mot ditt eget snitt.',
+      title: appText('HRV – Hjärtfrekvensvariabilitet'),
+      desc: appText('Variationen mellan hjärtslag under sömnen. Hög HRV betyder att kroppen är i parasympatiskt läge och återhämtar sig väl. Mycket individuellt – jämför alltid mot ditt eget snitt.'),
       ranges: [
-        { label: '> 100% av snitt', val: 'Utmärkt återhämtning', col: 'var(--green)' },
-        { label: '80 - 100%',       val: 'Bra',                  col: 'var(--green)' },
-        { label: '50 - 79%',        val: 'Acceptabel',           col: 'var(--amber)' },
-        { label: '< 50%',           val: 'Låg – vila rekommenderas', col: 'var(--red)' },
+        { label: appText('> 100% av snitt'), val: appText('Utmärkt återhämtning'), col: 'var(--green)' },
+        { label: '80 - 100%',       val: appText('Bra'),                  col: 'var(--green)' },
+        { label: '50 - 79%',        val: appText('Acceptabel'),           col: 'var(--amber)' },
+        { label: '< 50%',           val: appText('Låg – vila rekommenderas'), col: 'var(--red)' },
       ]
     },
     rhr: {
-      title: 'Vilopuls (bpm)',
-      desc: 'Lägsta hjärtfrekvens under vila/sömn. Lägre betyder oftast bättre form. Sjunker ofta med aerob träning. En plötslig ökning kan signalera sjukdom eller överträning.',
+      title: appText('Vilopuls (bpm)'),
+      desc: appText('Lägsta hjärtfrekvens under vila/sömn. Lägre betyder oftast bättre form. Sjunker ofta med aerob träning. En plötslig ökning kan signalera sjukdom eller överträning.'),
       ranges: [
-        { label: '< 45 bpm',  val: 'Elitidrottare',    col: 'var(--green)' },
-        { label: '45 - 55',   val: 'Vältränad',        col: 'var(--green)' },
-        { label: '56 - 70',   val: 'Genomsnitt',       col: 'var(--amber)' },
-        { label: '> 70 bpm',  val: 'Förhöjd',          col: 'var(--red)'   },
+        { label: '< 45 bpm',  val: appText('Elitidrottare'),    col: 'var(--green)' },
+        { label: '45 - 55',   val: appText('Vältränad'),        col: 'var(--green)' },
+        { label: '56 - 70',   val: appText('Genomsnitt'),       col: 'var(--amber)' },
+        { label: '> 70 bpm',  val: appText('Förhöjd'),          col: 'var(--red)'   },
       ]
     },
     vo2max: {
       title: 'VO2max (ml/kg/min)',
-      desc: 'Maximalt syreupptag – det viktigaste måttet på kondition. Garmin uppskattar det via löpdata. Ökar gradvis med aerob träning.',
+      desc: appText('Maximalt syreupptag – det viktigaste måttet på kondition. Garmin uppskattar det via löpdata. Ökar gradvis med aerob träning.'),
       ranges: [
-        { label: '> 60',   val: 'Elitlöpare',        col: 'var(--green)' },
-        { label: '55 - 60', val: 'Utmärkt (män 20–35)', col: 'var(--green)' },
-        { label: '46 - 54', val: 'Bra – över snitt', col: 'var(--amber)' },
+        { label: '> 60',   val: appText('Elitlöpare'),        col: 'var(--green)' },
+        { label: '55 - 60', val: appText('Utmärkt (män 20–35)'), col: 'var(--green)' },
+        { label: '46 - 54', val: appText('Bra – över snitt'), col: 'var(--amber)' },
         { label: '< 46',   val: 'Snitt/under',  col: 'var(--red)'   },
       ]
     },
     'sleep-score': {
-      title: 'Sömnpoäng',
-      desc: 'Garmins samlade uppskattning av sömnkvalitet baserat på längd, sömncykler, HRV och andning under natten.',
+      title: appText('Sömnpoäng'),
+      desc: appText('Garmins samlade uppskattning av sömnkvalitet baserat på längd, sömncykler, HRV och andning under natten.'),
       ranges: [
-        { label: '90 - 100', val: 'Utmärkt',  col: 'var(--green)' },
-        { label: '80 - 89',  val: 'Bra',      col: 'var(--green)' },
-        { label: '60 - 79',  val: 'Acceptabel', col: 'var(--amber)' },
-        { label: '< 60',     val: 'Dålig – prioritera sömn', col: 'var(--red)' },
+        { label: '90 - 100', val: appText('Utmärkt'),  col: 'var(--green)' },
+        { label: '80 - 89',  val: appText('Bra'),      col: 'var(--green)' },
+        { label: '60 - 79',  val: appText('Acceptabel'), col: 'var(--amber)' },
+        { label: '< 60',     val: appText('Dålig – prioritera sömn'), col: 'var(--red)' },
       ]
     },
     deep: {
-      title: 'Djupsömn (slow-wave)',
-      desc: 'Den mest fysiskt återuppbyggande sömnfasen – kroppen reparerar muskler och vävnad. Särskilt viktig för idrottare. Minskar naturligt med åldern.',
+      title: appText('Djupsömn (slow-wave)'),
+      desc: appText('Den mest fysiskt återuppbyggande sömnfasen – kroppen reparerar muskler och vävnad. Särskilt viktig för idrottare. Minskar naturligt med åldern.'),
       ranges: [
-        { label: '20 - 25%', val: 'Utmärkt (ca 1,5–2h)', col: 'var(--green)' },
+        { label: '20 - 25%', val: appText('Utmärkt (ca 1,5–2h)'), col: 'var(--green)' },
         { label: '13 - 19%', val: 'Normal',              col: 'var(--green)' },
-        { label: '8 - 12%',  val: 'Något lågt',             col: 'var(--amber)' },
-        { label: '< 8%',     val: 'För lite',             col: 'var(--red)'   },
+        { label: '8 - 12%',  val: appText('Något lågt'),             col: 'var(--amber)' },
+        { label: '< 8%',     val: appText('För lite'),             col: 'var(--red)'   },
       ]
     },
     rem: {
-      title: 'REM-sömn',
-      desc: 'Rapid Eye Movement-sömn – hjärnan befäster minnen och bearbetar intryck. Viktig för mental återhämtning, motorisk inlärning och motivation.',
+      title: appText('REM-sömn'),
+      desc: appText('Rapid Eye Movement-sömn – hjärnan befäster minnen och bearbetar intryck. Viktig för mental återhämtning, motorisk inlärning och motivation.'),
       ranges: [
-        { label: '20 - 25%', val: 'Utmärkt (ca 1,5–2h)',  col: 'var(--green)'  },
+        { label: '20 - 25%', val: appText('Utmärkt (ca 1,5–2h)'),  col: 'var(--green)'  },
         { label: '15 - 19%', val: 'Normal',               col: 'var(--green)'  },
-        { label: '10 - 14%', val: 'Något lågt',              col: 'var(--amber)'  },
-        { label: '< 10%',    val: 'För lite',              col: 'var(--red)'    },
+        { label: '10 - 14%', val: appText('Något lågt'),              col: 'var(--amber)'  },
+        { label: '< 10%',    val: appText('För lite'),              col: 'var(--red)'    },
       ]
     },
     'hrv-sleep': {
-      title: 'HRV under sömn (ms)',
-      desc: 'Genomsnittlig HRV mätt under hela natten. Stabilare än dagtidsmätningar. Stiger oftast under djupsömn och REM. Absoluta värden varierar mycket mellan personer.',
+      title: appText('HRV under sömn (ms)'),
+      desc: appText('Genomsnittlig HRV mätt under hela natten. Stabilare än dagtidsmätningar. Stiger oftast under djupsömn och REM. Absoluta värden varierar mycket mellan personer.'),
       ranges: [
-        { label: 'Vältränad', val: 'Vanligtvis 55–100+ ms',    col: 'var(--green)' },
-        { label: 'Genomsnitt', val: 'Vanligtvis 25–55 ms',      col: 'var(--amber)' },
-        { label: 'Trend',      val: 'Jämför med ditt snitt', col: 'var(--blue)'  },
-        { label: 'Obs',       val: 'Plötsligt fall = vila', col: 'var(--red)' },
+        { label: appText('Vältränad'), val: 'Vanligtvis 55–100+ ms',    col: 'var(--green)' },
+        { label: appText('Genomsnitt'), val: 'Vanligtvis 25–55 ms',      col: 'var(--amber)' },
+        { label: 'Trend',      val: appText('Jämför med ditt snitt'), col: 'var(--blue)'  },
+        { label: 'Obs',       val: appText('Plötsligt fall = vila'), col: 'var(--red)' },
       ]
     },
     bb: {
-      title: 'Kroppsbatteri',
-      desc: 'Garmins uppskattning av energireserv baserat på HRV, stress och sömn. Laddas under sömn och vila, töms av aktivitet och stress. Bra vägledning för om du klarar ett hårt pass.',
+      title: appText('Kroppsbatteri'),
+      desc: appText('Garmins uppskattning av energireserv baserat på HRV, stress och sömn. Laddas under sömn och vila, töms av aktivitet och stress. Bra vägledning för om du klarar ett hårt pass.'),
       ranges: [
-        { label: '75 - 100', val: 'Hög energi – kör hårt',   col: 'var(--green)' },
-        { label: '50 - 74',  val: 'Måttlig – normal träning', col: 'var(--green)' },
-        { label: '25 - 49',  val: 'Låg – ta det lugnt',     col: 'var(--amber)' },
+        { label: '75 - 100', val: appText('Hög energi – kör hårt'),   col: 'var(--green)' },
+        { label: '50 - 74',  val: appText('Måttlig – normal träning'), col: 'var(--green)' },
+        { label: '25 - 49',  val: appText('Låg – ta det lugnt'),     col: 'var(--amber)' },
         { label: '0 - 24',   val: 'Tom – prioritera vila',   col: 'var(--red)'   },
       ]
     },
     stress: {
-      title: 'Stressnivå',
-      desc: 'Garmin uppskattar stress från HRV-variation under dagen. Hög stress aktiverar det sympatiska nervsystemet och bromsar återhämtningen. Inkluderar fysisk och mental stress.',
+      title: appText('Stressnivå'),
+      desc: appText('Garmin uppskattar stress från HRV-variation under dagen. Hög stress aktiverar det sympatiska nervsystemet och bromsar återhämtningen. Inkluderar fysisk och mental stress.'),
       ranges: [
         { label: '0 - 25',  val: 'Vila / avslappnad',     col: 'var(--green)' },
-        { label: '26 - 50', val: 'Låg stress',            col: 'var(--green)' },
-        { label: '51 - 75', val: 'Måttlig stress',        col: 'var(--amber)' },
-        { label: '76 - 100', val: 'Hög stress – bromsar återhämtning', col: 'var(--red)' },
+        { label: '26 - 50', val: appText('Låg stress'),            col: 'var(--green)' },
+        { label: '51 - 75', val: appText('Måttlig stress'),        col: 'var(--amber)' },
+        { label: '76 - 100', val: appText('Hög stress – bromsar återhämtning'), col: 'var(--red)' },
       ]
     },
     spo2: {
-      title: 'SpO2 – Syremättnad (%)',
-      desc: 'Andel hemoglobin i blodet som bär syre. Mäts med pulsoximeter. Normalt stabilt hos friska – sjunker på hög höjd eller vid andningsproblem.',
+      title: appText('SpO2 – Syremättnad (%)'),
+      desc: appText('Andel hemoglobin i blodet som bär syre. Mäts med pulsoximeter. Normalt stabilt hos friska – sjunker på hög höjd eller vid andningsproblem.'),
       ranges: [
         { label: '97 - 100%', val: 'Optimal',           col: 'var(--green)' },
         { label: '95 - 96%',  val: 'Normal',            col: 'var(--green)' },
-        { label: '90 - 94%',  val: 'Något lågt – bevaka', col: 'var(--amber)' },
-        { label: '< 90%',     val: 'Kritiskt lågt',      col: 'var(--red)'   },
+        { label: '90 - 94%',  val: appText('Något lågt – bevaka'), col: 'var(--amber)' },
+        { label: '< 90%',     val: appText('Kritiskt lågt'),      col: 'var(--red)'   },
       ]
     },
     resp: {
       title: 'Andningsfrekvens (andetag/min)',
-      desc: 'Andetag per minut i vila. Lägre frekvens är vanligt hos vältränade. Förhöjd andning under sömn kan signalera sjukdom eller dålig sömnkvalitet.',
+      desc: appText('Andetag per minut i vila. Lägre frekvens är vanligt hos vältränade. Förhöjd andning under sömn kan signalera sjukdom eller dålig sömnkvalitet.'),
       ranges: [
-        { label: '8 - 12/min',  val: 'Vältränad idrottare', col: 'var(--green)' },
-        { label: '12 - 16/min', val: 'Normal vuxen',       col: 'var(--green)' },
-        { label: '17 - 20/min', val: 'Något förhöjd',        col: 'var(--amber)' },
-        { label: '> 20/min',    val: 'Förhöjd – undersök',  col: 'var(--red)'   },
+        { label: '8 - 12/min',  val: appText('Vältränad idrottare'), col: 'var(--green)' },
+        { label: '12 - 16/min', val: appText('Normal vuxen'),       col: 'var(--green)' },
+        { label: '17 - 20/min', val: appText('Något förhöjd'),        col: 'var(--amber)' },
+        { label: '> 20/min',    val: appText('Förhöjd – undersök'),  col: 'var(--red)'   },
       ]
     },
   };
@@ -4841,17 +4917,12 @@ document.addEventListener('keydown', event => {
   let PLAN_SESSIONS = [];
 
 
-  function translatePlanText(value) {
-    // Backend levererar redan svenska – ingen översättning behövs.
-    return value || '';
-  }
-
   function normalizePlanSession(session) {
     return {
       ...session,
-      title: translatePlanText(session.title),
-      detail: translatePlanText(session.detail),
-      ai_note: translatePlanText(session.ai_note),
+      title: session.title || '',
+      detail: session.detail || '',
+      ai_note: session.ai_note || '',
       strength_recommendations: Array.isArray(session.strength_recommendations) ? session.strength_recommendations : [],
       strength_recommendation_text: session.strength_recommendation_text || '',
     };
@@ -4870,7 +4941,7 @@ document.addEventListener('keydown', event => {
 
   // Båda planvyerna öppnar samma sparade pass, även när flera ligger på en dag.
   function planSessionOpenAttrs(index) {
-    return ` data-action="open-plan-session" data-plan-index="${index}" aria-haspopup="dialog" title="Visa passets upplägg"`;
+    return ` data-action="open-plan-session" data-plan-index="${index}" aria-haspopup="dialog" title="${escapeHtml(appText('Visa passets upplägg'))}"`;
   }
 
   function planSessionBlocks(session) {
@@ -4901,13 +4972,13 @@ document.addEventListener('keydown', event => {
       if (conditionalSentences.has(sentence) || /^(?:cirka|ca|totalt|summa|håll|låt|ingen|inget|utan|hoppa över)\b/i.test(part)) return [];
       const paces = [...part.matchAll(/\b\d{1,2}:[0-5]\d(?:\s*[–—-]\s*\d{1,2}:[0-5]\d)?\s*(?:min\s*)?\/\s*km\b/gi)].map(m => m[0]);
       let kind, label;
-      if (/\buppv(?:ärmning)?\b/i.test(part)) { kind = 'warmup'; label = 'Uppvärmning'; }
-      else if (/\b(?:nedjogg|nedvarvning)\b/i.test(part)) { kind = 'cooldown'; label = 'Nedjogg'; }
-      else if (/\b\d+\s*[×x]\s*(?:\d+(?:[.,]\d+)?\s*(?:km|min|m|s|sek)\b|\d+\s*\/\s*\d+|\()/i.test(part)) { kind = 'interval'; label = 'Intervaller'; }
-      else if (/\b(?:vila|joggvila|gångvila)\b/i.test(part) && /\d/.test(part)) { kind = 'recovery'; label = 'Vila'; }
-      else if (/\bstegringar\b/i.test(part) && !/\bkm\b/i.test(part)) { kind = 'interval'; label = 'Stegringar'; }
-      else if (paces.length) { kind = 'pace'; label = 'Tempoblock'; }
-      else if (/\b\d+(?:[.,]\d+)?\s*km\b/i.test(part) && /\blugnt?\b|\bprattempo\b/i.test(part)) { kind = 'easy'; label = 'Lugn löpning'; }
+      if (/\buppv(?:ärmning)?\b/i.test(part)) { kind = 'warmup'; label = appText('Uppvärmning'); }
+      else if (/\b(?:nedjogg|nedvarvning)\b/i.test(part)) { kind = 'cooldown'; label = appText('Nedjogg'); }
+      else if (/\b\d+\s*[×x]\s*(?:\d+(?:[.,]\d+)?\s*(?:km|min|m|s|sek)\b|\d+\s*\/\s*\d+|\()/i.test(part)) { kind = 'interval'; label = appText('Intervaller'); }
+      else if (/\b(?:vila|joggvila|gångvila)\b/i.test(part) && /\d/.test(part)) { kind = 'recovery'; label = appText('Vila'); }
+      else if (/\bstegringar\b/i.test(part) && !/\bkm\b/i.test(part)) { kind = 'interval'; label = appText('Stegringar'); }
+      else if (paces.length) { kind = 'pace'; label = appText('Tempoblock'); }
+      else if (/\b\d+(?:[.,]\d+)?\s*km\b/i.test(part) && /\blugnt?\b|\bprattempo\b/i.test(part)) { kind = 'easy'; label = appText('Lugn löpning'); }
       else return [];
       return [{kind, label, text: part, paces: [...new Set(paces)]}];
     });
@@ -4916,7 +4987,7 @@ document.addEventListener('keydown', event => {
   function renderPlanSessionBlocks(session) {
     const blocks = planSessionBlocks(session);
     if (!blocks.length) return '';
-    return `<section class="plan-session-section plan-blocks"><h3>Passets block</h3>
+    return appMarkup`<section class="plan-session-section plan-blocks"><h3>Passets block</h3>
       <ol class="plan-block-list">${blocks.map(block => `<li class="plan-block plan-block-${block.kind}">
         <div class="plan-block-head"><span class="plan-block-label">${escapeHtml(block.label)}</span>
           ${block.paces.map(pace => `<strong class="plan-block-target">${escapeHtml(pace)}</strong>`).join('')}</div>
@@ -4931,22 +5002,23 @@ document.addEventListener('keydown', event => {
     dialog.id = 'plan-session-dialog';
     dialog.className = 'plan-session-dialog';
     dialog.setAttribute('aria-labelledby', 'plan-session-title');
+    dialog.dataset.sessionId = session.id ?? '';
     const date = getSessionDate(session, new Date().getFullYear());
-    const kind = {run: 'Kvalitet', easy: 'Lugnt', lift: 'Styrka', race: 'Lopp', rest: 'Vila', bike: 'Cykling'}[session.type] || 'Pass';
-    const status = {completed: 'Klart', skipped: 'Överhoppat', missed: 'Missat', rescheduled: 'Flyttat'}[session.status] || 'Planerat';
+    const kind = {run: appText('Kvalitet'), easy: appText('Lugnt'), lift: appText('Styrka'), race: appText('Lopp'), rest: appText('Vila'), bike: appText('Cykling')}[session.type] || appText('Pass');
+    const status = {completed: appText('Klart'), skipped: appText('Överhoppat'), missed: appText('Missat'), rescheduled: appText('Flyttat')}[session.status] || appText('Planerat');
     const section = (title, text) => `<section class="plan-session-section"><h3>${title}</h3><p>${escapeHtml(text)}</p></section>`;
-    dialog.innerHTML = `
+    dialog.innerHTML = appMarkup`
       <header class="plan-session-header">
         <div><div class="plan-session-kicker">${escapeHtml(kind)} · ${escapeHtml(status)}</div>
-          <h2 id="plan-session-title">${escapeHtml(session.title || 'Planerat pass')}</h2></div>
+          <h2 id="plan-session-title">${escapeHtml(session.displayTitle || session.title || appText('Planerat pass'))}</h2></div>
         <button type="button" class="plan-session-close" data-action="close-plan-session" aria-label="Stäng passdetaljer" autofocus>×</button>
       </header>
-      <div class="plan-session-meta"><span>${escapeHtml(date.toLocaleDateString('sv-SE', {weekday: 'long', day: 'numeric', month: 'long'}))}</span>
+      <div class="plan-session-meta"><span>${escapeHtml(date.toLocaleDateString(appLocale, {weekday: 'long', day: 'numeric', month: 'long'}))}</span>
         ${session.km ? `<span>${escapeHtml(String(session.km).replace('.', ','))} km</span>` : ''}</div>
       ${renderPlanSessionBlocks(session)}
-      ${section('Hela passbeskrivningen', session.detail || 'Inget detaljerat upplägg är sparat för det här passet.')}
-      ${session.type === 'lift' && session.strength_recommendation_text ? section('Övningar och belastning', session.strength_recommendation_text) : ''}
-      ${session.ai_note ? section('Coachens anteckning', session.ai_note) : ''}`;
+      ${section(appText('Hela passbeskrivningen'), session.displayDetail || session.detail || appText('Inget detaljerat upplägg är sparat för det här passet.'))}
+      ${session.type === 'lift' && session.strength_recommendation_text ? section(appText('Övningar och belastning'), session.strength_recommendation_text) : ''}
+      ${session.ai_note ? section(appText('Coachens anteckning'), session.ai_note) : ''}`;
     dialog.addEventListener('close', () => {
       dialog.remove();
       document.body.classList.remove('plan-session-open');
@@ -4999,7 +5071,7 @@ document.addEventListener('keydown', event => {
 
   function calendarActivityLabel(activity) {
     const name = activity.activityName || activity.name || activity.activityType?.typeKey
-      || (activity.source === 'strava' ? 'Strava-aktivitet' : 'Garmin-aktivitet');
+      || (activity.source === 'strava' ? appText('Strava-aktivitet') : appText('Garmin-aktivitet'));
     const km = activity.distance ? ' · ' + (activity.distance / 1000).toFixed(1) + ' km' : '';
     return name + km;
   }
@@ -5012,7 +5084,7 @@ document.addEventListener('keydown', event => {
     const id = Number(activity?.activityId || activity?.id);
     if (!Number.isSafeInteger(id) || id <= 0) return '';
     const source = activity?.source === 'strava' ? 'strava' : 'garmin';
-    return ` data-action="open-activity" data-activity-id="${id}" data-activity-source="${source}" role="button" tabindex="0" title="Öppna passdetaljer"`;
+    return ` data-action="open-activity" data-activity-id="${id}" data-activity-source="${source}" role="button" tabindex="0" title="${escapeHtml(appText('Öppna passdetaljer'))}"`;
   }
 
   function activitiesByDate() {
@@ -5105,14 +5177,14 @@ document.addEventListener('keydown', event => {
 
     // Om cykelpass var planerat
     if (['bike', 'cycling'].includes(plannedSession?.type) && bikes.length) {
-      const label = plannedSession.title || 'Cykelpass';
+      const label = plannedSession.title || appText('Cykelpass');
       const tip = [activitySourceLabel(bikes[0]), label, totalBikeKm ? totalBikeKm.toFixed(1) + ' km' : '', minutes != null ? minutes + ' min' : ''].filter(Boolean).join(' - ');
       return `<span class="cal-session-pill csp-bike csp-done csp-actual"${activityOpenAttrs(bikes[0])} data-freetip="${escapeHtml(tip)}">${escapeHtml(label)}</span>${verdict}`;
     }
 
     // Om styrkepass var planerat
     if (plannedSession?.type === 'lift' && lifts.length) {
-      const label = plannedSession.title || 'Styrkepass';
+      const label = plannedSession.title || appText('Styrkepass');
       const tip = [activitySourceLabel(lifts[0]), label, minutes != null ? minutes + ' min' : ''].filter(Boolean).join(' - ');
       return `<span class="cal-session-pill csp-lift csp-done csp-actual"${activityOpenAttrs(lifts[0])} data-freetip="${escapeHtml(tip)}">${escapeHtml(label)}</span>${verdict}`;
     }
@@ -5153,6 +5225,7 @@ document.addEventListener('keydown', event => {
   }
 
   function renderTodaySession() {
+    window.renderStartPass?.();  // nya startsidans passkort (start.js)
     const card  = document.getElementById('today-session-card');
     const panel = document.getElementById('today-panel');
     const dot   = document.getElementById('today-session-dot');
@@ -5186,7 +5259,7 @@ document.addEventListener('keydown', event => {
     for (const attribute of ['role', 'tabindex', 'title']) panel.removeAttribute(attribute);
 
     const typeColors = { run:'var(--green)', easy:'var(--muted2)', bike:'var(--blue)', lift:'var(--orange)', race:'var(--red)', rest:'var(--muted)' };
-    const typeLabels = { run:'LÖPNING', easy:'LUGN LÖPNING', bike:'CYKEL', lift:'STYRKA', race:'LOPP', rest:'VILA' };
+    const typeLabels = { run:appText('LÖPNING'), easy:appText('LUGN LÖPNING'), bike:'CYKEL', lift:'STYRKA', race:'LOPP', rest:'VILA' };
 
     // ── 1. Check today's qualifying activities for the planned session ───
     const todayKey = localDateKey(new Date());
@@ -5219,7 +5292,7 @@ document.addEventListener('keydown', event => {
         panel.setAttribute('role', 'button');
         panel.setAttribute('tabindex', '0');
         panel.title = todayActs.length > 1
-          ? 'Öppna den längsta av dagens aktiviteter' : 'Öppna passdetaljer';
+          ? appText('Öppna den längsta av dagens aktiviteter') : appText('Öppna passdetaljer');
       }
 
       // Build detail: individual activity names on one line
@@ -5238,7 +5311,7 @@ document.addEventListener('keydown', event => {
       card.style.borderColor = col.replace('var(--','rgba(').replace(')',',0.25)');
       title.textContent      = todayActs.length > 1
         ? `${todayActs.length} aktiviteter  —  ${timeStr} totalt`
-        : (todayActs[0].activityName || todayActs[0].name || 'Aktivitet idag');
+        : (todayActs[0].activityName || todayActs[0].name || appText('Aktivitet idag'));
       title.style.color      = col;
       km.textContent         = totalKm > 0 ? totalKm.toFixed(1) + ' km' : timeStr;
       km.style.color         = col;
@@ -5264,8 +5337,8 @@ document.addEventListener('keydown', event => {
     const s = findPlanSessionForDate(todayKey);
 
     if (!s) {
-      title.textContent    = 'Vilodag';
-      detail.textContent   = 'Inget pass schemalagt idag';
+      title.textContent    = appText('Vilodag');
+      detail.textContent   = appText('Inget pass schemalagt idag');
       km.textContent       = '';
       type.textContent     = 'REST';
       dot.style.background = 'var(--muted)';
@@ -5277,9 +5350,9 @@ document.addEventListener('keydown', event => {
     const col = typeColors[s.type] || 'var(--green)';
     dot.style.background   = col;
     card.style.borderColor = col.replace('var(--','rgba(').replace(')',',0.25)');
-    title.textContent      = s.title;
+    title.textContent      = s.displayTitle || s.title;
     title.style.color      = col;
-    detail.textContent     = (s.type === 'lift' && s.strength_recommendation_text) || s.detail || '';
+    detail.textContent     = (s.type === 'lift' && s.strength_recommendation_text) || s.displayDetail || s.detail || '';
     km.textContent         = s.km > 0 ? s.km + ' km' : '';
     km.style.color         = col;
     // Högerkolumnen rymmer bara en kort etikett — status läggs på omdömesraden
@@ -5320,17 +5393,17 @@ document.addEventListener('keydown', event => {
   // Passmallar: fyra löptyper delar på backendens fem passtyper, så mallen
   // väljer bara typ och förslag på rubrik — rubriken går att skriva om fritt.
   const WEEK_PLAN_PRESETS = [
-    { key: '',         label: '— Ingen träning —' },
-    { key: 'interval', label: 'Intervaller',  type: 'run',  title: 'Intervaller',  hint: 't.ex. 6×1000 m i 4:00/km, 2 min vila' },
+    { key: '',         label: appText('— Ingen träning —') },
+    { key: 'interval', label: appText('Intervaller'),  type: 'run',  title: appText('Intervaller'),  hint: 't.ex. 6×1000 m i 4:00/km, 2 min vila' },
     { key: 'tempo',    label: 'Tempopass',    type: 'run',  title: 'Tempopass',    hint: 't.ex. 3 km uppv. + 5 km tempo + 2 km nedv.' },
-    { key: 'easy',     label: 'Lugnt Z2',     type: 'easy', title: 'Lugnt Z2',     hint: 't.ex. lugn puls, kunna prata' },
-    { key: 'long',     label: 'Långpass',     type: 'easy', title: 'Långpass',     hint: 't.ex. jämnt och lugnt, sista 2 km lite snabbare' },
-    { key: 'lift',     label: 'Styrka',       type: 'lift', title: 'Styrka',       hint: 't.ex. Knäböj 5×5 · Marklyft 3×5' },
-    { key: 'race',     label: 'Lopp / test',  type: 'race', title: 'Lopp',         hint: 't.ex. 10 km-test' },
-    { key: 'rest',     label: 'Vila',         type: 'rest', title: 'Vila',         hint: 'Planerad vila' },
+    { key: 'easy',     label: appText('Lugnt Z2'),     type: 'easy', title: appText('Lugnt Z2'),     hint: 't.ex. lugn puls, kunna prata' },
+    { key: 'long',     label: appText('Långpass'),     type: 'easy', title: appText('Långpass'),     hint: appText('t.ex. jämnt och lugnt, sista 2 km lite snabbare') },
+    { key: 'lift',     label: appText('Styrka'),       type: 'lift', title: appText('Styrka'),       hint: appText('t.ex. Knäböj 5×5 · Marklyft 3×5') },
+    { key: 'race',     label: 'Lopp / test',  type: 'race', title: appText('Lopp'),         hint: 't.ex. 10 km-test' },
+    { key: 'rest',     label: appText('Vila'),         type: 'rest', title: appText('Vila'),         hint: appText('Planerad vila') },
   ];
-  const WEEK_PLAN_DAYS = ['Måndag', 'Tisdag', 'Onsdag', 'Torsdag', 'Fredag', 'Lördag', 'Söndag'];
-  const WEEK_PLAN_STATUS = { planned: 'planerat', completed: 'genomfört', missed: 'missat', skipped: 'överhoppat', rescheduled: 'flyttat' };
+  const WEEK_PLAN_DAYS = [appText('Måndag'), appText('Tisdag'), appText('Onsdag'), appText('Torsdag'), appText('Fredag'), appText('Lördag'), appText('Söndag')];
+  const WEEK_PLAN_STATUS = { planned: 'planerat', completed: appText('genomfört'), missed: 'missat', skipped: appText('överhoppat'), rescheduled: 'flyttat' };
   const WEEK_PLAN_AHEAD = 6;
   let weekPlannerWeek = null;
 
@@ -5366,7 +5439,7 @@ document.addEventListener('keydown', event => {
       const sub = count ? `${count} pass` : 'tom';
       const active = w === weekPlannerWeek ? ' active' : '';
       buttons.push(`<button type="button" class="week-planner-btn${active}" data-action="plan-week" data-week="${w}"`
-        + ` aria-pressed="${w === weekPlannerWeek}">Planera v.${planWeekLabel(w)}<span>${w === firstWeek ? 'denna vecka · ' : ''}${sub}</span></button>`);
+        + ` aria-pressed="${w === weekPlannerWeek}">Planera v.${planWeekLabel(w)}<span>${w === firstWeek ? appText('denna vecka · ') : ''}${sub}</span></button>`);
     }
     box.innerHTML = buttons.join('');
   }
@@ -5380,7 +5453,7 @@ document.addEventListener('keydown', event => {
     if (locked) {
       const text = session
         ? `${session.title} · ${WEEK_PLAN_STATUS[session.status] || session.status || 'planerat'}`
-        : 'Passerad dag';
+        : appText('Passerad dag');
       return `<div class="wp-row wp-locked" data-dow="${dow}"><div class="wp-day">${escapeHtml(label)}</div>`
         + `<div class="wp-locked-text">${escapeHtml(text)}</div></div>`;
     }
@@ -5393,9 +5466,9 @@ document.addEventListener('keydown', event => {
       + `<label class="wp-day" for="wp-type-${dow}">${escapeHtml(label)}</label>`
       + `<select id="wp-type-${dow}" class="wp-type" data-prev="${presetKey}" aria-label="Pass ${escapeHtml(label)}">${options}</select>`
       + `<div class="wp-fields"${hidden}>`
-      + `<input type="text" class="wp-title" maxlength="80" aria-label="Rubrik" placeholder="Rubrik" value="${escapeHtml(session?.title || preset.title || '')}">`
-      + `<input type="number" class="wp-km" min="0" max="100" step="0.5" inputmode="decimal" aria-label="Kilometer" placeholder="km" value="${session && session.km ? escapeHtml(session.km) : ''}">`
-      + `<input type="text" class="wp-detail" maxlength="300" aria-label="Upplägg" placeholder="${escapeHtml(preset.hint || 'Upplägg')}" value="${escapeHtml(session?.detail || '')}">`
+      + appMarkup`<input type="text" class="wp-title" maxlength="80" aria-label="Rubrik" placeholder="Rubrik" value="${escapeHtml(session?.title || preset.title || '')}">`
+      + appMarkup`<input type="number" class="wp-km" min="0" max="100" step="0.5" inputmode="decimal" aria-label="Kilometer" placeholder="km" value="${session && session.km ? escapeHtml(session.km) : ''}">`
+      + appMarkup`<input type="text" class="wp-detail" maxlength="300" aria-label="Upplägg" placeholder="${escapeHtml(preset.hint || 'Upplägg')}" value="${escapeHtml(session?.detail || '')}">`
       + `</div></div>`;
   }
 
@@ -5412,16 +5485,16 @@ document.addEventListener('keydown', event => {
     for (let dow = 0; dow < 7; dow++) rows.push(weekPlanRowHtml(week, dow, monday, todayKey, byDow[dow]));
     editor.innerHTML = `<div class="wp-head">Vecka ${planWeekLabel(week)}</div>`
       + `<div class="wp-ai">`
-      + `<label class="wp-ai-label" for="wp-ai-text">Beskriv veckan med egna ord — coachen bygger passen mot ditt mål och din belastning</label>`
-      + `<textarea id="wp-ai-text" class="wp-ai-text" rows="2" maxlength="600" placeholder="t.ex. måndag lugnt, tisdag intervaller, onsdag ledig, torsdag styrka, lördag långpass"></textarea>`
-      + `<div class="wp-ai-actions"><button type="button" class="refresh-btn wp-ai-btn" data-action="draft-week-plan">Låt coachen bygga veckan</button></div>`
+      + appMarkup`<label class="wp-ai-label" for="wp-ai-text">Beskriv veckan med egna ord — coachen bygger passen mot ditt mål och din belastning</label>`
+      + appMarkup`<textarea id="wp-ai-text" class="wp-ai-text" rows="2" maxlength="600" placeholder="t.ex. måndag lugnt, tisdag intervaller, onsdag ledig, torsdag styrka, lördag långpass"></textarea>`
+      + appMarkup`<div class="wp-ai-actions"><button type="button" class="refresh-btn wp-ai-btn" data-action="draft-week-plan">Låt coachen bygga veckan</button></div>`
       + `<div class="wp-ai-notes" id="wp-ai-notes" hidden></div>`
       + `</div>`
-      + `<div class="wp-manual-label">Eller lägg in passen själv:</div>`
+      + appMarkup`<div class="wp-manual-label">Eller lägg in passen själv:</div>`
       + `<div class="wp-rows">${rows.join('')}</div>`
       + `<div class="wp-actions">`
-      + `<button type="button" class="refresh-btn wp-cancel" data-action="close-week-planner">Avbryt</button>`
-      + `<button type="button" class="refresh-btn wp-save" data-action="save-week-plan">Spara vecka ${planWeekLabel(week)}</button>`
+      + appMarkup`<button type="button" class="refresh-btn wp-cancel" data-action="close-week-planner">Avbryt</button>`
+      + appMarkup`<button type="button" class="refresh-btn wp-save" data-action="save-week-plan">Spara vecka ${planWeekLabel(week)}</button>`
       + `</div>`;
     editor.hidden = false;
     renderWeekPlannerWeeks();
@@ -5455,7 +5528,7 @@ document.addEventListener('keydown', event => {
     if (title && (!title.value.trim() || WEEK_PLAN_PRESETS.some(p => p.title === title.value.trim()))) {
       title.value = preset.title || '';
     }
-    if (detail) detail.placeholder = preset.hint || 'Upplägg';
+    if (detail) detail.placeholder = preset.hint || appText('Upplägg');
     if (preset.key === 'rest' || preset.key === 'lift') {
       const km = row.querySelector('.wp-km');
       if (km && previous.type !== preset.type) km.value = '';
@@ -5480,7 +5553,7 @@ document.addEventListener('keydown', event => {
       row.querySelector('.wp-km').value = s && s.km ? s.km : '';
       const detail = row.querySelector('.wp-detail');
       detail.value = s?.detail || '';
-      detail.placeholder = preset.hint || 'Upplägg';
+      detail.placeholder = preset.hint || appText('Upplägg');
       row.classList.toggle('wp-drafted', Boolean(s));
     });
   }
@@ -5492,7 +5565,7 @@ document.addEventListener('keydown', event => {
     const notes = document.getElementById('wp-ai-notes');
     const text = (input?.value || '').trim();
     if (!Number.isInteger(week) || !input) return;
-    if (!text) { setWeekPlannerStatus('Skriv först hur du vill att veckan ska se ut.', 'var(--amber)'); input.focus(); return; }
+    if (!text) { setWeekPlannerStatus(appText('Skriv först hur du vill att veckan ska se ut.'), 'var(--amber)'); input.focus(); return; }
     if (btn) { btn.disabled = true; btn.textContent = 'Coachen planerar…'; }
     setWeekPlannerStatus('');
     try {
@@ -5506,11 +5579,11 @@ document.addEventListener('keydown', event => {
       if (weekPlannerWeek !== week) return;  // användaren bytte vecka under tiden
       applyWeekDraft(d.sessions || []);
       if (notes) { notes.textContent = d.notes || ''; notes.hidden = !d.notes; }
-      setWeekPlannerStatus('Förslaget är ifyllt nedan. Justera om du vill och tryck på spara — inget är sparat än.', 'var(--accent)');
+      setWeekPlannerStatus(appText('Förslaget är ifyllt nedan. Justera om du vill och tryck på spara — inget är sparat än.'), 'var(--accent)');
     } catch (e) {
-      setWeekPlannerStatus('Coachen kunde inte göra ett förslag: ' + e.message, 'var(--red)');
+      setWeekPlannerStatus(appText('Coachen kunde inte göra ett förslag: ') + e.message, 'var(--red)');
     } finally {
-      if (btn) { btn.disabled = false; btn.textContent = 'Låt coachen bygga veckan'; }
+      if (btn) { btn.disabled = false; btn.textContent = appText('Låt coachen bygga veckan'); }
     }
   }
 
@@ -5536,7 +5609,7 @@ document.addEventListener('keydown', event => {
     if (!Number.isInteger(week)) return;
     const btn = document.querySelector('#week-planner-editor .wp-save');
     const sessions = collectWeekPlan();
-    if (btn) { btn.disabled = true; btn.textContent = 'Sparar…'; }
+    if (btn) { btn.disabled = true; btn.textContent = appText('Sparar…'); }
     setWeekPlannerStatus('');
     try {
       const r = await fetch(`/api/plan/week/${week}`, {
@@ -5551,10 +5624,10 @@ document.addEventListener('keydown', event => {
       loadSeasonPlan();
       const training = sessions.filter(s => s.type !== 'rest').length;
       const km = sessions.reduce((sum, s) => sum + (s.km || 0), 0);
-      setWeekPlannerStatus(`Vecka ${planWeekLabel(week)} sparad: ${training} pass${km ? ` · ${Math.round(km * 10) / 10} km` : ''}.`, 'var(--green)');
+      setWeekPlannerStatus(appText`Vecka ${planWeekLabel(week)} sparad: ${training} pass${km ? ` · ${Math.round(km * 10) / 10} km` : ''}.`, 'var(--green)');
     } catch (e) {
-      setWeekPlannerStatus('Kunde inte spara: ' + e.message, 'var(--red)');
-      if (btn) { btn.disabled = false; btn.textContent = `Spara vecka ${planWeekLabel(week)}`; }
+      setWeekPlannerStatus(appText('Kunde inte spara: ') + e.message, 'var(--red)');
+      if (btn) { btn.disabled = false; btn.textContent = appText`Spara vecka ${planWeekLabel(week)}`; }
     }
   }
 
@@ -5581,7 +5654,7 @@ document.addEventListener('keydown', event => {
 
     const today = new Date();
     today.setHours(0,0,0,0);
-    const dayNames = ['Mån','Tis','Ons','Tor','Fre','Lör','Sön'];
+    const dayNames = [appText('Mån'),appText('Tis'),appText('Ons'),appText('Tor'),appText('Fre'),appText('Lör'),appText('Sön')];
     const monthNames = ['jan','feb','mar','apr','maj','jun','jul','aug','sep','okt','nov','dec'];
 
     // Veckospann härleds från användarens egen plan; utan plan visas veckorna
@@ -5616,8 +5689,8 @@ document.addEventListener('keydown', event => {
       const empty = document.createElement('div');
       empty.className = 'cal-empty';
       empty.textContent = calendarView === 'past'
-        ? 'Inga tidigare veckor i planen än.'
-        : 'Inga kommande veckor kvar i planen.';
+        ? appText('Inga tidigare veckor i planen än.')
+        : appText('Inga kommande veckor kvar i planen.');
       container.appendChild(empty);
       return;
     }
@@ -5734,7 +5807,7 @@ document.addEventListener('keydown', event => {
 
         let pillsHtml = '';
         dayGcal.forEach(ev => {
-          const timeStr = ev.allDay ? 'Heldag' : fmtEventTime(ev.start) + '-' + fmtEventTime(ev.end);
+          const timeStr = ev.allDay ? appText('Heldag') : fmtEventTime(ev.start) + '-' + fmtEventTime(ev.end);
           const tip = `${ev.title}  -  ${timeStr}${ev.location ? '  -  ' + ev.location : ''}`;
           pillsHtml += `<span class="cal-session-pill csp-work" data-freetip="${escapeHtml(tip)}"> ${escapeHtml(ev.title)}</span>`;
         });
@@ -5744,7 +5817,7 @@ document.addEventListener('keydown', event => {
         pillsHtml += calendarActualPills(dayActivities, s);
         if (s && !hasQualifyingActivity) {
           const cls = s.type === 'run' ? 'csp-run' : s.type === 'easy' ? 'csp-easy' : s.type === 'bike' ? 'csp-bike' : s.type === 'lift' ? 'csp-lift' : s.type === 'race' ? 'csp-race' : 'csp-rest';
-          const compactDetail = compactCalendarText(s.detail);
+          const compactDetail = compactCalendarText(s.displayDetail || s.detail);
           const strengthDetail = s.type === 'lift'
             ? compactCalendarText(s.strength_recommendation_text, 180)
             : '';
@@ -5755,11 +5828,12 @@ document.addEventListener('keydown', event => {
                            : s.status === 'rescheduled' ? ' - Rescheduled'
                            : isModified                 ? ' - Adjusted'
                            : '';
-          const tipText = [s.title, strengthDetail || compactDetail, statusNote.trim()].filter(Boolean).join(' - ');
+          const title = s.displayTitle || s.title;
+          const tipText = [title, strengthDetail || compactDetail, statusNote.trim()].filter(Boolean).join(' - ');
           const opacity = s.status === 'missed' || s.status === 'skipped' ? 'opacity:0.45;text-decoration:line-through;' : '';
           const modCls  = isModified ? ' csp-modified' : '';
           const doneCls = s.status === 'completed' ? ' csp-done' : '';
-          pillsHtml += `<button type="button" class="cal-session-pill ${cls}${modCls}${doneCls}"${planSessionOpenAttrs(PLAN_SESSIONS.indexOf(s))} style="${opacity}" data-freetip="${escapeHtml(tipText)}">${escapeHtml(s.title)}${escapeHtml(statusNote)}</button>`;
+          pillsHtml += `<button type="button" class="cal-session-pill ${cls}${modCls}${doneCls}"${planSessionOpenAttrs(PLAN_SESSIONS.indexOf(s))} style="${opacity}" data-freetip="${escapeHtml(tipText)}">${escapeHtml(title)}${escapeHtml(statusNote)}</button>`;
         }
 
         dayEl.innerHTML = `
@@ -5780,11 +5854,7 @@ document.addEventListener('keydown', event => {
   let activityDetailRequest = 0;
   let activityModalPreviousFocus = null;
   let activityMapState = null;
-  let activeActivityAi = null;
-  const ACTIVITY_MAP_TILE_SIZE = 256;
-  const ACTIVITY_MAP_MIN_ZOOM = 3;
-  const ACTIVITY_MAP_MAX_ZOOM = 18;
-
+  let activeActivity = null;
   function formatActivityDuration(seconds) {
     if (seconds == null) return '–';
     const total = Math.max(0, Math.round(Number(seconds)));
@@ -5805,7 +5875,7 @@ document.addEventListener('keydown', event => {
     if (!value) return '';
     const parsed = new Date(String(value).replace(' ', 'T'));
     if (Number.isNaN(parsed.getTime())) return String(value).slice(0, 16);
-    return parsed.toLocaleString('sv-SE', {
+    return parsed.toLocaleString(appLocale, {
       weekday:'long', day:'numeric', month:'long', year:'numeric',
       hour:'2-digit', minute:'2-digit'
     });
@@ -5813,13 +5883,13 @@ document.addEventListener('keydown', event => {
 
   function formatActivityType(value) {
     const key = String(value || '').toLowerCase();
-    if (/track/.test(key)) return 'Banlöpning';
-    if (/trail/.test(key)) return 'Traillöpning';
-    if (/treadmill/.test(key)) return 'Löpband';
-    if (/run/.test(key)) return 'Löpning';
-    if (/strength|weight|fitness/.test(key)) return 'Styrka';
-    if (/cycling|bike/.test(key)) return 'Cykling';
-    return key ? key.replaceAll('_', ' ') : 'Garmin-aktivitet';
+    if (/track/.test(key)) return appText('Banlöpning');
+    if (/trail/.test(key)) return appText('Traillöpning');
+    if (/treadmill/.test(key)) return appText('Löpband');
+    if (/run/.test(key)) return appText('Löpning');
+    if (/strength|weight|fitness/.test(key)) return appText('Styrka');
+    if (/cycling|bike/.test(key)) return appText('Cykling');
+    return key ? key.replaceAll('_', ' ') : appText('Garmin-aktivitet');
   }
 
   function activityMetric(label, value, unit = '') {
@@ -5834,221 +5904,140 @@ document.addEventListener('keydown', event => {
         && point.lon >= -180 && point.lon <= 180);
   }
 
-  function activityMapWorldPoint(point, zoom) {
-    const sinLatitude = Math.sin(point.lat * Math.PI / 180);
-    const worldSize = ACTIVITY_MAP_TILE_SIZE * (2 ** zoom);
-    return {
-      x: ((point.lon + 180) / 360) * worldSize,
-      y: (.5 - Math.log((1 + sinLatitude) / (1 - sinLatitude)) / (4 * Math.PI)) * worldSize,
-    };
+  // ─── KARTAN ───
+  // MapLibre (vektorkarta, public/app/vendor/) med OpenFreeMaps stilar: fri att
+  // använda, ingen nyckel. Biblioteket laddas först när ett pass öppnas.
+  const MAPLIBRE_DIR = '/app/vendor/maplibre-5.24.1';
+  let maplibreLoading = null;
+
+  function loadMaplibre() {
+    if (window.maplibregl) return Promise.resolve(window.maplibregl);
+    if (!maplibreLoading) {
+      maplibreLoading = new Promise((resolve, reject) => {
+        const css = document.createElement('link');
+        css.rel = 'stylesheet';
+        css.href = `${MAPLIBRE_DIR}/maplibre-gl.css`;
+        document.head.appendChild(css);
+        const script = document.createElement('script');
+        script.src = `${MAPLIBRE_DIR}/maplibre-gl-csp.js`;
+        script.onload = () => {
+          window.maplibregl.setWorkerUrl(`${MAPLIBRE_DIR}/maplibre-gl-csp-worker.js`);
+          resolve(window.maplibregl);
+        };
+        script.onerror = () => { maplibreLoading = null; reject(new Error(appText('Kartan kunde inte laddas.'))); };
+        document.head.appendChild(script);
+      });
+    }
+    return maplibreLoading;
+  }
+
+  function activityMapStyleUrl() {
+    const light = document.documentElement.getAttribute('data-theme') === 'light';
+    return `https://tiles.openfreemap.org/styles/${light ? 'positron' : 'dark'}`;
   }
 
   function activityRouteMap(route) {
     if (normalizedActivityRoute(route).length < 2) {
-      return '<div class="ad-map-empty">Ingen GPS-rutt registrerades för passet.</div>';
+      return appMarkup('<div class="ad-map-empty">Ingen GPS-rutt registrerades för passet.</div>');
     }
-    return `<svg class="ad-map-canvas" role="img" aria-label="Interaktiv GPS-rutt för passet">
-        <g class="ad-map-tiles"></g>
-        <rect class="ad-map-shade"/>
-        <path class="ad-route-line-under" vector-effect="non-scaling-stroke"/>
-        <path class="ad-route-line" vector-effect="non-scaling-stroke"/>
-        <circle class="ad-route-pin ad-route-start" r="6" fill="var(--green)" vector-effect="non-scaling-stroke"/>
-        <circle class="ad-route-pin ad-route-end" r="6" fill="var(--red)" vector-effect="non-scaling-stroke"/>
-      </svg>
+    return appMarkup`<div class="ad-map-canvas" role="img" aria-label="Interaktiv GPS-rutt för passet"></div>
       <div class="ad-map-controls" aria-label="Kartkontroller">
         <button type="button" data-action="activity-map-zoom-in" aria-label="Zooma in" title="Zooma in">+</button>
         <button type="button" data-action="activity-map-zoom-out" aria-label="Zooma ut" title="Zooma ut">−</button>
         <button type="button" data-action="activity-map-reset" aria-label="Visa hela rutten" title="Visa hela rutten">⌖</button>
       </div>
       <button class="ad-map-expand" type="button" data-action="activity-map-expand" aria-label="Öppna stor karta"><span>Öppna karta</span><b>↗</b></button>
-      <span class="ad-map-hint">Dra kartan · scrolla eller nyp för zoom</span>
-      <span class="ad-map-attribution"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a> · GARMIN GPS</span>`;
+      <span class="ad-map-attribution"><a href="https://openfreemap.org" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a></span>`;
   }
 
-  function renderActivityMap() {
+  function activityRouteBounds(route) {
+    const lons = route.map(point => point.lon), lats = route.map(point => point.lat);
+    return [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]];
+  }
+
+  function fitActivityMapToRoute(animate = true) {
     const state = activityMapState;
-    if (!state?.element?.isConnected) return;
-    const svg = state.element.querySelector('.ad-map-canvas');
-    if (!svg) return;
-    const width = Math.max(1, state.element.clientWidth);
-    const height = Math.max(1, state.element.clientHeight);
-    const worldSize = ACTIVITY_MAP_TILE_SIZE * (2 ** state.zoom);
-    state.centerX = ((state.centerX % worldSize) + worldSize) % worldSize;
-    state.centerY = Math.max(Math.min(height / 2, worldSize / 2),
-      Math.min(worldSize - height / 2, state.centerY));
-    const originX = state.centerX - width / 2;
-    const originY = state.centerY - height / 2;
-    const tileCount = 2 ** state.zoom;
-    const tileLayer = svg.querySelector('.ad-map-tiles');
-    const visibleTiles = new Set();
-    const existingTiles = new Map([...tileLayer.querySelectorAll('.ad-map-tile')]
-      .map(tile => [tile.dataset.tileKey, tile]));
-    const firstTileX = Math.floor(originX / ACTIVITY_MAP_TILE_SIZE);
-    const lastTileX = Math.floor((originX + width) / ACTIVITY_MAP_TILE_SIZE);
-    const firstTileY = Math.max(0, Math.floor(originY / ACTIVITY_MAP_TILE_SIZE));
-    const lastTileY = Math.min(tileCount - 1, Math.floor((originY + height) / ACTIVITY_MAP_TILE_SIZE));
-    for (let tileY = firstTileY; tileY <= lastTileY; tileY += 1) {
-      for (let tileX = firstTileX; tileX <= lastTileX; tileX += 1) {
-        const wrappedTileX = ((tileX % tileCount) + tileCount) % tileCount;
-        const tileKey = `${state.zoom}/${tileX}/${tileY}`;
-        visibleTiles.add(tileKey);
-        let tile = existingTiles.get(tileKey);
-        if (!tile) {
-          tile = document.createElementNS('http://www.w3.org/2000/svg', 'image');
-          tile.classList.add('ad-map-tile');
-          tile.dataset.tileKey = tileKey;
-          tile.setAttribute('href', `https://tile.openstreetmap.org/${state.zoom}/${wrappedTileX}/${tileY}.png`);
-          tile.setAttribute('width', String(ACTIVITY_MAP_TILE_SIZE));
-          tile.setAttribute('height', String(ACTIVITY_MAP_TILE_SIZE));
-          tileLayer.appendChild(tile);
-        }
-        tile.setAttribute('x', (tileX * ACTIVITY_MAP_TILE_SIZE - originX).toFixed(1));
-        tile.setAttribute('y', (tileY * ACTIVITY_MAP_TILE_SIZE - originY).toFixed(1));
-      }
-    }
-    existingTiles.forEach((tile, key) => { if (!visibleTiles.has(key)) tile.remove(); });
-    const routePoints = state.route.map(point => activityMapWorldPoint(point, state.zoom)).map(point => {
-      let x = point.x;
-      if (x - state.centerX > worldSize / 2) x -= worldSize;
-      if (state.centerX - x > worldSize / 2) x += worldSize;
-      return [x - originX, point.y - originY];
-    });
-    const path = routePoints.map((point, index) => `${index ? 'L' : 'M'}${point[0].toFixed(1)} ${point[1].toFixed(1)}`).join(' ');
-    const start = routePoints[0], end = routePoints.at(-1);
-    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
-    const shade = svg.querySelector('.ad-map-shade');
-    shade.setAttribute('width', String(width));
-    shade.setAttribute('height', String(height));
-    svg.querySelector('.ad-route-line-under').setAttribute('d', path);
-    svg.querySelector('.ad-route-line').setAttribute('d', path);
-    const startPin = svg.querySelector('.ad-route-start');
-    const endPin = svg.querySelector('.ad-route-end');
-    startPin.setAttribute('cx', start[0].toFixed(1));
-    startPin.setAttribute('cy', start[1].toFixed(1));
-    endPin.setAttribute('cx', end[0].toFixed(1));
-    endPin.setAttribute('cy', end[1].toFixed(1));
+    if (!state?.map) return;
+    const padding = state.element.classList.contains('is-expanded') ? 70 : 36;
+    state.map.fitBounds(activityRouteBounds(state.route), {padding, maxZoom:16, duration:animate ? 500 : 0});
   }
 
-  function scheduleActivityMapRender() {
-    const state = activityMapState;
-    if (!state || state.renderFrame) return;
-    state.renderFrame = requestAnimationFrame(() => {
-      if (activityMapState === state) {
-        state.renderFrame = 0;
-        renderActivityMap();
-      }
-    });
+  function zoomActivityMap(change) {
+    const map = activityMapState?.map;
+    if (!map) return;
+    if (change > 0) map.zoomIn(); else map.zoomOut();
   }
 
-  function fitActivityMapToRoute() {
-    const state = activityMapState;
-    if (!state) return;
-    const width = Math.max(280, state.element.clientWidth);
-    const height = Math.max(240, state.element.clientHeight);
-    const padding = state.element.classList.contains('is-expanded') ? 70 : 34;
-    let projected = [];
-    for (let zoom = ACTIVITY_MAP_MAX_ZOOM; zoom >= ACTIVITY_MAP_MIN_ZOOM; zoom -= 1) {
-      const candidate = state.route.map(point => activityMapWorldPoint(point, zoom));
-      const xs = candidate.map(point => point.x), ys = candidate.map(point => point.y);
-      if (Math.max(...xs) - Math.min(...xs) <= width - padding * 2
-          && Math.max(...ys) - Math.min(...ys) <= height - padding * 2) {
-        state.zoom = zoom;
-        projected = candidate;
-        break;
-      }
-    }
-    if (!projected.length) {
-      state.zoom = ACTIVITY_MAP_MIN_ZOOM;
-      projected = state.route.map(point => activityMapWorldPoint(point, state.zoom));
-    }
-    const xs = projected.map(point => point.x), ys = projected.map(point => point.y);
-    state.centerX = (Math.min(...xs) + Math.max(...xs)) / 2;
-    state.centerY = (Math.min(...ys) + Math.max(...ys)) / 2;
-    scheduleActivityMapRender();
+  function addActivityRouteLayers(map, route) {
+    const css = getComputedStyle(document.documentElement);
+    const color = name => css.getPropertyValue(name).trim();
+    const coordinates = route.map(point => [point.lon, point.lat]);
+    map.addSource('route', {type:'geojson', data:{type:'Feature', geometry:{type:'LineString', coordinates}}});
+    map.addSource('route-ends', {type:'geojson', data:{type:'FeatureCollection', features:[
+      {type:'Feature', properties:{end:'start'}, geometry:{type:'Point', coordinates:coordinates[0]}},
+      {type:'Feature', properties:{end:'finish'}, geometry:{type:'Point', coordinates:coordinates.at(-1)}},
+    ]}});
+    const lineLayout = {'line-join':'round', 'line-cap':'round'};
+    map.addLayer({id:'route-glow', type:'line', source:'route', layout:lineLayout,
+      paint:{'line-color':color('--accent'), 'line-width':12, 'line-opacity':.22, 'line-blur':6}});
+    map.addLayer({id:'route-casing', type:'line', source:'route', layout:lineLayout,
+      paint:{'line-color':color('--bg') || '#0b1220', 'line-width':6, 'line-opacity':.85}});
+    map.addLayer({id:'route-line', type:'line', source:'route', layout:lineLayout,
+      paint:{'line-color':color('--accent'), 'line-width':3.5}});
+    map.addLayer({id:'route-ends', type:'circle', source:'route-ends', paint:{
+      'circle-radius':6.5, 'circle-stroke-width':2.5, 'circle-stroke-color':color('--bg') || '#0b1220',
+      'circle-color':['match', ['get', 'end'], 'start', color('--green'), color('--red')],
+    }});
   }
 
-  function zoomActivityMap(change, clientX, clientY) {
-    const state = activityMapState;
-    if (!state) return;
-    const nextZoom = Math.max(ACTIVITY_MAP_MIN_ZOOM,
-      Math.min(ACTIVITY_MAP_MAX_ZOOM, state.zoom + change));
-    if (nextZoom === state.zoom) return;
-    const rect = state.element.getBoundingClientRect();
-    const anchorX = Number.isFinite(clientX) ? clientX - rect.left : rect.width / 2;
-    const anchorY = Number.isFinite(clientY) ? clientY - rect.top : rect.height / 2;
-    const scale = 2 ** (nextZoom - state.zoom);
-    state.centerX = (state.centerX + anchorX - rect.width / 2) * scale - anchorX + rect.width / 2;
-    state.centerY = (state.centerY + anchorY - rect.height / 2) * scale - anchorY + rect.height / 2;
-    state.zoom = nextZoom;
-    scheduleActivityMapRender();
-  }
-
-  function initializeActivityMap(route) {
+  async function initializeActivityMap(route) {
     const element = document.querySelector('#activity-detail-content .ad-route');
     const cleanRoute = normalizedActivityRoute(route);
     if (!element || cleanRoute.length < 2) return;
-    const state = {element, route:cleanRoute, zoom:ACTIVITY_MAP_MIN_ZOOM, centerX:0, centerY:0,
-      pointers:new Map(), dragStart:null, pinchDistance:0, renderFrame:0, resizeObserver:null};
+    const state = {element, route:cleanRoute, map:null};
     activityMapState = state;
-    element.addEventListener('wheel', event => {
-      event.preventDefault();
-      zoomActivityMap(event.deltaY < 0 ? 1 : -1, event.clientX, event.clientY);
-    }, {passive:false});
-    element.addEventListener('dblclick', event => {
-      if (event.target.closest('button,a')) return;
-      event.preventDefault();
-      zoomActivityMap(1, event.clientX, event.clientY);
+    let maplibregl;
+    try {
+      maplibregl = await loadMaplibre();
+    } catch (error) {
+      if (activityMapState === state) element.innerHTML = `<div class="ad-map-empty">${escapeHtml(error.message)}</div>`;
+      return;
+    }
+    if (activityMapState !== state || !element.isConnected) return;
+    const map = new maplibregl.Map({
+      container:element.querySelector('.ad-map-canvas'),
+      style:activityMapStyleUrl(),
+      bounds:activityRouteBounds(cleanRoute),
+      fitBoundsOptions:{padding:36, maxZoom:16},
+      attributionControl:false,
+      dragRotate:false,
+      pitchWithRotate:false,
+      cooperativeGestures:false,
     });
-    element.addEventListener('pointerdown', event => {
-      if (event.target.closest('button,a')) return;
-      element.setPointerCapture(event.pointerId);
-      state.pointers.set(event.pointerId, {x:event.clientX, y:event.clientY});
-      if (state.pointers.size === 1) {
-        state.dragStart = {id:event.pointerId, x:event.clientX, y:event.clientY,
-          centerX:state.centerX, centerY:state.centerY};
-        element.classList.add('is-dragging');
-      } else if (state.pointers.size === 2) {
-        const [first, second] = [...state.pointers.values()];
-        state.pinchDistance = Math.hypot(second.x - first.x, second.y - first.y);
-        state.dragStart = null;
-      }
+    map.touchZoomRotate.disableRotation();
+    state.map = map;
+    setActivityMapInteractive(false);
+    element.addEventListener('click', event => {
+      if (!element.classList.contains('is-expanded') && !event.target.closest('button,a')) toggleActivityMapExpanded();
     });
-    element.addEventListener('pointermove', event => {
-      if (!state.pointers.has(event.pointerId)) return;
-      state.pointers.set(event.pointerId, {x:event.clientX, y:event.clientY});
-      if (state.pointers.size === 1 && state.dragStart?.id === event.pointerId) {
-        state.centerX = state.dragStart.centerX - (event.clientX - state.dragStart.x);
-        state.centerY = state.dragStart.centerY - (event.clientY - state.dragStart.y);
-        scheduleActivityMapRender();
-      } else if (state.pointers.size === 2) {
-        const [first, second] = [...state.pointers.values()];
-        const distance = Math.hypot(second.x - first.x, second.y - first.y);
-        const midpointX = (first.x + second.x) / 2;
-        const midpointY = (first.y + second.y) / 2;
-        if (distance > state.pinchDistance * 1.2) {
-          zoomActivityMap(1, midpointX, midpointY);
-          state.pinchDistance = distance;
-        } else if (distance < state.pinchDistance * .8) {
-          zoomActivityMap(-1, midpointX, midpointY);
-          state.pinchDistance = distance;
-        }
-      }
+    map.on('load', () => {
+      // Svenska ortnamn där OpenStreetMap har dem.
+      map.getStyle().layers.filter(layer => layer.type === 'symbol' && layer.layout?.['text-field'])
+        .forEach(layer => map.setLayoutProperty(layer.id, 'text-field',
+          ['coalesce', ['get', 'name:sv'], ['get', 'name'], ['get', 'name:latin']]));
+      addActivityRouteLayers(map, cleanRoute);
     });
-    const endPointer = event => {
-      state.pointers.delete(event.pointerId);
-      if (state.pointers.size === 1) {
-        const [id, point] = [...state.pointers.entries()][0];
-        state.dragStart = {id, x:point.x, y:point.y, centerX:state.centerX, centerY:state.centerY};
-      } else if (!state.pointers.size) {
-        state.dragStart = null;
-        element.classList.remove('is-dragging');
-      }
-    };
-    element.addEventListener('pointerup', endPointer);
-    element.addEventListener('pointercancel', endPointer);
-    state.resizeObserver = new ResizeObserver(scheduleActivityMapRender);
-    state.resizeObserver.observe(element);
-    fitActivityMapToRoute();
+    map.on('error', event => console.warn('Kartan:', event?.error?.message || event));
+  }
+
+  // Den lilla kartan är en bild av rutten: ingen zoom eller panorering, så att
+  // sidan kan scrollas förbi den. I den stora vyn går allt att använda.
+  function setActivityMapInteractive(on) {
+    const map = activityMapState?.map;
+    if (!map) return;
+    ['scrollZoom', 'dragPan', 'doubleClickZoom', 'touchZoomRotate', 'keyboard', 'boxZoom']
+      .forEach(handler => on ? map[handler].enable() : map[handler].disable());
+    if (on) map.touchZoomRotate.disableRotation();
   }
 
   function toggleActivityMapExpanded(forceClose = false) {
@@ -6059,39 +6048,87 @@ document.addEventListener('keydown', event => {
     document.body.classList.toggle('activity-map-open', expanded);
     const button = state.element.querySelector('.ad-map-expand');
     if (button) {
-      button.setAttribute('aria-label', expanded ? 'Stäng stor karta' : 'Öppna stor karta');
-      button.querySelector('span').textContent = expanded ? 'Stäng karta' : 'Öppna karta';
+      button.setAttribute('aria-label', expanded ? appText('Stäng stor karta') : appText('Öppna stor karta'));
+      button.querySelector('span').textContent = expanded ? appText('Stäng karta') : appText('Öppna karta');
       button.querySelector('b').textContent = expanded ? '×' : '↗';
     }
-    requestAnimationFrame(scheduleActivityMapRender);
+    setActivityMapInteractive(expanded);
+    requestAnimationFrame(() => { state.map?.resize(); fitActivityMapToRoute(false); });
     return expanded;
   }
 
   function destroyActivityMap() {
-    if (activityMapState?.resizeObserver) activityMapState.resizeObserver.disconnect();
-    if (activityMapState?.renderFrame) cancelAnimationFrame(activityMapState.renderFrame);
+    activityMapState?.map?.remove();
     activityMapState = null;
     document.body.classList.remove('activity-map-open');
+  }
+
+  // Graferna ska visa förloppet, inte varje sekunds brus. Pauser (glapp i
+  // mätserien) kläms ihop så att de inte blir raka streck, sedan glidande
+  // medel över tid två gånger (tempo via fart, så att stopp inte drar iväg
+  // kurvan), högst ~120 punkter och en mjuk kurva mellan dem.
+  const ACTIVITY_SMOOTH_SECONDS = {pace:60, heartRate:30, power:60, elevation:30};
+  const ACTIVITY_PAUSE_GAP = 20;
+
+  function activityBoxSmooth(times, values, windowSec) {
+    const out = [];
+    let from = 0, to = 0, sum = 0;
+    for (let i = 0; i < values.length; i += 1) {
+      while (to < values.length && times[to] <= times[i] + windowSec / 2) { sum += values[to]; to += 1; }
+      while (times[from] < times[i] - windowSec / 2) { sum -= values[from]; from += 1; }
+      out.push(sum / Math.max(1, to - from));
+    }
+    return out;
+  }
+
+  function smoothActivitySeries(data, key) {
+    const times = [];
+    let moving = 0;
+    data.forEach((point, index) => {
+      if (index) moving += Math.min(Number(point.elapsed) - Number(data[index - 1].elapsed), ACTIVITY_PAUSE_GAP);
+      times.push(moving);
+    });
+    const windowSec = Math.max(ACTIVITY_SMOOTH_SECONDS[key] || 30, moving * .02);
+    const raw = data.map(point => key === 'pace' ? 1000 / Number(point.pace) : Number(point[key]));
+    const mean = activityBoxSmooth(times, activityBoxSmooth(times, raw, windowSec), windowSec);
+    const smoothed = mean.map((value, index) => ({elapsed:times[index], [key]: key === 'pace' ? 1000 / value : value}));
+    const target = 120;
+    if (smoothed.length <= target) return smoothed;
+    const step = (smoothed.length - 1) / (target - 1);
+    return Array.from({length:target}, (_, index) => smoothed[Math.round(index * step)]);
+  }
+
+  // Catmull–Rom som kubiska Bézier; kontrollpunkterna kläms i y så att kurvan
+  // inte skjuter över eller under det som faktiskt mättes.
+  function smoothActivityPath(points) {
+    if (points.length < 3) return points.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
+    let path = `M${points[0][0].toFixed(1)} ${points[0][1].toFixed(1)}`;
+    for (let i = 0; i < points.length - 1; i += 1) {
+      const p0 = points[i - 1] || points[i], p1 = points[i], p2 = points[i + 1], p3 = points[i + 2] || p2;
+      const lo = Math.min(p1[1], p2[1]), hi = Math.max(p1[1], p2[1]);
+      const c1 = [p1[0] + (p2[0] - p0[0]) / 6, Math.min(hi, Math.max(lo, p1[1] + (p2[1] - p0[1]) / 6))];
+      const c2 = [p2[0] - (p3[0] - p1[0]) / 6, Math.min(hi, Math.max(lo, p2[1] - (p3[1] - p1[1]) / 6))];
+      path += ` C${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
+    }
+    return path;
   }
 
   function activityChartSvg(series, key, color, formatter, invert = false) {
     let data = (series || []).filter(point => point.elapsed != null && point[key] != null
       && Number.isFinite(Number(point[key])));
     if (key === 'pace') data = data.filter(point => point.pace >= 120 && point.pace <= 1200);
-    if (data.length < 2) return '<div class="ad-chart-empty">Ingen mätserie registrerad.</div>';
-    if (data.length > 500) {
-      const step = Math.ceil(data.length / 500);
-      const last = data.at(-1);
-      data = data.filter((_, index) => index % step === 0);
-      if (data.at(-1) !== last) data.push(last);
-    }
+    if (data.length < 2) return appMarkup('<div class="ad-chart-empty">Ingen mätserie registrerad.</div>');
+    data = smoothActivitySeries(data, key);
     const W = 560, H = 190, left = 42, right = 12, top = 15, bottom = 25;
     const sorted = data.map(point => Number(point[key])).sort((a, b) => a - b);
-    let lo = sorted[Math.floor((sorted.length - 1) * .03)];
-    let hi = sorted[Math.ceil((sorted.length - 1) * .97)];
-    if (lo === hi) { lo -= 1; hi += 1; }
-    const margin = Math.max((hi - lo) * .08, .5);
+    let lo = sorted[Math.floor((sorted.length - 1) * .02)];
+    let hi = sorted[Math.ceil((sorted.length - 1) * .98)];
+    // Minsta spann per mått, så att små svängningar inte fyller hela höjden.
+    const minSpan = {pace:90, heartRate:40, power:150, elevation:30}[key] || 1;
+    if (hi - lo < minSpan) { const mid = (hi + lo) / 2; lo = mid - minSpan / 2; hi = mid + minSpan / 2; }
+    const margin = (hi - lo) * .08;
     lo -= margin; hi += margin;
+    if (key !== 'elevation') lo = Math.max(0, lo);
     const t0 = data[0].elapsed, t1 = data.at(-1).elapsed;
     const x = elapsed => left + ((elapsed - t0) / Math.max(1, t1 - t0)) * (W - left - right);
     const y = value => {
@@ -6099,7 +6136,7 @@ document.addEventListener('keydown', event => {
       return top + (invert ? ratio : 1 - ratio) * (H - top - bottom);
     };
     const points = data.map(point => [x(point.elapsed), y(Number(point[key]))]);
-    const line = points.map((point, index) => `${index ? 'L' : 'M'}${point[0].toFixed(1)} ${point[1].toFixed(1)}`).join(' ');
+    const line = smoothActivityPath(points);
     const area = `${line} L${points.at(-1)[0].toFixed(1)} ${H-bottom} L${points[0][0].toFixed(1)} ${H-bottom} Z`;
     const gradient = `ad-grad-${key}`;
     const topValue = invert ? lo : hi, bottomValue = invert ? hi : lo;
@@ -6120,21 +6157,160 @@ document.addEventListener('keydown', event => {
       <div class="ad-chart">${activityChartSvg(series, key, color, formatter, invert)}</div></section>`;
   }
 
+  // Ett grafkort med flikar i stället för fyra kort. Flikar utan mätserie
+  // visas inte; den första med data är vald.
+  function activityChartTabs(series) {
+    const charts = [
+      {key:'pace', label:'Tempo', sub:appText('Minuter per kilometer'), color:'var(--accent)', format:value => formatActivityPace(value), invert:true},
+      {key:'heartRate', label:appText('Puls'), sub:appText('Slag per minut'), color:'var(--red)', format:value => String(Math.round(value))},
+      {key:'elevation', label:appText('Höjd'), sub:appText('Meter över havet'), color:'var(--stage-rem)', format:value => String(Math.round(value))},
+      {key:'power', label:appText('Effekt'), sub:'Watt', color:'var(--amber)', format:value => String(Math.round(value))},
+    ].map(chart => ({...chart, svg:activityChartSvg(series, chart.key, chart.color, chart.format, chart.invert)}))
+      .filter(chart => !chart.svg.includes('ad-chart-empty'));
+    if (!charts.length) return '';
+    const tabs = charts.map((chart, index) => `<button type="button" role="tab" data-action="activity-chart-tab" data-chart="${chart.key}"
+        aria-selected="${index === 0}" style="--tab-color:${chart.color}">${escapeHtml(chart.label)}</button>`).join('');
+    const panels = charts.map((chart, index) => `<div class="ad-chart" role="tabpanel" data-chart-panel="${chart.key}"
+        data-sub="${escapeHtml(chart.sub)}"${index ? ' hidden' : ''}>${chart.svg}</div>`).join('');
+    return appMarkup`<section class="ad-card ad-chart-tabs-card"><div class="ad-card-head"><div><span class="ad-card-title">Grafer</span>
+        <span class="ad-card-sub" id="activity-chart-sub">${escapeHtml(charts[0].sub)}</span></div></div>
+      <div class="ad-chart-tabs" role="tablist" aria-label="Välj graf">${tabs}</div>${panels}</section>`;
+  }
+
+  // ─── VÄDER ───
+  // Klockoberoende: Open-Meteo för passets timme (mitt i passet) och plats.
+  // Platsen är passets startpunkt om GPS finns, annars hemorten som servern
+  // använder för vädret (/api/weather/current). Inomhuspass får inget kort.
+  const WMO_WEATHER = [
+    [[0], appText('Klart'), '☀️'], [[1], appText('Mestadels klart'), '🌤️'], [[2], appText('Växlande molnighet'), '⛅'], [[3], 'Mulet', '☁️'],
+    [[45, 48], appText('Dimma'), '🌫️'], [[51, 53, 55, 56, 57], 'Duggregn', '🌦️'], [[61, 80], appText('Lätt regn'), '🌦️'],
+    [[63, 65, 81, 82], appText('Regn'), '🌧️'], [[66, 67], appText('Underkylt regn'), '🌨️'], [[71, 73, 75, 77, 85, 86], appText('Snö'), '❄️'],
+    [[95, 96, 99], appText('Åska'), '⛈️'],
+  ];
+  const WIND_POINTS = ['N','NNO','NO','ONO','O','OSO','SO','SSO','S','SSV','SV','VSV','V','VNV','NV','NNV'];
+  const activityWeatherCache = new Map();
+  let homeWeatherPlace = null;
+
+  function isIndoorActivity(activity) {
+    return /treadmill|indoor|virtual|pool|strength|fitness|yoga/i.test(String(activity?.type || ''));
+  }
+
+  function activityWeatherPlaceholder(activity) {
+    if (isIndoorActivity(activity) || !activity.date) return '';
+    return appMarkup`<section class="ad-card ad-weather-card is-loading" id="activity-weather" aria-live="polite">
+      <div class="ad-card-head"><div><span class="ad-card-title">Väder</span><span class="ad-card-sub">Hämtar vädret under passet…</span></div></div></section>`;
+  }
+
+  async function activityWeatherPlace(activity) {
+    const start = normalizedActivityRoute(activity.route)[0];
+    if (start) return {lat:start.lat, lon:start.lon, label:appText('Vid starten')};
+    if (!homeWeatherPlace) {
+      const response = await fetch('/api/weather/current');
+      const payload = await response.json().catch(() => ({}));
+      if (!Number.isFinite(payload.latitude) || !Number.isFinite(payload.longitude)) throw new Error(appText('Ingen plats för vädret.'));
+      homeWeatherPlace = {lat:payload.latitude, lon:payload.longitude, label:payload.location ? `Hemorten · ${payload.location}` : appText('Hemorten')};
+    }
+    return homeWeatherPlace;
+  }
+
+  async function fetchActivityWeather(activity) {
+    const o = activity.overview || {};
+    const start = new Date(String(activity.date).replace(' ', 'T'));
+    if (Number.isNaN(start.getTime())) throw new Error('Passet saknar starttid.');
+    const seconds = Number(o.elapsedDuration || o.duration || o.movingDuration || 0);
+    const middle = new Date(start.getTime() + seconds * 500);
+    middle.setMinutes(middle.getMinutes() >= 30 ? 60 : 0, 0, 0);
+    const pad = value => String(value).padStart(2, '0');
+    const day = `${middle.getFullYear()}-${pad(middle.getMonth() + 1)}-${pad(middle.getDate())}`;
+    const hour = `${day}T${pad(middle.getHours())}:00`;
+    const place = await activityWeatherPlace(activity);
+    const key = `${place.lat.toFixed(2)},${place.lon.toFixed(2)},${hour}`;
+    if (!activityWeatherCache.has(key)) {
+      // Prognos-API:t täcker de senaste ~3 månaderna, arkivet allt äldre.
+      const recent = Date.now() - middle.getTime() < 80 * 86400000;
+      const host = recent ? 'https://api.open-meteo.com/v1/forecast' : 'https://archive-api.open-meteo.com/v1/archive';
+      const params = new URLSearchParams({
+        latitude:place.lat.toFixed(3), longitude:place.lon.toFixed(3), timezone:'auto', wind_speed_unit:'ms',
+        start_date:day, end_date:day,
+        hourly:'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation',
+      });
+      activityWeatherCache.set(key, fetch(`${host}?${params}`).then(async response => {
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || payload.error) throw new Error(payload.reason || appText('Vädret kunde inte hämtas.'));
+        const hourly = payload.hourly || {};
+        const index = (hourly.time || []).indexOf(hour);
+        if (index < 0) throw new Error(appText('Inget väder för passets timme.'));
+        return Object.fromEntries(Object.entries(hourly).map(([name, values]) => [name, values[index]]));
+      }).catch(error => { activityWeatherCache.delete(key); throw error; }));
+    }
+    return {place, hour, weather:await activityWeatherCache.get(key)};
+  }
+
+  function renderActivityWeather({place, hour, weather}) {
+    const code = WMO_WEATHER.find(([codes]) => codes.includes(weather.weather_code));
+    const round = value => value == null ? null : Math.round(value);
+    const tenth = value => value == null ? null : (Math.round(value * 10) / 10).toLocaleString('sv-SE');
+    const fromIndex = weather.wind_direction_10m == null ? -1 : Math.round(weather.wind_direction_10m / 22.5) % 16;
+    const arrow = fromIndex >= 0
+      ? `<span class="ad-wind-arrow" style="transform:rotate(${weather.wind_direction_10m + 180}deg)" aria-hidden="true">↑</span>` : '';
+    const stats = [
+      weather.apparent_temperature != null ? [appText('Känns som'), `${round(weather.apparent_temperature)}°`] : null,
+      weather.wind_speed_10m != null ? [appText('Vind'), `${arrow}${tenth(weather.wind_speed_10m)} m/s${fromIndex >= 0 ? ` <small>${WIND_POINTS[fromIndex]}</small>` : ''}`] : null,
+      weather.wind_gusts_10m != null ? ['Byar', `${tenth(weather.wind_gusts_10m)} m/s`] : null,
+      weather.relative_humidity_2m != null ? [appText('Luftfuktighet'), `${round(weather.relative_humidity_2m)} %`] : null,
+      weather.precipitation ? [appText('Nederbörd'), `${tenth(weather.precipitation)} mm`] : null,
+    ].filter(Boolean);
+    return appMarkup`<div class="ad-card-head"><div><span class="ad-card-title">Väder</span>
+        <span class="ad-card-sub">${escapeHtml(place.label)} · kl. ${escapeHtml(hour.slice(11, 16))} · Open-Meteo</span></div></div>
+      <div class="ad-weather-main">
+        <span class="ad-weather-icon" aria-hidden="true">${code ? code[2] : '🌡️'}</span>
+        <div><strong>${weather.temperature_2m != null ? `${round(weather.temperature_2m)}°` : '–'}</strong><span>${escapeHtml(code ? code[1] : appText('Väder'))}</span></div>
+      </div>
+      ${stats.length ? `<div class="ad-weather-stats">${stats.map(([name, value]) =>
+        `<div><span>${escapeHtml(name)}</span><strong>${value}</strong></div>`).join('')}</div>` : ''}`;
+  }
+
+  async function loadActivityWeather(activity, requestNumber) {
+    const target = document.getElementById('activity-weather');
+    if (!target) return;
+    try {
+      const result = await fetchActivityWeather(activity);
+      if (requestNumber !== activityDetailRequest || !target.isConnected) return;
+      target.classList.remove('is-loading');
+      target.innerHTML = renderActivityWeather(result);
+    } catch (error) {
+      if (requestNumber !== activityDetailRequest || !target.isConnected) return;
+      console.warn(appText('Vädret:'), error.message);
+      target.remove();
+    }
+  }
+
+  function selectActivityChart(key) {
+    const card = document.querySelector('#activity-detail-content .ad-chart-tabs-card');
+    if (!card) return;
+    card.querySelectorAll('[data-action="activity-chart-tab"]').forEach(tab =>
+      tab.setAttribute('aria-selected', String(tab.dataset.chart === key)));
+    card.querySelectorAll('[data-chart-panel]').forEach(panel => {
+      panel.hidden = panel.dataset.chartPanel !== key;
+      if (!panel.hidden) document.getElementById('activity-chart-sub').textContent = panel.dataset.sub;
+    });
+  }
+
   function activityZones(title, unit, zones, colors) {
     const total = (zones || []).reduce((sum, zone) => sum + Number(zone.seconds || 0), 0);
     const rows = (zones || []).map((zone, index) => {
       const pct = total ? zone.seconds / total * 100 : 0;
-      const boundary = zone.low != null ? ` · från ${Math.round(zone.low)} ${unit}` : '';
+      const boundary = zone.low != null ? appText` · från ${Math.round(zone.low)} ${unit}` : '';
       return `<div class="ad-zone-row"><span class="ad-zone-name">Z${zone.zone}${escapeHtml(boundary)}</span>
         <div class="ad-zone-track"><div class="ad-zone-fill" style="width:${pct.toFixed(1)}%;background:${colors[index] || colors.at(-1)}"></div></div>
         <span class="ad-zone-time">${formatActivityDuration(zone.seconds)}</span></div>`;
     }).join('');
-    return `<section class="ad-card"><div class="ad-card-head"><div><span class="ad-card-title">${escapeHtml(title)}</span><span class="ad-card-sub">Tid i zon · ${formatActivityDuration(total)}</span></div></div>
-      <div class="ad-zone-list">${rows || '<div class="ad-chart-empty" style="height:90px">Inga zoner registrerade.</div>'}</div></section>`;
+    return appMarkup`<section class="ad-card"><div class="ad-card-head"><div><span class="ad-card-title">${escapeHtml(title)}</span><span class="ad-card-sub">Tid i zon · ${formatActivityDuration(total)}</span></div></div>
+      <div class="ad-zone-list">${rows || appMarkup('<div class="ad-chart-empty" style="height:90px">Inga zoner registrerade.</div>')}</div></section>`;
   }
 
   function activityLaps(laps) {
-    if (!laps?.length) return '<div class="ad-chart-empty" style="height:110px">Inga varv registrerades.</div>';
+    if (!laps?.length) return appMarkup('<div class="ad-chart-empty" style="height:110px">Inga varv registrerades.</div>');
     const rows = laps.map(lap => `<tr>
       <td>${escapeHtml(String(lap.index))}${lap.type ? ` <small>${escapeHtml(lap.type)}</small>` : ''}</td>
       <td>${lap.distance != null ? (lap.distance / 1000).toFixed(2) : '–'} km</td>
@@ -6142,31 +6318,25 @@ document.addEventListener('keydown', event => {
       <td>${lap.averageHR ?? '–'}</td><td>${lap.averagePower ?? '–'}</td>
       <td>${lap.elevationGain != null ? '+' + Math.round(lap.elevationGain) : '–'}</td>
     </tr>`).join('');
-    return `<div class="ad-table-wrap"><table class="ad-laps"><thead><tr><th>Varv</th><th>Distans</th><th>Tid</th><th>Tempo</th><th>Puls</th><th>Watt</th><th>Höjd</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    return appMarkup`<div class="ad-table-wrap"><table class="ad-laps"><thead><tr><th>Varv</th><th>Distans</th><th>Tid</th><th>Tempo</th><th>Puls</th><th>Watt</th><th>Höjd</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }
 
   function activitySecondaryMetrics(activity) {
     const o = activity.overview || {};
     const items = [
-      ['Maxpuls', o.maxHR, ' bpm'], ['Maxeffekt', o.maxPower, ' W'],
-      ['Kadens', o.averageCadence, ' spm'], ['Maxkadens', o.maxCadence, ' spm'],
-      ['Kalorier', o.calories, ' kcal'], ['Träningsbelastning', o.trainingLoad, ''],
-      ['VO₂ max', o.vo2max, ''], ['Steglängd', o.strideLength, ' cm'],
-      ['Markkontakttid', o.groundContactTime, ' ms'], ['Vertikal rörelse', o.verticalOscillation, ' cm'],
-      ['Vertikal kvot', o.verticalRatio, ' %'], ['Andning', o.averageRespiration, ' /min'],
-      ['Body Battery', o.bodyBatteryImpact, ''], ['Steg', o.steps, ''],
-      ['Vätskeförlust', o.waterEstimated, ' ml'],
+      [appText('Förfluten tid'), o.elapsedDuration != null ? formatActivityDuration(o.elapsedDuration) : null, ''],
+      [appText('Höjd ner'), o.elevationLoss != null ? Math.round(o.elevationLoss) : null, ' m'],
+      [appText('Maxpuls'), o.maxHR, ' bpm'], [appText('Maxeffekt'), o.maxPower, ' W'],
+      [appText('Kadens'), o.averageCadence, ' spm'], [appText('Maxkadens'), o.maxCadence, ' spm'],
+      [appText('Kalorier'), o.calories, ' kcal'], [appText('Träningsbelastning'), o.trainyzeLoad ?? o.trainingLoad, ''],
+      ['VO₂ max', o.vo2max, ''], [appText('Steglängd'), o.strideLength, ' cm'],
+      [appText('Markkontakttid'), o.groundContactTime, ' ms'], [appText('Vertikal rörelse'), o.verticalOscillation, ' cm'],
+      [appText('Vertikal kvot'), o.verticalRatio, ' %'], [appText('Andning'), o.averageRespiration, ' /min'],
+      ['Body Battery', o.bodyBatteryImpact, ''], [appText('Steg'), o.steps, ''],
+      [appText('Vätskeförlust'), o.waterEstimated, ' ml'],
     ];
-    if (activity.weather) {
-      const weather = [
-        activity.weather.description,
-        activity.weather.temperature != null ? `${activity.weather.temperature} °C` : '',
-        activity.weather.windSpeed != null ? `${activity.weather.windSpeed} m/s ${activity.weather.windDirection || ''}` : '',
-      ].filter(Boolean).join(' · ');
-      if (weather) items.push(['Väder', weather, '']);
-    }
     if (activity.gear?.length) {
-      items.push(['Utrustning', activity.gear.map(item => item.name || item.model).filter(Boolean).join(', '), '']);
+      items.push([appText('Utrustning'), activity.gear.map(item => item.name || item.model).filter(Boolean).join(', '), '']);
     }
     return items.filter(([, value]) => value !== null && value !== undefined && value !== '')
       .map(([label, value, unit]) => `<div class="ad-secondary-item"><span>${escapeHtml(label)}</span><strong>${escapeHtml(String(value))}${escapeHtml(unit)}</strong></div>`).join('');
@@ -6174,16 +6344,6 @@ document.addEventListener('keydown', event => {
 
   function isStrengthActivity(activity) {
     return /strength|fitness|weight|gym/i.test(String(activity?.type || ''));
-  }
-
-  function activityAiOverviewPlaceholder() {
-    return `<section class="ad-ai-overview is-loading" id="activity-ai-overview" aria-live="polite">
-      <div class="ad-ai-mark" aria-hidden="true">✦</div>
-      <div class="ad-ai-body">
-        <div class="ad-ai-label">AI-översikt</div>
-        <div class="ad-ai-loading"><span></span><div><strong>Analyserar passet</strong><small>Tempo, puls, zoner, varv och planerat mål vägs samman…</small></div></div>
-      </div>
-    </section>`;
   }
 
   // ─── LÖPBANDETS FART ───
@@ -6200,27 +6360,34 @@ document.addEventListener('keydown', event => {
 
   function beltPaceText(value) {
     const kmh = parseBeltSpeed(value);
-    if (kmh === null) return 'klockans';
-    return Number.isNaN(kmh) ? 'ogiltig' : `${formatActivityPace(3600 / kmh)} /km`;
+    if (kmh === null) return appText('klockans');
+    return Number.isNaN(kmh) ? appText('ogiltig') : `${formatActivityPace(3600 / kmh)} /km`;
   }
 
   function activityTreadmillCard(activity) {
     if (!activity.treadmill || activity.source === 'strava' || !activity.laps?.length) return '';
     const saved = activity.laps.some(lap => lap.beltKmh);
+    // En rad per varv med ett eget fält, så att varje varv kan få sin egen fart.
     const rows = activity.laps.map((lap, position) => {
       const value = lap.beltKmh != null ? String(lap.beltKmh).replace('.', ',') : '';
-      const standing = (lap.distance ?? 0) < 50;
-      return `<tr${standing ? ' class="is-rest"' : ''}><td>${escapeHtml(String(lap.index))}${standing ? ' <small>vila</small>' : ''}</td><td>${formatActivityDuration(lap.duration)}</td>
-        <td>${lap.averageHR ?? '–'}</td>
-        <td>${standing ? '–' : `<input class="ad-belt-input" data-lap="${position}" type="text" inputmode="decimal" autocomplete="off" value="${escapeHtml(value)}" placeholder="km/h" aria-label="Bandets fart varv ${escapeHtml(String(lap.index))}">`}</td>
-        <td class="ad-belt-pace">${standing ? 'ståvila' : escapeHtml(beltPaceText(value))}</td></tr>`;
+      const lapNo = escapeHtml(String(lap.index));
+      const facts = [formatActivityDuration(lap.duration), lap.averageHR != null ? `${lap.averageHR} bpm` : ''].filter(Boolean).join(' · ');
+      if ((lap.distance ?? 0) < 50) {
+        return `<div class="ad-belt-row is-rest"><span class="ad-belt-lap"><b>${appText`Varv ${lapNo}`}</b><small>${escapeHtml(appText`Ståvila · ${facts}`)}</small></span></div>`;
+      }
+      return appMarkup`<div class="ad-belt-row">
+        <span class="ad-belt-lap"><b>Varv ${lapNo}</b><small>${facts}</small></span>
+        <label class="ad-belt-field"><input class="ad-belt-input" data-lap="${position}" type="text" inputmode="decimal" autocomplete="off"
+          value="${escapeHtml(value)}" placeholder="–" aria-label="${escapeHtml(appText`Bandets fart varv ${String(lap.index)}`)}"><span>km/h</span></label>
+        <span class="ad-belt-pace">${escapeHtml(beltPaceText(value))}</span>
+      </div>`;
     }).join('');
-    return `<section class="ad-feedback ad-belt${saved ? '' : ' is-missing'}" id="activity-belt">
-      <div class="ad-feedback-head"><div><span>LÖPBAND</span><h3>${saved ? 'Bandets fart' : 'Ange bandets fart'}</h3></div>
-        <small>${saved ? 'Passet bedöms på bandets fart, inte klockans.' : 'Klockan gissar tempot på band. Tills farten är angiven bedöms passet bara på puls.'}</small></div>
+    return appMarkup`<section class="ad-feedback ad-belt${saved ? '' : ' is-missing'}" id="activity-belt">
+      <div class="ad-feedback-head"><div><span>LÖPBAND</span><h3>${saved ? appText('Bandets fart') : appText('Ange bandets fart')}</h3></div>
+        <small>${saved ? appText('Passet bedöms på bandets fart, inte klockans.') : appText('Klockan gissar tempot på band. Tills farten är angiven bedöms passet bara på puls.')}</small></div>
       <div class="ad-belt-fill"><label><span>Samma fart på alla tomma varv</span><input id="activity-belt-all" type="text" inputmode="decimal" autocomplete="off" placeholder="t.ex. 15 eller 4:00"></label>
         <button type="button" class="ad-belt-fill-btn" data-action="fill-belt-speeds">Fyll i</button></div>
-      <div class="ad-table-wrap"><table class="ad-laps ad-belt-table"><thead><tr><th>Varv</th><th>Tid</th><th>Puls</th><th>km/h</th><th>Tempo</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="ad-belt-list">${rows}</div>
       <div class="ad-feedback-save"><small id="activity-belt-status">Lämna tomt för varv där klockans värde duger, t.ex. joggvila.</small><button type="button" data-action="save-belt-speeds">Spara fart</button></div>
     </section>`;
   }
@@ -6234,12 +6401,12 @@ document.addEventListener('keydown', event => {
   }
 
   function updateBeltPace(input) {
-    const cell = input.closest('tr')?.querySelector('.ad-belt-pace');
+    const cell = input.closest('.ad-belt-row')?.querySelector('.ad-belt-pace');
     if (cell) cell.textContent = beltPaceText(input.value);
   }
 
   async function saveBeltSpeeds() {
-    if (!activeActivityAi || activeActivityAi.source !== 'garmin') return;
+    if (!activeActivity || activeActivity.source !== 'garmin') return;
     const card = document.getElementById('activity-belt');
     const button = card?.querySelector('[data-action="save-belt-speeds"]');
     const status = document.getElementById('activity-belt-status');
@@ -6248,169 +6415,31 @@ document.addEventListener('keydown', event => {
       const value = input.value.trim();
       if (!value) continue;
       if (Number.isNaN(parseBeltSpeed(value))) {
-        if (status) status.textContent = `Varv ${Number(input.dataset.lap) + 1}: skriv km/h (15,1) eller tempo (4:00).`;
+        if (status) status.textContent = appText`Varv ${Number(input.dataset.lap) + 1}: skriv km/h (15,1) eller tempo (4:00).`;
         input.focus();
         return;
       }
       laps[input.dataset.lap] = value;
     }
-    const activityId = activeActivityAi.id;
-    if (button) { button.disabled = true; button.textContent = 'Sparar…'; }
+    const activityId = activeActivity.id;
+    if (button) { button.disabled = true; button.textContent = appText('Sparar…'); }
     try {
       const response = await fetch(`/api/activities/${activityId}/treadmill`, {
         method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({laps}),
       });
       const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || 'Kunde inte spara.');
+      if (!response.ok) throw new Error(result.error || appText('Kunde inte spara.'));
       await openActivityDetails(activityId, 'garmin');
       const headline = result.executions?.[0]?.headline;
       const after = document.getElementById('activity-belt-status');
       if (after) after.textContent = Object.keys(laps).length
-        ? `Sparat – passet är omräknat${headline ? `: ${headline}` : ''}.` : 'Bandets fart borttagen.';
+        ? appText`Sparat – passet är omräknat${headline ? `: ${headline}` : ''}.` : appText('Bandets fart borttagen.');
       loadPlan();
       loadAdaptivePlan();
     } catch (error) {
       if (status) status.textContent = error.message;
-      if (button) { button.disabled = false; button.textContent = 'Spara fart'; }
+      if (button) { button.disabled = false; button.textContent = appText('Spara fart'); }
     }
-  }
-
-  function activityFeedbackCard() {
-    const feelings = [['1','😣','Tungt'],['2','😕','Segt'],['3','😐','Okej'],['4','🙂','Bra'],['5','🔥','Toppen']];
-    return `<section class="ad-feedback" id="activity-feedback">
-      <div class="ad-feedback-head"><div><span>DIN PASSKÄNSLA</span><h3>Hur kändes passet?</h3></div><small>Hjälper framtida träningsbeslut</small></div>
-      <div class="ad-feeling-buttons" role="group" aria-label="Känsla efter passet">
-        ${feelings.map(([value,emoji,label]) => `<button type="button" data-action="set-activity-feeling" data-value="${value}" title="${label}"><b>${emoji}</b><span>${label}</span></button>`).join('')}
-      </div>
-      <div class="ad-feedback-fields">
-        <label><span>Ansträngning</span><select id="activity-feedback-effort"><option value="">Valfritt</option>${Array.from({length:10},(_,i)=>`<option value="${i+1}">${i+1}/10</option>`).join('')}</select></label>
-        <label><span>Mat före</span><select id="activity-feedback-meal"><option value="">Inte angivet</option><option value="none">Ingen</option><option value="light">Något litet</option><option value="normal">Normal måltid</option><option value="heavy">Stor måltid</option></select></label>
-        <label><span>Vätska</span><select id="activity-feedback-hydration"><option value="">Inte angivet</option><option value="low">För lite</option><option value="okay">Okej</option><option value="good">Bra</option></select></label>
-      </div>
-      <label class="ad-feedback-notes"><span>Övriga anteckningar</span><textarea id="activity-feedback-notes" rows="2" maxlength="1500" placeholder="Ont någonstans, magen, energi eller annat…"></textarea></label>
-      <div class="ad-feedback-save"><small id="activity-feedback-status">Tar bara några sekunder.</small><button type="button" data-action="save-activity-feedback">Spara</button></div>
-    </section>`;
-  }
-
-  function setActivityFeeling(value) {
-    const card = document.getElementById('activity-feedback');
-    if (!card) return;
-    card.dataset.feeling = String(value);
-    card.querySelectorAll('[data-action="set-activity-feeling"]').forEach(button => {
-      button.classList.toggle('is-selected', Number(button.dataset.value) === Number(value));
-    });
-  }
-
-  function renderActivityFeedback(feedback) {
-    setActivityFeeling(feedback?.feeling || '');
-    const values = {
-      'activity-feedback-effort': feedback?.effort,
-      'activity-feedback-meal': feedback?.meal_before,
-      'activity-feedback-hydration': feedback?.hydration,
-      'activity-feedback-notes': feedback?.notes,
-    };
-    Object.entries(values).forEach(([id, value]) => {
-      const field = document.getElementById(id); if (field) field.value = value ?? '';
-    });
-    if (feedback && Object.values(feedback).some(value => value !== null && value !== '')) {
-      const status = document.getElementById('activity-feedback-status');
-      if (status) status.textContent = 'Sparat för det här passet.';
-    }
-  }
-
-  async function loadActivityFeedback(activityId, source, requestNumber) {
-    try {
-      const response = await fetch(`/api/activities/${activityId}/feedback?source=${encodeURIComponent(source)}`);
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.error || 'Kunde inte ladda passkänslan.');
-      if (requestNumber === activityDetailRequest) renderActivityFeedback(payload.feedback || {});
-    } catch (error) {
-      const status = document.getElementById('activity-feedback-status');
-      if (status && requestNumber === activityDetailRequest) status.textContent = error.message;
-    }
-  }
-
-  async function saveActivityFeedback() {
-    if (!activeActivityAi) return;
-    const card = document.getElementById('activity-feedback');
-    const button = card?.querySelector('[data-action="save-activity-feedback"]');
-    const status = document.getElementById('activity-feedback-status');
-    const numeric = id => document.getElementById(id)?.value ? Number(document.getElementById(id).value) : null;
-    const payload = {
-      feeling: card?.dataset.feeling ? Number(card.dataset.feeling) : null,
-      effort: numeric('activity-feedback-effort'),
-      meal_before: document.getElementById('activity-feedback-meal')?.value || null,
-      hydration: document.getElementById('activity-feedback-hydration')?.value || null,
-      notes: document.getElementById('activity-feedback-notes')?.value.trim() || '',
-    };
-    if (button) { button.disabled = true; button.textContent = 'Sparar…'; }
-    try {
-      const response = await fetch(`/api/activities/${activeActivityAi.id}/feedback?source=${encodeURIComponent(activeActivityAi.source)}`, {
-        method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload),
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || 'Kunde inte spara.');
-      renderActivityFeedback(result.feedback);
-      if (status) status.textContent = 'Sparat – används i framtida beslut.';
-      loadAdaptivePlan();
-    } catch (error) {
-      if (status) status.textContent = error.message;
-    } finally {
-      if (button) { button.disabled = false; button.textContent = 'Spara'; }
-    }
-  }
-
-  function renderActivityAiOverview(overview) {
-    const highlights = Array.isArray(overview?.highlights)
-      ? overview.highlights.filter(Boolean).slice(0, 4) : [];
-    return `<div class="ad-ai-label">AI-översikt <span>✦ Coachens analys</span></div>
-      <h3>${escapeHtml(overview?.headline || 'Passet är analyserat')}</h3>
-      <p class="ad-ai-summary">${escapeHtml(overview?.summary || '')}</p>
-      ${highlights.length ? `<ul class="ad-ai-highlights">${highlights.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>` : ''}
-      ${overview?.nextStep ? `<div class="ad-ai-next"><span>Nästa liknande pass</span><strong>${escapeHtml(overview.nextStep)}</strong></div>` : ''}`;
-  }
-
-  function renderActivityAiError(message) {
-    return `<div class="ad-ai-label">AI-översikt</div><h3>Analysen kunde inte skapas</h3>
-      <p class="ad-ai-summary">${escapeHtml(message || 'Försök igen om en liten stund.')}</p>
-      <button type="button" class="ad-ai-retry" data-action="retry-activity-ai">Försök igen</button>`;
-  }
-
-  // Vakten nedan på requestNumber stoppar bara renderingen, inte anropet, så
-  // två snabba öppningar av samma pass sköt iväg två LLM-anrop som båda drog
-  // kvot. Håll reda på vad som redan är i luften.
-  const activityAiInFlight = new Set();
-
-  async function loadActivityAiOverview(activityId, source, requestNumber) {
-    const target = document.getElementById('activity-ai-overview');
-    if (!target) return;
-    const inFlightKey = `${source}:${activityId}`;
-    if (activityAiInFlight.has(inFlightKey)) return;
-    activityAiInFlight.add(inFlightKey);
-    target.className = 'ad-ai-overview is-loading';
-    target.innerHTML = `<div class="ad-ai-mark" aria-hidden="true">✦</div><div class="ad-ai-body">
-      <div class="ad-ai-label">AI-översikt</div><div class="ad-ai-loading"><span></span><div><strong>Analyserar passet</strong><small>Första analysen av ett äldre pass kan ta några sekunder…</small></div></div></div>`;
-    try {
-      const response = await fetch(`/api/activities/${activityId}/ai-overview?source=${encodeURIComponent(source)}`, {method:'POST'});
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.error || 'AI-tjänsten kunde inte nås.');
-      if (requestNumber !== activityDetailRequest || !target.isConnected) return;
-      const tone = ['good', 'mixed', 'warning', 'neutral'].includes(payload.overview?.tone)
-        ? payload.overview.tone : 'neutral';
-      target.className = `ad-ai-overview tone-${tone}`;
-      target.innerHTML = `<div class="ad-ai-mark" aria-hidden="true">✦</div><div class="ad-ai-body">${renderActivityAiOverview(payload.overview)}</div>`;
-    } catch (error) {
-      if (requestNumber !== activityDetailRequest || !target.isConnected) return;
-      target.className = 'ad-ai-overview has-error';
-      target.innerHTML = `<div class="ad-ai-mark" aria-hidden="true">!</div><div class="ad-ai-body">${renderActivityAiError(error.message)}</div>`;
-    } finally {
-      activityAiInFlight.delete(inFlightKey);
-    }
-  }
-
-  function retryActivityAiOverview() {
-    if (!activeActivityAi) return;
-    loadActivityAiOverview(activeActivityAi.id, activeActivityAi.source, activityDetailRequest);
   }
 
   function activityStrengthWorkout(activity) {
@@ -6429,7 +6458,7 @@ document.addEventListener('keydown', event => {
       rows = activeSets.map((set, index) => {
         const next = garminSets[garminSets.indexOf(set) + 1];
         const rawName = set.exercise || '';
-        const name = rawName ? rawName.replaceAll('_', ' ').toLowerCase() : `Arbetsset ${index + 1}`;
+        const name = rawName ? rawName.replaceAll('_', ' ').toLowerCase() : appText`Arbetsset ${index + 1}`;
         return `<tr><td><strong>${escapeHtml(name)}</strong></td>
           <td>1</td><td>${set.reps ?? '–'}</td><td>${set.weight != null ? `${set.weight} kg` : '–'}</td>
           <td>${formatActivityDuration(set.duration)}</td>
@@ -6437,16 +6466,16 @@ document.addEventListener('keydown', event => {
       }).join('');
     }
     const table = logged.length
-      ? `<table class="ad-strength-table"><thead><tr><th>Övning</th><th>Set</th><th>Reps</th><th>Vikt</th></tr></thead><tbody>${rows}</tbody></table>`
+      ? appMarkup`<table class="ad-strength-table"><thead><tr><th>Övning</th><th>Set</th><th>Reps</th><th>Vikt</th></tr></thead><tbody>${rows}</tbody></table>`
       : activeSets.length
-        ? `<table class="ad-strength-table"><thead><tr><th>Övning</th><th>Set</th><th>Reps</th><th>Vikt</th><th>Arbete</th><th>Vila</th></tr></thead><tbody>${rows}</tbody></table>`
-        : '<div class="ad-strength-empty">Inga övningar har loggats för det här passet.</div>';
+        ? appMarkup`<table class="ad-strength-table"><thead><tr><th>Övning</th><th>Set</th><th>Reps</th><th>Vikt</th><th>Arbete</th><th>Vila</th></tr></thead><tbody>${rows}</tbody></table>`
+        : appMarkup('<div class="ad-strength-empty">Inga övningar har loggats för det här passet.</div>');
     const sourceNote = logged.length
-      ? `${logged.length} loggade övningar${activeSets.length ? ` · Garmin registrerade ${activeSets.length} arbetsset och ${restSets.length} viloperioder` : ''}`
+      ? appText`${logged.length} loggade övningar${activeSets.length ? appText` · Garmin registrerade ${activeSets.length} arbetsset och ${restSets.length} viloperioder` : ''}`
       : activeSets.length && activeSets.every(set => !set.exercise && set.reps == null && set.weight == null)
-        ? 'Klockan registrerade setens tider, men inga övningsnamn, reps eller vikter.'
-        : 'Setdata från Garmin';
-    return `<section class="ad-card ad-strength-card"><div class="ad-card-head"><div><span class="ad-card-title">Övningar & set</span><span class="ad-card-sub">${escapeHtml(sourceNote)}</span></div></div>
+        ? appText('Klockan registrerade setens tider, men inga övningsnamn, reps eller vikter.')
+        : appText('Setdata från Garmin');
+    return appMarkup`<section class="ad-card ad-strength-card"><div class="ad-card-head"><div><span class="ad-card-title">Övningar & set</span><span class="ad-card-sub">${escapeHtml(sourceNote)}</span></div></div>
       <div class="ad-strength-table-wrap">${table}</div></section>`;
   }
 
@@ -6461,83 +6490,72 @@ document.addEventListener('keydown', event => {
       return sum + (Number(item.sets || 0) * (Number.isFinite(reps) ? reps : 0) * Number(item.weight || 0));
     }, 0);
     const primary = [
-      activityMetric('Tid', formatActivityDuration(o.duration || o.movingDuration)),
-      activityMetric('Övningar', exerciseCount || '–'),
-      activityMetric('Arbetsset', loggedSetCount || activeSets.length || '–'),
-      activityMetric('Volym', totalVolume ? Math.round(totalVolume).toLocaleString('sv-SE') : '–', totalVolume ? 'kg' : ''),
-      activityMetric('Snittpuls', o.averageHR ?? '–', 'bpm'),
-      activityMetric('Kalorier', o.calories ?? '–', 'kcal'),
+      activityMetric(appText('Tid'), formatActivityDuration(o.duration || o.movingDuration)),
+      activityMetric(appText('Övningar'), exerciseCount || '–'),
+      activityMetric(appText('Arbetsset'), loggedSetCount || activeSets.length || '–'),
+      activityMetric(appText('Volym'), totalVolume ? Math.round(totalVolume).toLocaleString(appLocale) : '–', totalVolume ? 'kg' : ''),
+      activityMetric(appText('Snittpuls'), o.averageHR ?? '–', 'bpm'),
+      activityMetric(appText('Kalorier'), o.calories ?? '–', 'kcal'),
     ].join('');
     const summaryRows = [
-      ['Förfluten tid', formatActivityDuration(o.elapsedDuration || o.duration)],
-      ['Aktiv tid', formatActivityDuration(o.movingDuration)],
-      ['Maxpuls', o.maxHR != null ? `${o.maxHR} bpm` : '–'],
-      ['Belastning', o.trainingLoad ?? '–'],
+      [appText('Förfluten tid'), formatActivityDuration(o.elapsedDuration || o.duration)],
+      [appText('Aktiv tid'), formatActivityDuration(o.movingDuration)],
+      [appText('Maxpuls'), o.maxHR != null ? `${o.maxHR} bpm` : '–'],
+      [appText('Belastning'), o.trainyzeLoad ?? o.trainingLoad ?? '–'],
       ['Body Battery', o.bodyBatteryImpact ?? '–'],
-      ['Enhet', activity.device || '–'],
+      [appText('Enhet'), activity.device || '–'],
     ].map(([label, value]) => `<div class="ad-summary-row"><span>${escapeHtml(label)}</span><strong>${escapeHtml(String(value))}</strong></div>`).join('');
     const zoneColors = ['var(--zone-1)','var(--zone-2)','var(--zone-3)','var(--zone-4)','var(--zone-5)'];
-    return `${heading}${activityAiOverviewPlaceholder()}${activityFeedbackCard()}<div class="ad-metrics">${primary}</div>
+    return appMarkup`${heading}<div class="ad-metrics">${primary}</div>
       <div class="ad-grid ad-strength-grid">${activityStrengthWorkout(activity)}
         <section class="ad-card"><div class="ad-card-head"><div><span class="ad-card-title">Passöversikt</span><span class="ad-card-sub">Sammanfattning</span></div></div><div class="ad-summary-list">${summaryRows}</div></section></div>
       <div class="ad-chart-grid ad-strength-charts">
-        ${activityChartCard('Puls', 'Slag per minut under styrkepasset', activity.series, 'heartRate', 'var(--red)', value => String(Math.round(value)))}
-        ${activityZones('Pulszoner', 'bpm', activity.heartRateZones, zoneColors)}
+        ${activityChartCard(appText('Puls'), appText('Slag per minut under styrkepasset'), activity.series, 'heartRate', 'var(--red)', value => String(Math.round(value)))}
+        ${activityZones(appText('Pulszoner'), 'bpm', activity.heartRateZones, zoneColors)}
       </div>`;
   }
 
   function renderActivityDetail(activity) {
     const o = activity.overview || {};
     const type = formatActivityType(activity.type);
-    const sourceName = activity.source === 'strava' ? 'Strava' : 'Garmin';
-    const meta = [formatActivityDate(activity.date), activity.location, activity.device, sourceName].filter(Boolean).join(' · ');
+    const meta = [formatActivityDate(activity.date), activity.location].filter(Boolean).join(' · ');
     const sourceUrl = activity.source === 'strava'
       && /^https:\/\/www\.strava\.com\/activities\/\d+$/.test(activity.sourceUrl || '')
       ? activity.sourceUrl : '';
     const primary = [
-      activityMetric('Distans', o.distance != null ? (o.distance / 1000).toFixed(2) : '–', 'km'),
-      activityMetric('Tid', formatActivityDuration(o.movingDuration)),
-      activityMetric('Snittempo', formatActivityPace(o.pace), '/km'),
-      activityMetric('Snittpuls', o.averageHR ?? '–', 'bpm'),
-      activityMetric('Höjdmeter', o.elevationGain != null ? Math.round(o.elevationGain) : '–', 'm'),
-      activityMetric('Snitteffekt', o.averagePower ?? '–', 'W'),
+      activityMetric(appText('Distans'), o.distance != null ? (o.distance / 1000).toFixed(2) : '–', 'km'),
+      activityMetric(appText('Tid'), formatActivityDuration(o.movingDuration)),
+      activityMetric(appText('Snittempo'), formatActivityPace(o.pace), '/km'),
+      activityMetric(appText('Snittpuls'), o.averageHR ?? '–', 'bpm'),
+      activityMetric(appText('Höjdmeter'), o.elevationGain != null ? Math.round(o.elevationGain) : '–', 'm'),
+      activityMetric(appText('Snitteffekt'), o.averagePower ?? '–', 'W'),
     ].join('');
+    const tl = o.trainyzeLoad ?? o.trainingLoad ?? null;
     const effect = [
-      o.aerobicEffect != null ? `<div class="ad-effect"><span>Aerob effekt</span><strong>${o.aerobicEffect}</strong></div>` : '',
-      o.anaerobicEffect != null ? `<div class="ad-effect"><span>Anaerob effekt</span><strong>${o.anaerobicEffect}</strong></div>` : '',
+      o.aerobicEffect != null ? appMarkup`<div class="ad-effect"><span>Aerob effekt</span><strong>${o.aerobicEffect}</strong></div>` : '',
+      o.anaerobicEffect != null ? appMarkup`<div class="ad-effect"><span>Anaerob effekt</span><strong>${o.anaerobicEffect}</strong></div>` : '',
+      tl != null ? appMarkup`<div class="ad-effect ad-effect-load"><span>Training Load</span><strong>${Math.round(tl)}</strong></div>` : '',
     ].join('');
-    const summaryRows = [
-      ['Förfluten tid', formatActivityDuration(o.elapsedDuration)],
-      ['Rörelsetid', formatActivityDuration(o.movingDuration)],
-      ['Maxpuls', o.maxHR != null ? `${o.maxHR} bpm` : '–'],
-      ['Kalorier', o.calories != null ? `${o.calories} kcal` : '–'],
-      ['Höjd ner', o.elevationLoss != null ? `${Math.round(o.elevationLoss)} m` : '–'],
-      ['Belastning', o.trainingLoad ?? '–'],
-      ['Kadens', o.averageCadence != null ? `${o.averageCadence} spm` : '–'],
-      ['VO₂ max', o.vo2max ?? '–'],
-    ].map(([label, value]) => `<div class="ad-summary-row"><span>${escapeHtml(label)}</span><strong>${escapeHtml(String(value))}</strong></div>`).join('');
     const zoneColors = ['var(--zone-1)','var(--zone-2)','var(--zone-3)','var(--zone-4)','var(--zone-5)'];
     const secondary = activitySecondaryMetrics(activity);
     const heading = `<div class="ad-head"><div><div class="ad-kicker">${escapeHtml(type)}</div>
-        <h2 id="activity-detail-title">${escapeHtml(activity.name || 'Aktivitet')}</h2><div class="ad-meta">${escapeHtml(meta)}${sourceUrl ? ` · <a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">Visa på Strava</a>` : ''}</div></div>
+        <h2 id="activity-detail-title">${escapeHtml(activity.name || appText('Aktivitet'))}</h2><div class="ad-meta">${escapeHtml(meta)}${sourceUrl ? appMarkup` · <a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">Visa på Strava</a>` : ''}</div></div>
         ${effect ? `<div class="ad-effort">${effect}</div>` : ''}</div>`;
     if (isStrengthActivity(activity)) return renderStrengthActivityDetail(activity, heading);
-    return `${heading}${activityTreadmillCard(activity)}${activityAiOverviewPlaceholder()}${activityFeedbackCard()}
+    // Ordning: effekt (i rubriken) → nyckeltal → karta → zoner → grafer → övrigt.
+    return appMarkup`${heading}
       <div class="ad-metrics">${primary}</div>
-      <div class="ad-grid"><section class="ad-card"><div class="ad-card-head"><div><span class="ad-card-title">Rutt</span><span class="ad-card-sub">GPS-spår från ${sourceName}</span></div></div>
-          <div class="ad-route">${activityRouteMap(activity.route)}</div></section>
-        <section class="ad-card"><div class="ad-card-head"><div><span class="ad-card-title">Passöversikt</span><span class="ad-card-sub">Sammanfattning</span></div></div><div class="ad-summary-list">${summaryRows}</div></section></div>
-      <div class="ad-chart-grid">
-        ${activityChartCard('Tempo', 'Minuter per kilometer', activity.series, 'pace', 'var(--accent)', value => formatActivityPace(value), true)}
-        ${activityChartCard('Puls', 'Slag per minut', activity.series, 'heartRate', 'var(--red)', value => String(Math.round(value)))}
-        ${activityChartCard('Höjdprofil', 'Meter över havet', activity.series, 'elevation', 'var(--stage-rem)', value => String(Math.round(value)))}
-        ${activityChartCard('Löpeffekt', 'Watt', activity.series, 'power', 'var(--amber)', value => String(Math.round(value)))}
-      </div>
+      ${activityTreadmillCard(activity)}
+      <section class="ad-card ad-map-card"><div class="ad-card-head"><div><span class="ad-card-title">Karta</span></div></div>
+        <div class="ad-route">${activityRouteMap(activity.route)}</div></section>
       <div class="ad-zones">
-        ${activityZones('Pulszoner', 'bpm', activity.heartRateZones, zoneColors)}
-        ${activityZones('Effektzoner', 'W', activity.powerZones, zoneColors)}
+        ${activityZones(appText('Pulszoner'), 'bpm', activity.heartRateZones, zoneColors)}
+        ${activityZones(appText('Effektzoner'), 'W', activity.powerZones, zoneColors)}
       </div>
-      ${secondary ? `<div class="ad-secondary">${secondary}</div>` : ''}
+      ${activityChartTabs(activity.series)}
+      ${activityWeatherPlaceholder(activity)}
+      ${secondary ? appMarkup`<details class="ad-more"><summary><span>Mer data</span><b aria-hidden="true">⌄</b></summary>
+        <div class="ad-secondary">${secondary}</div></details>` : ''}
       <section class="ad-card"><div class="ad-card-head"><div><span class="ad-card-title">Varv</span><span class="ad-card-sub">Tempo, puls, effekt och höjd per varv</span></div></div>${activityLaps(activity.laps)}</section>`;
   }
 
@@ -6552,7 +6570,7 @@ document.addEventListener('keydown', event => {
     overlay.setAttribute('aria-hidden', 'false');
     document.body.classList.add('activity-modal-open');
     const normalizedSource = source === 'strava' ? 'strava' : 'garmin';
-    content.innerHTML = '<div class="activity-loading"><span></span>Laddar passdetaljer…</div>';
+    content.innerHTML = appMarkup('<div class="activity-loading"><span></span>Laddar passdetaljer…</div>');
     overlay.querySelector('.activity-dialog').scrollTop = 0;
     setTimeout(() => overlay.querySelector('.activity-close')?.focus(), 0);
     try {
@@ -6560,21 +6578,21 @@ document.addEventListener('keydown', event => {
         ? `/api/strava/activities/${activityId}` : `/api/activities/${activityId}`;
       const response = await fetch(endpoint);
       const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.error || 'Passet kunde inte laddas.');
+      if (!response.ok) throw new Error(payload.error || appText('Passet kunde inte laddas.'));
       if (requestNumber !== activityDetailRequest) return;
       const activity = payload.activity || {};
       activity.source = normalizedSource;
+      Object.assign(content.dataset, {activityId: activityId, source: normalizedSource});
       content.innerHTML = renderActivityDetail(activity);
       content.querySelectorAll('.ad-belt-input').forEach(input =>
         input.addEventListener('input', () => updateBeltPace(input)));
       initializeActivityMap(activity.route);
-      activeActivityAi = {id:activityId, source:normalizedSource};
-      loadActivityFeedback(activityId, normalizedSource, requestNumber);
-      loadActivityAiOverview(activityId, normalizedSource, requestNumber);
+      loadActivityWeather(activity, requestNumber);
+      activeActivity = {id:activityId, source:normalizedSource};
       overlay.querySelector('.activity-dialog').scrollTop = 0;
     } catch (error) {
       if (requestNumber !== activityDetailRequest) return;
-      content.innerHTML = `<div class="ad-error"><strong>Kunde inte öppna passet</strong><p>${escapeHtml(error.message)}</p></div>`;
+      content.innerHTML = appMarkup`<div class="ad-error"><strong>Kunde inte öppna passet</strong><p>${escapeHtml(error.message)}</p></div>`;
     }
   }
 
@@ -6582,7 +6600,7 @@ document.addEventListener('keydown', event => {
     const overlay = document.getElementById('activity-overlay');
     if (!overlay?.classList.contains('is-open')) return;
     activityDetailRequest += 1;
-    activeActivityAi = null;
+    activeActivity = null;
     destroyActivityMap();
     overlay.classList.remove('is-open');
     overlay.setAttribute('aria-hidden', 'true');
@@ -6594,10 +6612,10 @@ document.addEventListener('keydown', event => {
   // ─── MÅLTEMPON ──────────────────────────────────────────────
   // Förslagen ändrar aldrig planen av sig själva — de väntar här tills
   // de godkänts. Se pace_progression.py för hur banden räknas fram.
-  const PACE_DAY_NAMES = ['mån', 'tis', 'ons', 'tors', 'fre', 'lör', 'sön'];
+  const PACE_DAY_NAMES = [appText('mån'), 'tis', 'ons', 'tors', 'fre', appText('lör'), appText('sön')];
   const PACE_KIND_LABELS = {
-    interval: 'Intervall', threshold: 'Tröskel', race: 'Loppfart',
-    long: 'Långpass', easy: 'Lugnt', run: 'Löpning',
+    interval: appText('Intervall'), threshold: appText('Tröskel'), race: appText('Loppfart'),
+    long: appText('Långpass'), easy: appText('Lugnt'), run: appText('Löpning'),
   };
 
   // ─── VECKORAPPORT ───
@@ -6628,7 +6646,7 @@ document.addEventListener('keydown', event => {
     try {
       const res = await fetch('/api/strength/program');
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'Programmet kunde inte laddas.');
+      if (!res.ok) throw new Error(data.error || appText('Programmet kunde inte laddas.'));
       strengthProgram = data;
       renderStrengthProgram();
     } catch (error) {
@@ -6643,13 +6661,13 @@ document.addEventListener('keydown', event => {
     const note = document.getElementById('st-program-note');
     if (note) note.textContent = `v.${p.isoWeek}${p.phase ? ' · ' + p.phase : ''}`;
     const niggle = p.niggleAreas?.length
-      ? `<p class="st-program-niggle">Anpassat efter känning: ${escapeHtml(p.niggleAreas.join(', '))}.</p>` : '';
+      ? appMarkup`<p class="st-program-niggle">Anpassat efter känning: ${escapeHtml(p.niggleAreas.join(', '))}.</p>` : '';
     if (!p.sessions?.length) {
       box.innerHTML = `<p class="st-program-note">${escapeHtml(p.note)}</p>${niggle}`;
       return;
     }
     box.innerHTML = `<p class="st-program-note">${escapeHtml(p.note)}</p>${niggle}
-      <div class="st-program-grid">${p.sessions.map((s, i) => `
+      <div class="st-program-grid">${p.sessions.map((s, i) => appMarkup`
         <article class="st-program-card">
           <header><h4>${escapeHtml(s.title)}</h4><span>${escapeHtml(s.focus)}</span></header>
           <ol>${s.exercises.map(e => `<li><b>${escapeHtml(e.prescription || e.exercise)}</b>${e.reason ? `<small>${escapeHtml(e.reason)}</small>` : ''}</li>`).join('')}</ol>
@@ -6662,7 +6680,7 @@ document.addEventListener('keydown', event => {
     const session = strengthProgram?.sessions?.[Number(index)];
     if (!session) return;
     session.exercises.forEach(e => { if (!stOrder.includes(stKey(e.exercise))) stAddExercise(e.exercise, e); });
-    stMessage(`${session.title} är tillagt i dagens pass.`, 'good');
+    stMessage(appText`${session.title} är tillagt i dagens pass.`, 'good');
     document.getElementById('st-log')?.scrollIntoView({behavior: 'smooth', block: 'start'});
   }
 
@@ -6677,7 +6695,7 @@ document.addEventListener('keydown', event => {
       if (!res.ok) throw new Error();
       renderNiggles(await res.json());
     } catch (_) {
-      list.innerHTML = '<p class="ng-empty">Känningarna kunde inte laddas.</p>';
+      list.innerHTML = appMarkup('<p class="ng-empty">Känningarna kunde inte laddas.</p>');
     }
   }
 
@@ -6699,24 +6717,24 @@ document.addEventListener('keydown', event => {
         `<button type="button" class="ng-dot ng-sev-${v >= 7 ? 'high' : v >= 4 ? 'mid' : v ? 'low' : 'zero'}" data-action="niggle-pick" data-severity="${v}" aria-pressed="false">${v}</button>`).join('');
     }
     if (!data.active.length) {
-      list.innerHTML = '<p class="ng-empty">Inga aktiva känningar. Logga direkt när något börjar kännas, så anpassar coachen, styrkeprogrammet och veckorapporten sig.</p>';
+      list.innerHTML = appMarkup('<p class="ng-empty">Inga aktiva känningar. Logga direkt när något börjar kännas, så anpassar coachen, styrkeprogrammet och veckorapporten sig.</p>');
       return;
     }
-    const trend = {worse: '↑ värre', better: '↓ bättre', same: '→ oförändrat'};
+    const trend = {worse: appText('↑ värre'), better: appText('↓ bättre'), same: appText('→ oförändrat')};
     list.innerHTML = data.active.map(n => `
       <div class="ng-item ng-sev-${n.severity >= 7 ? 'high' : n.severity >= 4 ? 'mid' : 'low'}">
         <div class="ng-item-head"><strong>${escapeHtml(n.label)}</strong>
           <span class="ng-badge">${n.severity}/10${n.trend ? ' · ' + trend[n.trend] : ''}</span></div>
-        <p class="ng-meta">Sedan ${escapeHtml(n.since)} · senast ${n.daysSince === 0 ? 'i dag' : n.daysSince === 1 ? 'i går' : n.daysSince + ' dagar sedan'}${n.note ? ' · ' + escapeHtml(n.note) : ''}</p>
+        <p class="ng-meta">Sedan ${escapeHtml(n.since)} · senast ${n.daysSince === 0 ? 'i dag' : n.daysSince === 1 ? appText('i går') : n.daysSince + appText(' dagar sedan')}${n.note ? ' · ' + escapeHtml(n.note) : ''}</p>
         <p class="ng-advice">${escapeHtml(n.advice)}</p>
-        <div class="ng-checkin"><span>${n.needsCheckIn ? 'Hur känns det nu?' : 'Uppdatera:'}</span><div class="ng-scale-btns">${niggleScaleHtml(n.area, n.side)}</div></div>
+        <div class="ng-checkin"><span>${n.needsCheckIn ? appText('Hur känns det nu?') : 'Uppdatera:'}</span><div class="ng-scale-btns">${niggleScaleHtml(n.area, n.side)}</div></div>
       </div>`).join('');
   }
 
   async function postNiggle(body) {
     const res = await fetch('/api/niggles', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || 'Kunde inte spara.');
+    if (!res.ok) throw new Error(data.error || appText('Kunde inte spara.'));
     renderNiggles(data);
     strengthProgram = null;
   }
@@ -6750,9 +6768,9 @@ document.addEventListener('keydown', event => {
     event.preventDefault();
     const form = event.target;
     const msg = document.getElementById('niggle-msg');
-    if (niggleSeverity == null) { msg.textContent = 'Välj hur ont det gör, 0–10.'; return; }
+    if (niggleSeverity == null) { msg.textContent = appText('Välj hur ont det gör, 0–10.'); return; }
     const f = Object.fromEntries(new FormData(form).entries());
-    msg.textContent = 'Sparar…';
+    msg.textContent = appText('Sparar…');
     try {
       await postNiggle({area: f.area, side: f.side, severity: niggleSeverity, note: f.note});
       form.reset(); niggleSeverity = null;
@@ -6768,7 +6786,7 @@ document.addEventListener('keydown', event => {
   // Ramen för varje vecka fram till målloppet (season_plan.py). Detaljpassen
   // planeras fortfarande en vecka i taget; tidslinjen visar målet de ska fylla.
   const SEASON_STATUS = {
-    on_target: 'i fas', over: 'över målet', under: 'under målet', under_planned: 'planen är kortare än målet',
+    on_target: 'i fas', over: appText('över målet'), under: appText('under målet'), under_planned: appText('planen är kortare än målet'),
   };
   let seasonData = null;
 
@@ -6781,7 +6799,7 @@ document.addEventListener('keydown', event => {
       if (!res.ok) throw new Error(data.message || 'fel');
       renderSeasonPlan(data);
     } catch (_) {
-      document.getElementById('season-sub').textContent = 'Säsongsplanen kunde inte laddas.';
+      document.getElementById('season-sub').textContent = appText('Säsongsplanen kunde inte laddas.');
     }
   }
 
@@ -6795,18 +6813,18 @@ document.addEventListener('keydown', event => {
     end.setDate(end.getDate() + 6);
     const done = w.past || w.current ? w.actualKm : null;
     const pct = v => Math.max(0, Math.min(100, Math.round((v || 0) / Math.max(w.targetKm, 1) * 100)));
-    const tags = [w.recovery ? '<span class="season-tag">avlastning</span>' : '',
-      w.holiday ? '<span class="season-tag">jul</span>' : ''].join('');
+    const tags = [w.recovery ? appMarkup('<span class="season-tag">avlastning</span>') : '',
+      w.holiday ? appMarkup('<span class="season-tag">jul</span>') : ''].join('');
     const status = w.status ? `<span class="season-status season-status-${w.status}">${SEASON_STATUS[w.status] || ''}</span>` : '';
     const numbers = w.past
-      ? `${Math.round(w.actualKm)} av ${w.targetKm} km`
+      ? appText`${Math.round(w.actualKm)} av ${w.targetKm} km`
       : w.current
-        ? `${Math.round(w.actualKm)} km gjort · ${Math.round(w.plannedKm)} planerat · mål ${w.targetKm}`
-        : `${w.targetKm} km${w.plannedKm ? ` · ${Math.round(w.plannedKm)} planerat` : ''}`;
+        ? appText`${Math.round(w.actualKm)} km gjort · ${Math.round(w.plannedKm)} planerat · mål ${w.targetKm}`
+        : `${w.targetKm} km${w.plannedKm ? appText` · ${Math.round(w.plannedKm)} planerat` : ''}`;
     const sessions = (w.keySessions || []).map(s =>
       `<li><b>${escapeHtml(s.title)}</b><span>${escapeHtml(s.detail)}</span></li>`).join('');
     const planBtn = plannable
-      ? `<button type="button" class="refresh-btn season-plan-btn" data-action="plan-week" data-week="${w.week}">${w.plannedKm ? 'Ändra veckan' : 'Planera veckan'}</button>`
+      ? `<button type="button" class="refresh-btn season-plan-btn" data-action="plan-week" data-week="${w.week}">${w.plannedKm ? appText('Ändra veckan') : appText('Planera veckan')}</button>`
       : '';
     return `<li class="season-week season-${w.phase}${w.current ? ' is-current' : ''}${w.past ? ' is-past' : ''}">
       <details${w.current ? ' open' : ''}>
@@ -6814,7 +6832,7 @@ document.addEventListener('keydown', event => {
           <span class="season-week-no">v.${w.isoWeek}</span>
           <span class="season-week-main">
             <span class="season-week-phase">${escapeHtml(w.phaseLabel)}${tags}</span>
-            <span class="season-week-dates">${seasonShortDate(w.monday)}–${end.getDate()}/${end.getMonth() + 1} · ${w.phase === 'race' ? 'lopp' : 'långpass'} ${w.longRunKm} km</span>
+            <span class="season-week-dates">${seasonShortDate(w.monday)}–${end.getDate()}/${end.getMonth() + 1} · ${w.phase === 'race' ? appText('lopp') : appText('långpass')} ${w.longRunKm} km</span>
           </span>
           <span class="season-week-km">${numbers}${status}</span>
           <span class="season-bar" aria-hidden="true">
@@ -6840,14 +6858,14 @@ document.addEventListener('keydown', event => {
     const adjust = document.getElementById('season-adjust');
     const title = document.getElementById('season-title');
     if (!data.available) {
-      title.textContent = 'Säsongsplan';
-      sub.textContent = data.reason || 'Ingen säsongsplan ännu.';
+      title.textContent = appText('Säsongsplan');
+      sub.textContent = data.reason || appText('Ingen säsongsplan ännu.');
       list.innerHTML = ''; phases.innerHTML = ''; adjust.hidden = true;
       return;
     }
     const race = data.race;
-    title.textContent = `Säsongsplan mot ${race.label}`;
-    const goal = race.goalSeconds ? ` · mål ${formatRaceSeconds(race.goalSeconds)}` : '';
+    title.textContent = appText`Säsongsplan mot ${race.label}`;
+    const goal = race.goalSeconds ? appText` · mål ${formatRaceSeconds(race.goalSeconds)}` : '';
     sub.textContent = `${race.date}${goal} · ${race.weeksLeft} veckor kvar · topp ${data.peakKm} km/vecka`;
 
     // Faserna som ett band över hela säsongen.
@@ -6870,9 +6888,9 @@ document.addEventListener('keydown', event => {
 
     adjust.hidden = false;
     document.getElementById('season-adjust-about').textContent =
-      `Utgångsläget är ${Math.round(data.baseKm)} km/vecka (snittet för de fyra veckorna före säsongsstarten) `
-      + `och längsta pass ${Math.round(data.baseLongKm)} km. Toppvolymen räknas fram till ${data.peakKm} km. `
-      + 'Bygg om säsongen efter en skada eller sjukdom, så utgår den från hur du tränat de senaste fyra veckorna.';
+      appText`Utgångsläget är ${Math.round(data.baseKm)} km/vecka (snittet för de fyra veckorna före säsongsstarten) `
+      + appText`och längsta pass ${Math.round(data.baseLongKm)} km. Toppvolymen räknas fram till ${data.peakKm} km. `
+      + appText('Bygg om säsongen efter en skada eller sjukdom, så utgår den från hur du tränat de senaste fyra veckorna.');
     const input = document.getElementById('season-peak-input');
     if (input && document.activeElement !== input) input.value = data.peakOverride ? String(data.peakOverride) : '';
   }
@@ -6881,18 +6899,18 @@ document.addEventListener('keydown', event => {
     event.preventDefault();
     const msg = document.getElementById('season-adjust-msg');
     const raw = (document.getElementById('season-peak-input')?.value || '').trim();
-    msg.textContent = 'Bygger om…';
+    msg.textContent = appText('Bygger om…');
     try {
       const res = await fetch('/api/season-plan/rebuild', {
         method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({peakKm: raw || null}),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) { msg.textContent = data.message || 'Kunde inte bygga om.'; return; }
+      if (!res.ok) { msg.textContent = data.message || appText('Kunde inte bygga om.'); return; }
       renderSeasonPlan(data);
       msg.textContent = 'Klart.';
     } catch (_) {
-      msg.textContent = 'Servern kunde inte nås.';
+      msg.textContent = appText('Servern kunde inte nås.');
     }
   }
   document.getElementById('season-adjust-form')?.addEventListener('submit', rebuildSeason);
@@ -6909,7 +6927,7 @@ document.addEventListener('keydown', event => {
     if (!box) return;
     const t = data.latest;
     if (!t) {
-      box.innerHTML = '<p class="lab-empty">Inget test inmatat än. Efter ett laktat- eller VO2max-test ersätter tröskelpulsen klockans värde i prognosen, och tröskelfarten blir en VDOT-källa.</p>';
+      box.innerHTML = appMarkup('<p class="lab-empty">Inget test inmatat än. Efter ett laktat- eller VO2max-test ersätter tröskelpulsen klockans värde i prognosen, och tröskelfarten blir en VDOT-källa.</p>');
       return;
     }
     const cell = (label, value, extra) => value
@@ -6917,20 +6935,20 @@ document.addEventListener('keydown', event => {
     const g = data.garmin || {};
     const lt2Compare = g.hr && t.lt2Hr ? `klockan: ${g.hr}` : '';
     const vo2Compare = g.vo2max && t.vo2max ? `klockan: ${Math.round(g.vo2max * 10) / 10}` : '';
-    const vdotCompare = t.vdotFromPace ? `VDOT ${t.vdotFromPace} ur tröskelfarten` : '';
-    box.innerHTML = `<div class="lab-head">Senaste test ${escapeHtml(t.date)}
+    const vdotCompare = t.vdotFromPace ? appText`VDOT ${t.vdotFromPace} ur tröskelfarten` : '';
+    box.innerHTML = appMarkup`<div class="lab-head">Senaste test ${escapeHtml(t.date)}
         <button type="button" class="lab-delete" data-action="lab-delete" data-date="${escapeHtml(t.date)}" aria-label="Ta bort testet ${escapeHtml(t.date)}">Ta bort</button></div>
       <div class="lab-grid">
         ${cell('LT1', [t.lt1Hr ? t.lt1Hr + ' slag' : '', t.lt1Pace || ''].filter(Boolean).join(' · '))}
-        ${cell('LT2 (tröskel)', [t.lt2Hr ? t.lt2Hr + ' slag' : '', t.lt2Pace || ''].filter(Boolean).join(' · '), [lt2Compare, vdotCompare].filter(Boolean).join(' · '))}
+        ${cell(appText('LT2 (tröskel)'), [t.lt2Hr ? t.lt2Hr + ' slag' : '', t.lt2Pace || ''].filter(Boolean).join(' · '), [lt2Compare, vdotCompare].filter(Boolean).join(' · '))}
         ${cell('VO2max', t.vo2max, vo2Compare)}
-        ${cell('Maxpuls', t.maxHr)}
+        ${cell(appText('Maxpuls'), t.maxHr)}
       </div>
       ${labZonesHtml(t.zones)}
       ${t.note ? `<p class="lab-note-text">${escapeHtml(t.note)}</p>` : ''}
       <p class="lab-effect">${data.thresholdHrSource === 'lab'
-        ? `Prognosen läses nu vid din labbmätta tröskelpuls ${data.thresholdHr}.`
-        : 'Testet saknar tröskelpuls, så prognosen använder fortfarande klockans.'}
+        ? appText`Prognosen läses nu vid din labbmätta tröskelpuls ${data.thresholdHr}.`
+        : appText('Testet saknar tröskelpuls, så prognosen använder fortfarande klockans.')}
         Träningstempona utgår från VDOT ${data.vdot ?? '–'} (${escapeHtml(data.vdotSource || '')}).</p>`;
   }
 
@@ -6960,13 +6978,13 @@ document.addEventListener('keydown', event => {
     const body = {date: f.date, lt1Hr: f.lt1Hr, lt2Hr: f.lt2Hr, vo2max: f.vo2max, maxHr: f.maxHr, note: f.note};
     labPaceField(f.lt1Pace, 'lt1Pace', 'lt1Speed', body);
     labPaceField(f.lt2Pace, 'lt2Pace', 'lt2Speed', body);
-    msg.textContent = 'Sparar och räknar om prognosen…';
+    msg.textContent = appText('Sparar och räknar om prognosen…');
     try {
       const res = await fetch('/api/lab-tests', {
         method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) { msg.textContent = data.message || 'Kunde inte spara.'; return; }
+      if (!res.ok) { msg.textContent = data.message || appText('Kunde inte spara.'); return; }
       renderLabTests(data);
       form.reset();
       document.getElementById('lab-form-wrap').open = false;
@@ -6975,13 +6993,13 @@ document.addEventListener('keydown', event => {
       loadPaceProposals();
       loadSeasonPlan();
     } catch (_) {
-      msg.textContent = 'Servern kunde inte nås.';
+      msg.textContent = appText('Servern kunde inte nås.');
     }
   }
   document.getElementById('lab-form')?.addEventListener('submit', saveLabTest);
 
   async function deleteLabTest(day) {
-    if (!confirm(`Ta bort labbtestet ${day}?`)) return;
+    if (!confirm(appText`Ta bort labbtestet ${day}?`)) return;
     try {
       const res = await fetch('/api/lab-tests/' + encodeURIComponent(day), {method: 'DELETE'});
       if (res.ok) { renderLabTests(await res.json()); loadPaceProposals(); loadSeasonPlan(); }
@@ -7115,8 +7133,8 @@ document.addEventListener('keydown', event => {
 
   // Daniels zoner i den ordning de används: lugnt → snabbast.
   const VDOT_ZONES = [
-    ['E', 'E · Lugnt/långpass'], ['M', 'M · Maraton'], ['HM', 'Halvmaraton'],
-    ['T', 'T · Tröskel'], ['I', 'I · Intervall'], ['R', 'R · Repetition'],
+    ['E', appText('E · Lugnt/långpass')], ['M', 'M · Maraton'], ['HM', appText('Halvmaraton')],
+    ['T', appText('T · Tröskel')], ['I', 'I · Intervall'], ['R', 'R · Repetition'],
   ];
   const vdotNumber = value => String(value).replace('.', ',');
 
@@ -7126,16 +7144,16 @@ document.addEventListener('keydown', event => {
     box.style.display = '';
     const source = vdot.available
       ? (vdot.source === 'manual'
-          ? 'Du har angett VDOT själv. Töm fältet för att räkna fram det automatiskt igen.'
-          : `Just nu räknas det fram från ${vdot.sourceLabel}.`)
+          ? appText('Du har angett VDOT själv. Töm fältet för att räkna fram det automatiskt igen.')
+          : appText`Just nu räknas det fram från ${vdot.sourceLabel}.`)
       : (vdot.reason || '');
     const others = (vdot.alternatives || [])
       .map(a => `${a.label}: ${vdotNumber(a.vdot)}`).join(' · ');
     document.getElementById('pace-vdot-about').textContent =
-      'VDOT är Jack Daniels mått på löpform, räknat ur en loppfart. Alla löptempon i planen '
-      + 'hämtas från det: lugnt (E), maratonfart (M), tröskel (T), intervall (I) och repetition (R). '
-      + 'När formen ändras flyttar alla tempon med. ' + source
-      + (others ? ` Som jämförelse: ${others}.` : '');
+      appText('VDOT är Jack Daniels mått på löpform, räknat ur en loppfart. Alla löptempon i planen ')
+      + appText('hämtas från det: lugnt (E), maratonfart (M), tröskel (T), intervall (I) och repetition (R). ')
+      + appText('När formen ändras flyttar alla tempon med. ') + source
+      + (others ? appText` Som jämförelse: ${others}.` : '');
     const input = document.getElementById('pace-vdot-input');
     if (input && document.activeElement !== input) {
       input.value = vdot.source === 'manual' ? vdotNumber(vdot.vdot) : '';
@@ -7152,7 +7170,7 @@ document.addEventListener('keydown', event => {
     const input = document.getElementById('pace-vdot-input');
     const msg = document.getElementById('pace-vdot-msg');
     const raw = (input?.value || '').trim();
-    msg.textContent = 'Sparar…';
+    msg.textContent = appText('Sparar…');
     try {
       const res = await fetch('/api/vdot', {
         method: 'PUT',
@@ -7160,11 +7178,11 @@ document.addEventListener('keydown', event => {
         body: JSON.stringify({vdot: raw || null}),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) { msg.textContent = data.message || 'Kunde inte spara.'; return; }
-      msg.textContent = raw ? 'Sparat.' : 'Räknas automatiskt igen.';
+      if (!res.ok) { msg.textContent = data.message || appText('Kunde inte spara.'); return; }
+      msg.textContent = raw ? 'Sparat.' : appText('Räknas automatiskt igen.');
       await loadPaceProposals();
     } catch (_) {
-      msg.textContent = 'Servern kunde inte nås.';
+      msg.textContent = appText('Servern kunde inte nås.');
     }
   }
 
@@ -7177,12 +7195,12 @@ document.addEventListener('keydown', event => {
     initPaceCalculator();
 
     const bandsEl = document.getElementById('pace-bands');
-    const bandChip = (label, text, pace) => `<span class="pace-band" data-action="calc-load-pace" data-pace="${escapeHtml(pace || text)}" role="button" tabindex="0" title="Klicka för att beräkna splittar &amp; löpband">`
+    const bandChip = (label, text, pace) => appMarkup`<span class="pace-band" data-action="calc-load-pace" data-pace="${escapeHtml(pace || text)}" role="button" tabindex="0" title="Klicka för att beräkna splittar &amp; löpband">`
       + `<b>${escapeHtml(label)}</b> ${escapeHtml(text)}</span>`;
     if (vdot.available) {
       document.getElementById('pace-anchor-sub').textContent =
-        `VDOT ${vdotNumber(vdot.vdot)} · ${vdot.source === 'manual' ? 'eget värde' : vdot.sourceLabel}`
-        + (anchor.ltPace ? ` · Garmins tröskel ${anchor.ltPace}` : '');
+        `VDOT ${vdotNumber(vdot.vdot)} · ${vdot.source === 'manual' ? appText('eget värde') : vdot.sourceLabel}`
+        + (anchor.ltPace ? appText` · Garmins tröskel ${anchor.ltPace}` : '');
       bandsEl.innerHTML = VDOT_ZONES
         .filter(([key]) => vdot.paces?.[key])
         .map(([key, label]) => {
@@ -7193,12 +7211,12 @@ document.addEventListener('keydown', event => {
         }).join('');
     } else if (anchor.ltPaceSec) {
       document.getElementById('pace-anchor-sub').textContent =
-        `Tröskel ${anchor.ltPace} · källa: ${anchor.source} · konfidens: ${anchor.confidence}`;
+        appText`Tröskel ${anchor.ltPace} · källa: ${anchor.source} · konfidens: ${anchor.confidence}`;
       bandsEl.innerHTML = Object.entries(data.bands || {})
         .map(([kind, band]) => bandChip(PACE_KIND_LABELS[kind] || kind, band.text)).join('');
     } else {
       document.getElementById('pace-anchor-sub').textContent =
-        'Ingen löpform att räkna från ännu. Du kan ange ett eget VDOT nedan eller använda egna zoner ovan.';
+        appText('Ingen löpform att räkna från ännu. Du kan ange ett eget VDOT nedan eller använda egna zoner ovan.');
       bandsEl.textContent = '';
     }
     renderVdotInfo(vdot);
@@ -7210,20 +7228,20 @@ document.addEventListener('keydown', event => {
       const gap = Math.round((vdotGoal.vdot - vdot.vdot) * 10) / 10;
       goalEl.style.display = '';
       goalEl.className = gap > 1.5 ? 'pace-goal pace-goal-warn' : 'pace-goal';
-      goalEl.innerHTML = `Målet <b>${escapeHtml(vdotGoal.label)}</b> motsvarar VDOT <b>${vdotNumber(vdotGoal.vdot)}</b>`
-        + (gap > 0 ? ` — ${vdotNumber(gap)} över din nuvarande form. Där är tröskeln`
-            + ` ${escapeHtml(vdotGoal.paces?.T?.pace || '–')} och intervallerna ${escapeHtml(vdotGoal.paces?.I?.pace || '–')}.`
-          : ' — din nuvarande form räcker redan.');
+      goalEl.innerHTML = appMarkup`Målet <b>${escapeHtml(vdotGoal.label)}</b> motsvarar VDOT <b>${vdotNumber(vdotGoal.vdot)}</b>`
+        + (gap > 0 ? appText` — ${vdotNumber(gap)} över din nuvarande form. Där är tröskeln`
+            + appText` ${escapeHtml(vdotGoal.paces?.T?.pace || '–')} och intervallerna ${escapeHtml(vdotGoal.paces?.I?.pace || '–')}.`
+          : appText(' — din nuvarande form räcker redan.'));
     } else if (goal && goal.verdict === 'out_of_reach') {
       goalEl.style.display = '';
       goalEl.className = 'pace-goal pace-goal-warn';
-      goalEl.innerHTML = `Ditt mål kräver <b>${escapeHtml(goal.goalPace)}</b>, men din uppmätta`
-        + ` tröskel räcker i dag till <b>${escapeHtml(goal.currentCapablePace)}</b> på loppdistansen`
-        + ` — ${goal.gapSec} s/km ifrån.`;
+      goalEl.innerHTML = appMarkup`Ditt mål kräver <b>${escapeHtml(goal.goalPace)}</b>, men din uppmätta`
+        + appMarkup` tröskel räcker i dag till <b>${escapeHtml(goal.currentCapablePace)}</b> på loppdistansen`
+        + appText` — ${goal.gapSec} s/km ifrån.`;
     } else if (goal) {
       goalEl.style.display = '';
       goalEl.className = 'pace-goal';
-      goalEl.innerHTML = `Målet <b>${escapeHtml(goal.goalPace)}</b> ligger inom räckhåll`
+      goalEl.innerHTML = appMarkup`Målet <b>${escapeHtml(goal.goalPace)}</b> ligger inom räckhåll`
         + ` (nuvarande kapacitet ${escapeHtml(goal.currentCapablePace)}).`;
     } else {
       goalEl.style.display = 'none';
@@ -7233,21 +7251,21 @@ document.addEventListener('keydown', event => {
     if (!list) return; // Löparprofilen visar bara inbyggt beräknade referensvärden.
     const proposals = data.proposals || [];
     if (!proposals.length) {
-      list.innerHTML = '<div class="pace-empty">Inga väntande förslag. '
-        + 'Räkna om när du vill se om planens tempon stämmer med din form.</div>';
+      list.innerHTML = appMarkup('<div class="pace-empty">Inga väntande förslag. ')
+        + appMarkup('Räkna om när du vill se om planens tempon stämmer med din form.</div>');
       return;
     }
 
     list.innerHTML = proposals.map(p => {
       const day = `V${planWeekLabel(p.week)} ${PACE_DAY_NAMES[p.dow] || ''}`;
       const clamped = p.validation !== 'accepted'
-        ? `<span class="pace-clamped" data-freetip="${escapeHtml(p.reason || '')}">justerat av motorn</span>` : '';
-      return `<div class="pace-row">
+        ? appMarkup`<span class="pace-clamped" data-freetip="${escapeHtml(p.reason || '')}">justerat av motorn</span>` : '';
+      return appMarkup`<div class="pace-row">
         <div class="pace-row-main">
           <div class="pace-row-title">${escapeHtml(day)} · ${escapeHtml(p.title || '')}
             <span class="pace-kind">${escapeHtml(PACE_KIND_LABELS[p.kind] || p.kind || '')}</span>${clamped}</div>
           <div class="pace-row-change">
-            <span class="pace-old">${escapeHtml(p.oldPace || 'inget mål')}</span>
+            <span class="pace-old">${escapeHtml(p.oldPace || appText('inget mål'))}</span>
             <span class="pace-arrow">→</span>
             <span class="pace-new">${escapeHtml(p.newPace || '')}</span>
           </div>
@@ -7258,7 +7276,7 @@ document.addEventListener('keydown', event => {
           <button class="pace-btn" type="button" data-action="pace-decide" data-decision="reject" data-id="${p.id}">Avfärda</button>
         </div>
       </div>`;
-    }).join('') + `<div class="pace-bulk">
+    }).join('') + appMarkup`<div class="pace-bulk">
       <button class="pace-btn pace-btn-ok" type="button" data-action="pace-decide" data-decision="approve">Godkänn alla (${proposals.length})</button>
       <button class="pace-btn" type="button" data-action="pace-decide" data-decision="reject">Avfärda alla</button>
     </div>`;
@@ -7267,21 +7285,21 @@ document.addEventListener('keydown', event => {
   async function generatePaceProposals() {
     const button = document.getElementById('pace-generate-btn');
     const list = document.getElementById('pace-proposals');
-    if (button) { button.disabled = true; button.textContent = 'Räknar…'; }
+    if (button) { button.disabled = true; button.textContent = appText('Räknar…'); }
     try {
       const res = await fetch('/api/plan/pace-proposals/generate', {method: 'POST'});
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.error) {
-        list.innerHTML = `<div class="pace-empty">${escapeHtml(data.message || 'Kunde inte räkna om just nu.')}</div>`;
+        list.innerHTML = `<div class="pace-empty">${escapeHtml(data.message || appText('Kunde inte räkna om just nu.'))}</div>`;
       } else if (!data.proposals) {
-        list.innerHTML = '<div class="pace-empty">Planens tempon stämmer redan med din form.</div>';
+        list.innerHTML = appMarkup('<div class="pace-empty">Planens tempon stämmer redan med din form.</div>');
       } else {
         await loadPaceProposals();
       }
     } catch (_) {
-      list.innerHTML = '<div class="pace-empty">Servern kunde inte nås.</div>';
+      list.innerHTML = appMarkup('<div class="pace-empty">Servern kunde inte nås.</div>');
     } finally {
-      if (button) { button.disabled = false; button.textContent = 'Räkna om måltempon'; }
+      if (button) { button.disabled = false; button.textContent = appText('Räkna om måltempon'); }
     }
   }
 
@@ -7316,10 +7334,10 @@ document.addEventListener('keydown', event => {
   }
 
   function fmtEventTime(isoStr) {
-    if (!isoStr || isoStr.length === 10) return 'Heldag';
+    if (!isoStr || isoStr.length === 10) return appText('Heldag');
     try {
       const d = new Date(isoStr);
-      return d.toLocaleTimeString('sv-SE', { hour:'2-digit', minute:'2-digit' });
+      return d.toLocaleTimeString(appLocale, { hour:'2-digit', minute:'2-digit' });
     } catch { return ''; }
   }
 
@@ -7335,20 +7353,20 @@ document.addEventListener('keydown', event => {
 
   async function syncGcal() {
     const syncIds = ['gcal-sync-btn', 'mobile-gcal-sync-btn', 'settings-calendar-primary'];
-    setButtons(syncIds, 'Synkar…', 'var(--blue)', true);
+    setButtons(syncIds, appText('Synkar…'), 'var(--blue)', true);
     try {
       const r = await fetch('/api/calendar');
       const d = await r.json();
-      if (!d.ok) throw new Error(d.error || 'Fel');
+      if (!d.ok) throw new Error(d.error || appText('Fel'));
       calendarConnected = true;
       gcalEvents = d.events || [];
-      setButtons(syncIds, 'Synkad', 'var(--green)', true);
-      setTimeout(() => setButtons(syncIds, 'Synka kalender', '', false), 2500);
+      setButtons(syncIds, appText('Synkad'), 'var(--green)', true);
+      setTimeout(() => setButtons(syncIds, appText('Synka kalender'), '', false), 2500);
       buildCalendar();
       renderTodaySession();
       renderSettingsPage();
     } catch(e) {
-      setButtons(syncIds, 'Försök igen', 'var(--red)', false);
+      setButtons(syncIds, appText('Försök igen'), 'var(--red)', false);
     }
   }
 
@@ -7392,12 +7410,27 @@ document.addEventListener('keydown', event => {
     return registration && new URL(registration.scope).pathname === APP_SW_SCOPE ? registration : null;
   }
 
+  async function saveAppPushSubscription(subscription) {
+    return fetch('/api/push/subscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...subscription.toJSON(), client: 'app' }),
+    });
+  }
+
+  async function updatePushLanguage() {
+    if (!pushSupported() || Notification.permission !== 'granted') return;
+    const registration = await appPushRegistration();
+    const subscription = await registration?.pushManager.getSubscription();
+    if (subscription) await saveAppPushSubscription(subscription);
+  }
+
   async function registerPushWorker() {
     if (!pushSupported()) return null;
     try {
       return await navigator.serviceWorker.register('/app/sw.js', { scope: APP_SW_SCOPE });
     } catch (error) {
-      console.warn('Service worker kunde inte registreras:', error);
+      console.warn(appText('Service worker kunde inte registreras:'), error);
       return null;
     }
   }
@@ -7413,16 +7446,16 @@ document.addEventListener('keydown', event => {
     const show = (el, visible) => { if (el) el.style.display = visible ? '' : 'none'; };
 
     if (!pushSupported()) {
-      setState('Stöds ej', 'is-off');
-      copy.textContent = 'Den här webbläsaren saknar stöd för notiser.';
+      setState(appText('Stöds ej'), 'is-off');
+      copy.textContent = appText('Den här webbläsaren saknar stöd för notiser.');
       show(primary, false); show(test, false);
       return;
     }
     if (isIos() && !isStandalone()) {
-      setState('Kräver hemskärm', 'is-off');
-      copy.textContent = 'På iPhone måste Trainyze läggas till på hemskärmen innan notiser '
-        + 'kan slås på. Tryck på Dela i Safari och välj "Lägg till på hemskärmen", '
-        + 'öppna appen därifrån och kom tillbaka hit.';
+      setState(appText('Kräver hemskärm'), 'is-off');
+      copy.textContent = appText('På iPhone måste Trainyze läggas till på hemskärmen innan notiser ')
+        + appText('kan slås på. Tryck på Dela i Safari och välj "Lägg till på hemskärmen", ')
+        + appText('öppna appen därifrån och kom tillbaka hit.');
       show(primary, false); show(test, false);
       return;
     }
@@ -7433,8 +7466,8 @@ document.addEventListener('keydown', event => {
       serverReady = (await response.json()).available;
     } catch (error) { /* visas som avstängt nedan */ }
     if (!serverReady) {
-      setState('Ej konfigurerad', 'is-off');
-      copy.textContent = 'Servern saknar VAPID-nycklar, så notiser kan inte skickas än.';
+      setState(appText('Ej konfigurerad'), 'is-off');
+      copy.textContent = appText('Servern saknar VAPID-nycklar, så notiser kan inte skickas än.');
       show(primary, false); show(test, false);
       return;
     }
@@ -7443,21 +7476,21 @@ document.addEventListener('keydown', event => {
     pushSubscription = registration ? await registration.pushManager.getSubscription() : null;
 
     if (pushSubscription && Notification.permission === 'granted') {
-      setState('På', 'is-on');
-      copy.textContent = 'Den här enheten får morgonsammanfattningen när sömnen är inne, och notiser om nya pass.';
-      primary.textContent = 'Stäng av';
+      setState(appText('På'), 'is-on');
+      copy.textContent = appText('Den här enheten får morgonsammanfattningen när sömnen är inne, och notiser om nya pass.');
+      primary.textContent = appText('Stäng av');
       primary.dataset.action = 'disable-push';
       show(primary, true); show(test, true);
     } else if (Notification.permission === 'denied') {
-      setState('Blockerad', 'is-off');
-      copy.textContent = 'Notiser är blockerade för Trainyze. Slå på dem igen i enhetens '
-        + 'inställningar för att kunna aktivera här.';
+      setState(appText('Blockerad'), 'is-off');
+      copy.textContent = appText('Notiser är blockerade för Trainyze. Slå på dem igen i enhetens ')
+        + appText('inställningar för att kunna aktivera här.');
       show(primary, false); show(test, false);
     } else {
-      setState('Av', 'is-off');
-      copy.textContent = 'Få en morgonnotis när sömnen är inne, och en notis när nya pass synkats. '
-        + 'Notiserna kommer även när appen är stängd.';
-      primary.textContent = 'Slå på notiser';
+      setState(appText('Av'), 'is-off');
+      copy.textContent = appText('Få en morgonnotis när sömnen är inne, och en notis när nya pass synkats. ')
+        + appText('Notiserna kommer även när appen är stängd.');
+      primary.textContent = appText('Slå på notiser');
       primary.dataset.action = 'enable-push';
       show(primary, true); show(test, false);
     }
@@ -7465,7 +7498,7 @@ document.addEventListener('keydown', event => {
 
   async function enablePush() {
     const primary = document.getElementById('settings-push-primary');
-    if (primary) { primary.disabled = true; primary.textContent = 'Aktiverar…'; }
+    if (primary) { primary.disabled = true; primary.textContent = appText('Aktiverar…'); }
     try {
       // Tillåtelsen måste begäras från ett knapptryck — därav att det här
       // ligger i en klick-hanterare och inte vid sidladdning.
@@ -7473,26 +7506,22 @@ document.addEventListener('keydown', event => {
       if (permission !== 'granted') return;
 
       const registration = await registerPushWorker();
-      if (!registration) throw new Error('Service worker saknas.');
+      if (!registration) throw new Error(appText('Service worker saknas.'));
       await navigator.serviceWorker.ready;
 
       const keyResponse = await fetch('/api/push/key');
       const { key } = await keyResponse.json();
-      if (!key) throw new Error('Servern saknar VAPID-nyckel.');
+      if (!key) throw new Error(appText('Servern saknar VAPID-nyckel.'));
 
       const subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: urlBase64ToUint8Array(key),
       });
-      const stored = await fetch('/api/push/subscribe', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...subscription.toJSON(), client: 'app' }),
-      });
-      if (!stored.ok) throw new Error('Servern kunde inte spara prenumerationen.');
+      const stored = await saveAppPushSubscription(subscription);
+      if (!stored.ok) throw new Error(appText('Servern kunde inte spara prenumerationen.'));
     } catch (error) {
-      console.warn('Kunde inte aktivera notiser:', error);
-      alert('Notiser kunde inte aktiveras: ' + error.message);
+      console.warn(appText('Kunde inte aktivera notiser:'), error);
+      alert(appText('Notiser kunde inte aktiveras: ') + error.message);
     } finally {
       if (primary) primary.disabled = false;
       refreshPushUi();
@@ -7501,7 +7530,7 @@ document.addEventListener('keydown', event => {
 
   async function disablePush() {
     const primary = document.getElementById('settings-push-primary');
-    if (primary) { primary.disabled = true; primary.textContent = 'Stänger av…'; }
+    if (primary) { primary.disabled = true; primary.textContent = appText('Stänger av…'); }
     try {
       const registration = await appPushRegistration();
       const subscription = registration ? await registration.pushManager.getSubscription() : null;
@@ -7516,7 +7545,7 @@ document.addEventListener('keydown', event => {
         await subscription.unsubscribe();
       }
     } catch (error) {
-      console.warn('Kunde inte stänga av notiser:', error);
+      console.warn(appText('Kunde inte stänga av notiser:'), error);
     } finally {
       if (primary) primary.disabled = false;
       refreshPushUi();
@@ -7529,13 +7558,13 @@ document.addEventListener('keydown', event => {
     try {
       const response = await fetch('/api/push/test', { method: 'POST' });
       const payload = await response.json().catch(() => ({}));
-      if (test) test.textContent = response.ok ? 'Skickad ✓' : 'Misslyckades';
-      if (!response.ok) alert(payload.error || 'Testnotisen kunde inte skickas.');
+      if (test) test.textContent = response.ok ? 'Skickad ✓' : appText('Misslyckades');
+      if (!response.ok) alert(payload.error || appText('Testnotisen kunde inte skickas.'));
     } catch (error) {
-      if (test) test.textContent = 'Misslyckades';
+      if (test) test.textContent = appText('Misslyckades');
     } finally {
       setTimeout(() => {
-        if (test) { test.disabled = false; test.textContent = 'Skicka testnotis'; }
+        if (test) { test.disabled = false; test.textContent = appText('Skicka testnotis'); }
       }, 2500);
     }
   }

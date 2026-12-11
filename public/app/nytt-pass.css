@@ -1,0 +1,48 @@
+/* Lägg till pass (nytt-pass.js): knappen på Löpning och i kalendern, och rutan. */
+
+.np-open { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin-top: 12px; padding: 13px;
+  border: 1px dashed var(--border2); border-radius: var(--radius-xl); background: none; color: var(--accent);
+  font: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.np-open:active { transform: scale(0.985); background: var(--bg2); }
+.np-open b { font-size: 19px; line-height: 1; }
+
+.np-dialog { box-sizing: border-box; width: 100%; max-width: 560px; max-height: calc(100dvh - 24px); margin: auto auto 0;
+  padding: 0; border: 1px solid var(--border2); border-bottom: 0; border-radius: 22px 22px 0 0;
+  background: var(--card-grad, none), var(--bg2); color: var(--text); box-shadow: var(--shadow-overlay); overflow-y: auto; }
+.np-dialog::backdrop { background: rgba(0, 0, 0, .55); backdrop-filter: blur(4px); }
+.np-form { display: flex; flex-direction: column; gap: 8px; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); }
+.np-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.np-head h2 { margin: 0; font-size: 20px; }
+.np-close { width: 36px; height: 36px; border: 1px solid var(--border2); border-radius: 50%; background: var(--bg3);
+  color: var(--text); font-size: 22px; line-height: 1; cursor: pointer; }
+
+.np-dialog input { box-sizing: border-box; width: 100%; padding: 12px; border: 1px solid var(--border2); border-radius: var(--radius-lg);
+  background: var(--bg3); color: var(--text); font: inherit; font-size: 16px; }
+.np-dialog input:focus { outline: none; border-color: var(--accent); }
+.np-text { font-size: 17px !important; }
+
+.np-label { margin-top: 8px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted2); }
+.np-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.np-days { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px 2px; }
+.np-days::-webkit-scrollbar { display: none; }
+.np-chip { flex: 0 0 auto; padding: 8px 13px; border: 1px solid var(--border2); border-radius: var(--radius-pill);
+  background: var(--bg3); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap;
+  cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.np-chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
+
+.np-km-row[hidden] { display: none; }
+.np-km { display: grid; grid-template-columns: 48px 1fr 48px; gap: 8px; margin-top: 6px; }
+.np-step { border: 1px solid var(--border2); border-radius: var(--radius-lg); background: var(--bg3); color: var(--text);
+  font-size: 22px; cursor: pointer; }
+.np-km label { position: relative; display: block; }
+.np-km input { padding-right: 40px; text-align: center; font-family: var(--font-num, inherit); font-size: 20px; font-weight: 700; }
+.np-km span { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 13px; color: var(--muted2); }
+
+.np-more { margin-top: 6px; }
+.np-more summary { font-size: 13.5px; color: var(--muted3); cursor: pointer; }
+.np-more input { margin-top: 8px; }
+.np-summary { margin: 10px 0 0; font-size: 14.5px; font-weight: 600; color: var(--text); }
+.np-error { margin: 0; font-size: 13px; color: var(--red); }
+.np-save { margin-top: 4px; padding: 14px; border: 0; border-radius: var(--radius-pill); background: var(--accent); color: #fff;
+  font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+.np-save:disabled { opacity: .6; }

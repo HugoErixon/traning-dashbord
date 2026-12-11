@@ -65,7 +65,16 @@ class PushEndpointTests(unittest.TestCase):
                              json={**SUBSCRIPTION, 'client': 'app'}, headers=self.csrf)
             sql, params = cur.execute.call_args[0]
         self.assertIn('client=EXCLUDED.client', sql)
-        self.assertEqual(params[-1], 'app')
+        self.assertEqual(params[-2:], ('app', 'en'))
+
+    def test_swedish_app_language_is_stored_per_subscription(self):
+        with patch.object(garmin_server, 'db') as db:
+            cur = db.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
+            self.client.post('/api/push/subscribe', json={**SUBSCRIPTION, 'client': 'app'},
+                             headers={**self.csrf, 'X-Trainyze-Language': 'sv'})
+            sql, params = cur.execute.call_args[0]
+        self.assertIn('language=EXCLUDED.language', sql)
+        self.assertEqual(params[-2:], ('app', 'sv'))
 
     def test_an_unknown_client_is_stored_as_web(self):
         with patch.object(garmin_server, 'db') as db:
@@ -73,7 +82,7 @@ class PushEndpointTests(unittest.TestCase):
             self.client.post('/api/push/subscribe',
                              json={**SUBSCRIPTION, 'client': 'nagot'}, headers=self.csrf)
             _, params = cur.execute.call_args[0]
-        self.assertEqual(params[-1], 'web')
+        self.assertEqual(params[-2:], ('web', 'sv'))
 
     def test_the_public_key_is_exposed_for_the_browser(self):
         with patch.object(garmin_server, 'VAPID_PUBLIC_KEY', 'pub'), \
@@ -202,6 +211,20 @@ class SendPushTests(unittest.TestCase):
         urls = {call.kwargs['subscription_info']['endpoint']: json.loads(call.kwargs['data'])['url']
                 for call in webpush.call_args_list}
         self.assertEqual(urls, {'https://push/web': '/?vy=morgon', 'https://push/app': '/app/?vy=morgon'})
+
+    def test_app_push_uses_each_devices_language(self):
+        with patch.object(garmin_server, 'VAPID_PUBLIC_KEY', 'pub'), \
+             patch.object(garmin_server, 'VAPID_PRIVATE_KEY', 'priv'), \
+             patch.object(garmin_server, 'db') as db, \
+             patch.object(garmin_server, 'webpush') as webpush:
+            cur = db.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
+            cur.fetchall.return_value = [('https://push/en', 'K', 'A', 'app', 'en'),
+                                         ('https://push/sv', 'K', 'A', 'app', 'sv')]
+            garmin_server.send_push(1, 'God morgon', 'Sov 7,5 h · Checka in', tag='morning-report')
+
+        english, swedish = [json.loads(call.kwargs['data']) for call in webpush.call_args_list]
+        self.assertEqual((english['title'], english['body']), ('Good morning', 'Slept 7.5 h · Check in'))
+        self.assertEqual((swedish['title'], swedish['body']), ('God morgon', 'Sov 7,5 h · Checka in'))
 
 
 class PushUrlTests(unittest.TestCase):

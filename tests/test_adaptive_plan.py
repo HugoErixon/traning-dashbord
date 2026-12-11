@@ -31,6 +31,25 @@ class AdaptiveDecisionTests(unittest.TestCase):
         self.assertEqual(result['action'], 'reschedule')
         self.assertEqual(result['proposedChange']['suggestedDate'], '2026-08-07')
 
+    def test_low_hrv_alone_on_quality_day_offers_easy_swap(self):
+        result = evaluate(snapshot('threshold', hrv=50, hrv_baseline=60, sleep_hours=7.6,
+                                   sleep_stale=False), today=TODAY)
+        self.assertEqual(result['action'], 'keep')
+        self.assertEqual(result['option'], 'easy_swap')
+        self.assertIn('känn efter', result['headline'])
+
+    def test_low_hrv_with_another_signal_moves_quality(self):
+        data = snapshot('threshold', hrv=50, hrv_baseline=60)
+        data['checkin'] = {'energy': 4}
+        result = evaluate(data, today=TODAY)
+        self.assertEqual(result['action'], 'reschedule')
+        self.assertEqual(result['option'], 'easy_swap')
+
+    def test_easy_day_gets_no_swap_option(self):
+        result = evaluate(snapshot('easy', hrv=50, hrv_baseline=60), today=TODAY)
+        self.assertEqual(result['action'], 'keep')
+        self.assertIsNone(result['option'])
+
     def test_stale_sleep_is_never_used_as_last_night(self):
         result = evaluate(snapshot('threshold', sleep_hours=3.5, sleep_stale=True,
                                    readiness=75), today=TODAY)

@@ -13,6 +13,7 @@ os.environ['USERS'] = f'hugo:{generate_password_hash("test-password")}'
 os.environ['DATABASE_URL'] = 'postgresql://unused-in-tests@127.0.0.1:1/unused-in-tests'
 
 import garmin_server  # noqa: E402
+import activity_detail  # noqa: E402
 from activity_detail import normalize_activity_detail  # noqa: E402
 from security import parse_users  # noqa: E402
 from user_store import MemoryUserStore  # noqa: E402
@@ -80,7 +81,7 @@ class FakeGarmin:
         return [{'zoneNumber': 3, 'secsInZone': 1200, 'zoneLowBoundary': 280}]
 
     def get_activity_weather(self, activity_id):
-        return {'temp': 18, 'relativeHumidity': 65,
+        return {'temp': 41, 'apparentTemp': 34, 'windSpeed': 12, 'relativeHumidity': 65,
                 'weatherTypeDTO': {'desc': 'klart'}}
 
     def get_activity_gear(self, activity_id):
@@ -107,8 +108,27 @@ class ActivityNormalizerTests(unittest.TestCase):
         self.assertEqual(activity['route'][-1]['lat'], 59.001)
         self.assertEqual(activity['laps'][0]['pace'], 240.0)
         self.assertEqual(activity['heartRateZones'][0]['seconds'], 900)
-        self.assertEqual(activity['weather']['temperature'], 18)
+        # Garmin skickar °F och mph; API:t lämnar °C och m/s.
+        self.assertEqual(activity['weather']['temperature'], 5)
+        self.assertEqual(activity['weather']['feelsLike'], 1.1)
+        self.assertEqual(activity['weather']['windSpeed'], 5.4)
+        self.assertEqual(activity['weather']['units'], 'metric')
         self.assertEqual(activity['gear'][0]['name'], 'Tävlingsskor')
+
+    def test_laps_carry_their_start_in_the_activity(self):
+        # Varv 2 startar 8 s efter att varv 1 slutade (en paus); appen klipper
+        # mätserien med startElapsed, inte med summan av varvtiderna.
+        laps = activity_detail._laps({'lapDTOs': [
+            {'lapIndex': 1, 'distance': 1000, 'duration': 240, 'startTimeGMT': '2026-11-30T08:40:12.0'},
+            {'lapIndex': 2, 'distance': 1000, 'duration': 250, 'elapsedDuration': 262,
+             'startTimeGMT': '2026-11-30T08:44:20.0'},
+        ]})
+        self.assertEqual([lap['startElapsed'] for lap in laps], [0.0, 248.0])
+        self.assertEqual([lap['elapsedDuration'] for lap in laps], [240.0, 262.0])
+
+    def test_laps_without_start_time_have_no_start(self):
+        laps = activity_detail._laps({'lapDTOs': [{'lapIndex': 1, 'distance': 1000, 'duration': 240}]})
+        self.assertIsNone(laps[0]['startElapsed'])
 
     def test_missing_optional_data_produces_empty_panels(self):
         activity = normalize_activity_detail(RAW)

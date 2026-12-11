@@ -8,9 +8,8 @@ Read this before making changes so you don't rediscover the same gotchas from sc
 When Hugo asks to build, change or *show* the mobile app, work in **`~/trainyze` on branch
 `feature/mobilapp`** (agent worktrees `~/trainyze-claude|codex|gemini` on `app/<agent>`), and start
 the simulator from there: `cd ~/trainyze && git pull --ff-only && node tools/iphone-sim.mjs --beta`.
-`main` (and the old clones `~/traning-dashbord`, `~/traning-dashbord-1`) carry a much older
-version of `/app/`; showing that one is wrong. On 2026-11-30 an agent did exactly that from
-`~/traning-dashbord-1`. Workflow, branches and ports: `docs/ARBETSSATT.md` on `feature/mobilapp`.
+The production app on `main` follows releases on G3. Use `feature/mobilapp` for current
+development and previews. Workflow, branches and ports: `docs/ARBETSSATT.md`.
 
 ## What this is
 
@@ -30,10 +29,16 @@ Public site: **https://trainyze.com** (Cloudflare named tunnel).
   agent rules) is documented in `~/G3.md` on g3 (source: `HugoErixon/bryggan-2`
   `docs/G3.md`). Uncommitted work on g3 is snapshotted to `backup/g3/<branch>`.
 
-- **Local dev clone:** this directory, on the machine `t490` (Tailscale hostname `t490`).
+- **Dev clones:** the laptop (`hugo-thinkpad-t14s-gen-3`, `~/trainyze`, plus worktrees
+  `~/trainyze-claude|codex|gemini`) and the Windows desktop `stationar`
+  (`C:\Users\Hocke\traning-dashbord`, HTTPS remote). `t490` is retired. Agent instructions for
+  stationar live in its user-level `CLAUDE.md`/`AGENTS.md`/`GEMINI.md`. The iPhone simulator
+  works on Windows too.
+- **Beta:** `feature/mobilapp` runs on g3 at https://g3.tail91d6c1.ts.net:8444/app/
+  (`~/trainyze-beta`, `trainyze-beta.service`, shared prod DB); `node tools/iphone-sim.mjs --beta`.
 - **Production:** machine `g3` (Tailscale hostname `g3`, reachable via `ssh g3`), running
   as systemd service `dashboard.service`, local Postgres on the same box.
-- Both t490 and g3 have their own clone of `HugoErixon/traning-dashbord` and push/pull via
+- The laptop and g3 have their own clone of `HugoErixon/traning-dashbord` and push/pull via
   SSH deploy keys (alias `github.com-traning-dashbord` in each machine's `~/.ssh/config`) —
   **not** HTTPS. HTTPS clone is read-only.
 - Custom slash commands drive the workflow: `/codex <task>` runs `codex exec` against this
@@ -99,6 +104,13 @@ Trainyze has two frontends against the **same API** (`garmin_server.py`):
 - A lot of config (goal-related constants, load-per-km tables, phase boundaries) is still
   hardcoded in multiple places — see "Known hardcoded values" below before assuming a
   single source of truth exists.
+- **Watch-independent mobile app rule (`docs/DATAKONTRAKT.md`):** Everything new built for
+  the mobile app (`/app/`) must rely **only** on universal raw watch data (Apple Watch
+  minimum baseline: workout time/distance/GPS/laps/HR, sleep duration/stages/times, resting HR,
+  HRV, steps) — never vendor-computed metrics like Garmin Body Battery, Training Readiness,
+  Garmin Stress/Sleep Score, `activityTrainingLoad`, `hrTimeInZone_1..5`, Garmin VO₂max,
+  Endurance Score, or Garmin Race Predictions. Always compare HRV relatively (`ln(HRV)` vs
+  rolling 28-day baseline) since Apple Watch reports SDNN while Garmin/Polar/WHOOP report RMSSD.
 
 ## Stack / key pieces
 
@@ -197,6 +209,14 @@ Trainyze has two frontends against the **same API** (`garmin_server.py`):
   VDOT comes from the race target (`race-target:v1`), else the goal text. UI: the "Måltempon & zoner"
   panel on Plan shows the zones, the goal's VDOT and an "Eget VDOT" field.
   Hugo on 2026-11-20: VDOT 56.3 (prediction 1:22:35), goal 1:22 = 56.8; Garmin threshold 4:02 = 53.5.
+  **Progressive overload (`pace_adapt.py`, since 2026-12-11):** a plan-builder plan starts at VDOT − 1.0
+  (`START_STEP`); every judged quality session since the plan was built (`createdAt`) then decides the next:
+  target pace reached → back up to full form first (+0.5), then alternately one level more time in the zone
+  (`training_engine._overload`: +1 rep, or longer reps with ≤ 2; Daniels' per-session cap still wins) and
+  +0.5 VDOT (cap +1.0); clearly fast → pace up; too slow → −0.5; cut short → less volume; mixed → same.
+  Replayed from the plan's start each time, never stored. After the sync judges a session,
+  `_progress_upcoming()` rewrites the upcoming planmotor quality rows (title/detail/km only, matched per week
+  by sort in day order, so moved sessions keep their day). No volume step in recovery, taper or race weeks.
 - **Plan weeks cross New Year (`plan_calendar.py`, since 2026-11-25):** `plan_sessions` has no year column,
   so `week` is a **plan week**: ISO week of 2026 that keeps counting (ISO week 1 2027 = plan week 54, Málaga
   2027-03-07 = 62). Every 2026 row stayed valid without a migration. Compare and store plan weeks; show
@@ -212,6 +232,10 @@ Trainyze has two frontends against the **same API** (`garmin_server.py`):
   start) is **frozen** in cache `season-plan:v1` so targets do not drift; rebuilt only when the race changes or
   on request. `season_plan.describe()` goes into `_goal_prompt_block()` (every planning prompt), and the week
   draft gets that week's frame explicitly. Each week also names its strength load (`STRENGTH_BY_PHASE`).
+  **A recovery week this week or next follows reality (`fit_recovery`, since 2026-11-30):** 85 % of the average
+  of the three weeks before it (the current week counts as max(run, target)), never below the ramp's own recovery
+  and never above a normal week. Hugo had run 65 and 60 km and the frozen ramp gave a 44 km recovery week.
+  Applied in `_season_weeks()`, so the Plan page, prompts and week draft all see it (`recoveryNote`).
 - **Lab test (`lab_tests.py`, Plan page, since 2026-11-25):** `GET/POST /api/lab-tests`, `DELETE /api/lab-tests/<date>`,
   cache `lab-tests:v1`. LT2 heart rate is written to `threshold-hr:v1` with `source: 'lab'` (race predictor
   `lthrSource: 'lab'`) and the prediction is recomputed; LT2 pace is a VDOT source after race and before Garmin's
@@ -241,12 +265,46 @@ Trainyze has two frontends against the **same API** (`garmin_server.py`):
   chat runs `claude_cli` with `CLAUDE_CLI_CHAT_MODEL` (default `opus`) and `CLAUDE_CLI_CHAT_TIMEOUT` (90 s) via
   `call_llm(provider_overrides=...)`; other providers get 40 s. Replies may use Markdown (headings, bold, lists),
   rendered by `formatCoachReply()` after escaping. History caps raised to 24 messages / 24 000 chars.
+- **Move a session, plan adapts (`plan_adjust.py`, premium, since 2026-11-30):** `POST /api/plan/<id>/move`
+  `{date, dryRun}`. The athlete's session lands on the chosen day; a planned run already there swaps with it,
+  strength follows a moved hard session, another *quality* session within a day of a hard one is moved to the
+  nearest day in its week with air (an easy run swaps with it; long runs are never moved by the engine, only
+  warned about), and a week receiving a run grows at most 10 % (its easy runs are shortened, never below 3 km).
+  `dryRun` returns the changes with a Swedish line each; without it the same changes are written in one
+  transaction, each UPDATE guarded by the row's old week/dow and `status='planned'` (409 on a race). UI:
+  `public/app/planflytt.js` adds a day picker to the session dialog (app.js only sets `dialog.dataset.sessionId`).
+  **Premium:** `_premium_status()` — there is no payment yet. `PREMIUM_FOR_ALL=true` (set on the beta) opens it
+  for everyone, otherwise user ids in `PREMIUM_USERS` (default `1`). `/api/session` and `/api/login` return
+  `premium`; the server answers **402 `premium_required`**, the app only shows a locked card.
+- **Stale-while-revalidate in the app (`public/app/snabbdata.js`, since 2026-11-30):** wraps `window.fetch`;
+  every GET `/api/*` is stored in Cache Storage (`trainyze-data:<username>`) and served instantly next time while a
+  background request refreshes it. If the new body differs, the active page is re-rendered via `goto(id)` (scroll
+  kept; skipped while typing or with a dialog open) and the topbar reload icon spins while requests are pending.
+  Always network: auth/connect/sync/push/assistant/`climate` (live), `?refresh=1`, payloads with `refreshing: true`
+  (polled), and every GET for 15 s after a POST/PUT/PATCH/DELETE so a save shows up at once. Responses < 10 s old
+  are reused without asking again (that is what stops the re-render from looping). `performLogout()` clears it.
+  `sw.js` still caches nothing.
+- **Lap detail (`public/app/varv.js`, since 2026-11-30):** tapping a row in the activity view's lap table opens a
+  dialog with the lap's numbers and charts (pace, HR, elevation, power, cadence) drawn by app.js's own
+  `activityChartSvg` on the lap's slice of `series`, with prev/next lap. `activity_detail._laps()` gives each lap
+  `startElapsed` (seconds from the first lap's `startTimeGMT`, wall clock like `series[].elapsed`) and
+  `elapsedDuration`. Without them (old cached details, Strava) the lap is sliced by cumulative distance, since
+  pauses add time but no metres; checked on a 30-lap interval run: lap HR within 1–3 bpm of Garmin's lap average.
+  The smoothing window is shrunk to a tenth of the lap (min 4 s) so a 45 s rep isn't a flat line.
+- **Deleting sessions (`public/app/tabort.js`, since 2026-11-30, not premium):** `DELETE /api/plan/<id>` removes a
+  plan row (any status). `DELETE /api/activities/<id>` removes a done session from Trainyze only (Garmin/Strava keep
+  it): the id goes into `deleted_activities (user_id, activity_id)`, and `_without_deleted()` filters it out in
+  `ingest_activities()` (so the sync never re-adds it) and in every `/api/activities` source. Plan sessions whose
+  `execution.activityId` pointed at it go back to `planned` (or `missed` if the day has passed), and its
+  `session_verdicts` row is deleted. app.js only sets `content.dataset.activityId/source` on the activity view.
 - **Treadmill belt speeds (`treadmill.py`, since 2026-11-26):** on a treadmill the watch guesses pace from the
   wrist (Hugo's 4 × 2 km at exactly 15 km/h came back as 3:46–3:50/km, "faster than planned", +0.9 % fade). The
   athlete enters the belt speed per lap in the activity view (km/h or "4:00"; standing-rest laps < 50 m get none),
   `PUT /api/activities/<id>/treadmill`, cache `treadmill-speeds:v1:<id>`, keyed by Garmin lap position. It replaces
   speed and distance for those laps in `analyze_run` (`paceSource: 'belt'`), the activity detail and its AI overview,
-  and the save recomputes `plan_sessions.execution` for that activity. Without speeds a treadmill run is judged on
+  and the save recomputes `plan_sessions.execution` for that activity. Laps with entered belt speeds (excluding
+  unentered laps and `< 50 m` standing rests) also feed `race_predictor`, and saving belt speeds refreshes the stored
+  race prediction (`_race_marker` tracks saved belt-speed entries too). Without speeds a treadmill run is judged on
   heart rate only: no pace, rep verdict or fade, flag `treadmill_speed_missing` (headline "Ange bandets fart").
 - **Session analysis (`training_insights.py`):** `GET /api/training-insights`. Easy runs trend on
   meters per heartbeat (grade-adjusted speed / HR); threshold and intervals on *work-rep* pace from
@@ -405,3 +463,13 @@ a column a view uses: drop/recreate the matching `coach.*` view in the same migr
 
 Mobilappen utvecklas av flera agenter samtidigt, var och en i egen worktree och gren (`app/<agent>`).
 Läs `docs/PARALLELLT.md` för ansvarsområden, portar och regler innan du ändrar något i `public/app/`.
+Hur arbetet med flera agenter går till (uppdrag, integration, tester och simulator) står i
+`docs/ARBETSSATT.md`. `tools/sim-shot.mjs` tar en skärmbild av den öppna simulatorn och listar
+fel i konsolen.
+
+## Språk i mobilappen
+
+Engelska är standardspråk på `/app/`. Svenska väljs via **Settings → Language**
+och sparas per webbläsare eller hemskärmsapp. Lägg till båda språkversionerna
+när du ändrar text, även i API-svar, notiser, tillgänglighetsetiketter och felmeddelanden.
+Följ [appen och översättningskatalogen](docs/MOBILAPP.md#språk-och-översättningar).

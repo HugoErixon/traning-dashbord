@@ -146,3 +146,51 @@ def apply_to_detail(detail, speeds):
         detail['overview'] = overview
         detail['beltSpeeds'] = True
     return detail
+
+
+def _speed_map(speeds):
+    if not isinstance(speeds, dict):
+        return {}
+    raw = speeds.get('laps') if isinstance(speeds.get('laps'), dict) else speeds
+    out = {}
+    for key, value in raw.items():
+        try:
+            pos = int(key)
+            kmh = float(value)
+        except (TypeError, ValueError):
+            continue
+        if pos >= 0 and MIN_KMH <= kmh <= MAX_KMH:
+            out[pos] = kmh
+    return out
+
+
+def apply_to_race_laps(laps, speeds):
+    """Compact race-predictor lap rows for a treadmill run, using only belt speeds.
+
+    Laps without an entered belt speed (and standing rests where the watch
+    recorded < STANDING_REST_M) are omitted so wrist-guessed paces never enter
+    the regression.
+    """
+    by_pos = _speed_map(speeds)
+    if not by_pos:
+        return []
+    out = []
+    for position, row in enumerate(laps or []):
+        if not isinstance(row, (list, tuple)) or len(row) < 4:
+            continue
+        kmh = by_pos.get(position)
+        if not kmh:
+            continue
+        try:
+            seconds = float(row[0])
+            watch_meters = float(row[1])
+        except (TypeError, ValueError):
+            continue
+        if seconds <= 0 or watch_meters < STANDING_REST_M:
+            continue
+        speed = kmh / 3.6
+        kind = row[4] if len(row) > 4 and row[4] else 'ACTIVE'
+        max_hr = row[5] if len(row) > 5 else None
+        out.append([round(seconds, 1), round(speed * seconds, 1),
+                    row[2], round(speed, 4), kind, max_hr])
+    return out

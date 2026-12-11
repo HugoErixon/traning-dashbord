@@ -60,6 +60,9 @@ STRENGTH_BY_PHASE = {
 
 RECOVERY_EVERY = 4
 RECOVERY_FACTOR = 0.78
+# En avlastningsvecka som ligger nära räknas från det atleten faktiskt har
+# sprungit (se fit_recovery), inte från den frysta rampen.
+RECOVERY_FROM_ACTUAL = 0.85
 HOLIDAY_FACTOR = 0.9
 TAPER_FACTORS = {1: [0.75], 2: [0.8, 0.62]}
 RACE_WEEK_FACTOR = 0.5
@@ -262,6 +265,94 @@ def build(race_date, distance, base_km, base_long_km, start_week, zones=None,
     return weeks
 
 
+def fit_recovery(weeks, actual_km, current_week):
+    """Avlastningsveckan utgår från verkligheten, inte från rampen.
+
+    Rampen frystes när säsongen skapades. Springer atleten mer än den (Hugo
+    sprang 65 och 60 km när ramen sa 53–55) blev avlastningen 78 % av rampen
+    ett ras på en tredjedel. En avlastningsvecka i år eller nästa vecka blir
+    därför 85 % av snittet de tre veckorna före. Innevarande vecka räknas som
+    det sprungna eller veckans mål, det som är störst, eftersom den inte är
+    slut. Aldrig lättare än rampens egen avlastning och aldrig tyngre än en
+    vanlig vecka. Avlastningar längre fram har ingen verklighet än och följer
+    rampen. `actual_km` är löpkm per planvecka."""
+    by_week = {w['week']: w for w in weeks}
+    for w in weeks:
+        if not w['recovery'] or not current_week <= w['week'] <= current_week + 1:
+            continue
+        before = []
+        for n in range(w['week'] - 3, w['week']):
+            km = actual_km.get(n, 0) or 0
+            if n == current_week and n in by_week:
+                km = max(km, by_week[n]['targetKm'])
+            before.append(km)
+        average = sum(before) / len(before)
+        normal = w['targetKm'] / RECOVERY_FACTOR
+        km = int(round(min(normal, max(w['targetKm'], average * RECOVERY_FROM_ACTUAL))))
+        if km != w['targetKm']:
+            w['targetKm'] = km
+            w['recoveryNote'] = (f'{int(RECOVERY_FROM_ACTUAL * 100)} % av dina senaste tre veckor '
+                                 f'({int(round(average))} km i snitt)')
+    return weeks
+
+
+# Belastningen styr de närmaste veckorna (training_status.assess, Trainyzes egen
+# belastning från tid och puls). Rampen frystes när säsongen skapades; den vet
+# inte om löparen just nu är överbelastad eller kommer tillbaka efter ett uppehåll.
+LOAD_CUT = {'overreaching': 0.80, 'strained': 0.90}
+RETURN_GROWTH = 1.10
+LOAD_PHASES = ('base', 'specific', 'sharpen')
+
+
+def fit_load(weeks, status, actual_km, current_week):
+    """Anpassa innevarande och nästa vecka efter träningsstatusen.
+
+    * Mycket hög belastning med sämre återhämtning (`overreaching`): 20 %
+      lägre volym och högst ett kvalitetspass. Avvikande HRV eller vilopuls
+      (`strained`): 10 % lägre och högst ett kvalitetspass.
+    * Kraftigt ökad belastning (`building`): nästa vecka ökar inte mer,
+      den ligger kvar på innevarande veckas nivå.
+    * Efter lättare veckor (`recovery`, `detraining`): högst 10 % över snittet
+      av de tre senaste veckorna, så att planen inte hoppar rakt upp på rampen.
+
+    Bara faserna med uppbyggnad påverkas; nedtrappning och loppvecka är redan
+    lätta. `status` är {'state': ...} från training_status.assess."""
+    state = (status or {}).get('state')
+    by_week = {w['week']: w for w in weeks}
+    for week in (current_week, current_week + 1):
+        w = by_week.get(week)
+        if not w or w.get('phase') not in LOAD_PHASES:
+            continue
+        before = w['targetKm']
+        if state in LOAD_CUT:
+            factor = LOAD_CUT[state]
+            w['targetKm'] = int(round(before * factor))
+            w['longRunKm'] = round(min(w['longRunKm'], w['longRunKm'] * factor + 1), 1)
+            w['qualityCap'] = 1
+            pct = round((1 - factor) * 100)
+            w['loadNote'] = (f'Mycket hög belastning och sämre återhämtning: {pct} % lägre volym och ett kvalitetspass.'
+                             if state == 'overreaching' else
+                             f'HRV eller vilopuls avviker från din baslinje: {pct} % lägre volym och ett kvalitetspass.')
+        elif (state == 'building' and week == current_week + 1 and current_week in by_week
+              and not by_week[current_week].get('recovery')):
+            hold = by_week[current_week]['targetKm']
+            if before > hold:
+                w['targetKm'] = hold
+                w['loadNote'] = f'Belastningen har redan ökat mycket. Veckan ligger kvar på {hold} km.'
+        elif state in ('recovery', 'detraining') and not w.get('recovery'):
+            recent = [actual_km.get(n, 0) or 0 for n in range(current_week - 3, current_week)]
+            average = sum(recent) / len(recent)
+            cap = int(round(max(10, average * RETURN_GROWTH)))
+            if cap < before:
+                w['targetKm'] = cap
+                w['longRunKm'] = round(min(w['longRunKm'], cap * 0.30), 1)
+                w['loadNote'] = (f'Efter några lättare veckor: högst 10 % över ditt snitt '
+                                 f'({int(round(average))} km).')
+        if w['targetKm'] != before:
+            w['loadAdjust'] = {'state': state, 'fromKm': before}
+    return weeks
+
+
 def week_status(target_km, actual_km, planned_km, is_past, is_current):
     """How a week went (or is going) against its target."""
     if not target_km:
@@ -291,7 +382,8 @@ def describe(weeks, current_week, horizon=3, today_week=None):
              'Plan each week inside its frame: hold the target km within about ±10 %, '
              'keep the long run at its length and build the week around the key sessions:']
     for w in rows:
-        tag = ' (recovery week)' if w['recovery'] else ' (Christmas, a bit lighter)' if w['holiday'] else ''
+        tag = (f" (recovery week, {int(RECOVERY_FROM_ACTUAL * 100)} % of the athlete's actual last three weeks)"
+               if w.get('recoveryNote') else ' (recovery week)') if w['recovery'] else ' (Christmas, a bit lighter)' if w['holiday'] else ''
         sessions = '; '.join(f"{s['title']}: {s['detail']}" for s in w['keySessions'])
         lines.append(f"  Plan week {w['week']} (calendar week {w['isoWeek']}, from {w['monday']}): "
                      f"{w['phaseLabel']}{tag} · target {w['targetKm']} km · long run {w['longRunKm']} km · "

@@ -1,0 +1,48 @@
+/* Morgonbriefens besked efter incheckningen (morgon-besked.js).
+   Dagknapparna och förhandsvisningen återanvänder planflytt.css (.pf-*). */
+.mb-verdict {
+  --mb-tone: var(--green, #4fd1a1);
+  position: relative;
+  padding: 2px 0 4px 48px;
+}
+.mb-verdict[data-tone="warn"] { --mb-tone: var(--amber, #f5b450); }
+.mb-verdict[data-tone="bad"] { --mb-tone: var(--red, #f07a7a); }
+.mb-verdict[data-tone="neutral"] { --mb-tone: var(--muted2); }
+.mb-badge {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--mb-tone) 18%, var(--bg2));
+  color: var(--mb-tone);
+  font-size: 18px;
+  font-weight: 800;
+}
+.mo-checkin .mb-verdict h3 { margin-bottom: 6px; }
+.mo-checkin .mb-session { margin: 0 0 6px; color: var(--text); font-size: 14px; font-weight: 650; }
+.mo-checkin .mb-detail { margin: 0 0 8px; }
+.mb-reasons {
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  color: var(--muted2);
+  font-size: 13px;
+}
+.mb-reasons li::before { content: '· '; color: var(--mb-tone); font-weight: 800; }
+.mb-swap {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--amber, #f5b450) 35%, var(--border));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--amber, #f5b450) 7%, var(--bg2));
+}
+.mb-swap h4 { margin: 0 0 4px; color: var(--text); font-size: 15px; }
+.mo-checkin .mb-swap p { margin-bottom: 8px; }
+.mb-locked h4::before { content: '🔒 '; }
+.mo-checkin .mb-done { margin: 8px 0 0; color: var(--text); font-weight: 600; }

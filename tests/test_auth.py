@@ -113,7 +113,7 @@ class AuthContractTests(unittest.TestCase):
         self.assertEqual(response.headers['Referrer-Policy'], 'strict-origin-when-cross-origin')
         self.assertIn("script-src 'self'", response.headers['Content-Security-Policy'])
         self.assertIn(
-            "img-src 'self' data: https://tile.openstreetmap.org",
+            "img-src 'self' data: blob: https://tile.openstreetmap.org",
             response.headers['Content-Security-Policy'],
         )
         self.assertNotIn("script-src 'self' 'unsafe-inline'", response.headers['Content-Security-Policy'])

@@ -637,3 +637,33 @@
 .subnav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .subnav::-webkit-scrollbar { display: none; }
 .subnav-item { flex: 0 0 auto; white-space: nowrap; }
+
+/* ── Plan: upplägg (plan_styles) och tempoanpassning ── */
+.tr-style { margin-bottom: 14px; }
+.tr-style-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.tr-style-note { font-size: 11.5px; color: var(--muted2); text-align: right; }
+.tr-style-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tr-style-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: var(--radius-lg, 14px); background: var(--bg3);
+  color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.tr-style-opt strong { font-size: 14px; }
+.tr-style-opt strong em { font-style: normal; font-size: 10px; font-weight: 700; padding: 1px 6px; margin-left: 4px;
+  border-radius: 999px; background: var(--bg4); color: var(--muted3); vertical-align: 1px; }
+.tr-style-opt small { font-size: 11.5px; color: var(--muted2); }
+.tr-style-opt.is-active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--bg3)); }
+.tr-style-opt:disabled { opacity: 0.6; }
+.tr-style-text { margin: 8px 2px 0; font-size: 12px; line-height: 1.45; color: var(--muted2); }
+.tr-adapt { margin: 0 0 12px; padding: 10px 12px; border-radius: var(--radius-lg, 14px); background: var(--bg3);
+  font-size: 12px; line-height: 1.45; color: var(--muted2); }
+.tr-adapt strong { color: var(--text); }
+
+/* Belastningen justerade veckan (season_plan.fit_load). */
+.tr-week-load {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(245, 180, 80, 0.10);
+  border: 1px solid rgba(245, 180, 80, 0.28);
+  font-size: 13px;
+  line-height: 1.4;
+}

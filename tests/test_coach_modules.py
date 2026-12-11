@@ -43,6 +43,34 @@ class SeasonPlanTests(unittest.TestCase):
         weeks = self.build(peak_override=70)
         self.assertEqual(max(w['targetKm'] for w in weeks), 70)
 
+    def test_recovery_week_follows_what_was_actually_run(self):
+        # Hugos fall: 65 och 60 km, v. 49 pågår. Rampen gav v. 50 44 km.
+        weeks = self.build()
+        rec = next(w for w in weeks if w['isoWeek'] == 50)
+        ramp = rec['targetKm']
+        season_plan.fit_recovery(weeks, {47: 65, 48: 60, 49: 20}, current_week=49)
+        current = next(w for w in weeks if w['week'] == 49)['targetKm']
+        expected = round((65 + 60 + current) / 3 * season_plan.RECOVERY_FROM_ACTUAL)
+        self.assertEqual(rec['targetKm'], expected)
+        self.assertGreater(rec['targetKm'], ramp)
+        self.assertIn('85 %', rec['recoveryNote'])
+
+    def test_recovery_week_is_never_lighter_than_the_ramp_or_heavier_than_normal(self):
+        weeks = self.build()
+        rec = next(w for w in weeks if w['isoWeek'] == 50)
+        ramp = rec['targetKm']
+        season_plan.fit_recovery(weeks, {47: 10, 48: 10}, current_week=49)
+        self.assertEqual(rec['targetKm'], ramp)
+        self.assertNotIn('recoveryNote', rec)
+        season_plan.fit_recovery(weeks, {47: 120, 48: 120, 49: 120}, current_week=49)
+        self.assertEqual(rec['targetKm'], round(ramp / season_plan.RECOVERY_FACTOR))
+
+    def test_recovery_weeks_further_ahead_follow_the_ramp(self):
+        weeks = self.build()
+        before = [w['targetKm'] for w in weeks]
+        season_plan.fit_recovery(weeks, {45: 65, 46: 65, 47: 65}, current_week=47)
+        self.assertEqual([w['targetKm'] for w in weeks], before)
+
     def test_key_sessions_carry_vdot_paces(self):
         week = self.build()[0]
         threshold = week['keySessions'][0]

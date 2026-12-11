@@ -7,7 +7,7 @@
   const esc = value => escapeHtml(String(value ?? ''));
   const num = (value, digits = 0) => (value == null || Number.isNaN(Number(value)))
     ? '–'
-    : Number(value).toLocaleString('sv-SE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    : Number(value).toLocaleString(appLocale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
   const signed = (value, digits = 1) => {
     if (value == null || Number.isNaN(Number(value))) return '–';
     const n = Number(value);
@@ -17,7 +17,7 @@
     if (!iso) return '';
     const d = new Date(iso + 'T12:00:00');
     return Number.isNaN(d.getTime()) ? String(iso)
-      : d.toLocaleDateString('sv-SE', { day: 'numeric', month: 'short' });
+      : d.toLocaleDateString(appLocale, { day: 'numeric', month: 'short' });
   };
   const pct = value => value == null ? '–' : `${Math.round(Number(value) * 100)}%`;
 
@@ -50,33 +50,83 @@
   // ─── PLAN (page-upcoming) ──────────────────────────────────
 
   const PHASES = [
-    { key: 'bas', label: 'Bas' },
-    { key: 'specifik', label: 'Specifik' },
-    { key: 'skärpning', label: 'Skärpning' },
-    { key: 'nedtrappning', label: 'Nedtrappning' },
-    { key: 'lopp', label: 'Lopp' },
+    { key: 'bas', label: appText('Bas') },
+    { key: 'specifik', label: appText('Specifik') },
+    { key: appText('skärpning'), label: appText('Skärpning') },
+    { key: 'nedtrappning', label: appText('Nedtrappning') },
+    { key: appText('lopp'), label: appText('Lopp') },
   ];
 
   function normalizePhaseKey(phase) {
     const p = String(phase || '').toLowerCase();
-    if (p.includes('lopp') || p.includes('race')) return 'lopp';
+    if (p.includes(appText('lopp')) || p.includes('race')) return appText('lopp');
     if (p.includes('nedtrapp') || p.includes('taper')) return 'nedtrappning';
-    if (p.includes('skärp') || p.includes('sharpen') || p.includes('peak') || p.includes('loppfart')) return 'skärpning';
+    if (p.includes(appText('skärp')) || p.includes('sharpen') || p.includes('peak') || p.includes('loppfart')) return appText('skärpning');
     if (p.includes('specifik') || p.includes('specific')) return 'specifik';
     return 'bas';
   }
 
-  const PART_LABEL = { warmup: 'Uppvärmning', work: 'Huvuddel', cooldown: 'Nedjogg' };
+  const PART_LABEL = { warmup: appText('Uppvärmning'), work: appText('Huvuddel'), cooldown: appText('Nedjogg') };
   const ZONE_ORDER = ['E', 'M', 'HM', 'SUBT', 'T', 'I', 'R'];
   const ZONE_DESC = {
-    E: 'Aerob bas och återhämtning',
-    M: 'Maratonspecifik uthållighet',
-    HM: 'Halvmaratonfart',
-    SUBT: 'Norska modellen 2–3 mmol, mycket kontrollerad tröskeltid',
-    T: 'Laktattröskel, ~1 h-fart',
+    E: appText('Aerob bas och återhämtning'),
+    M: appText('Maratonspecifik uthållighet'),
+    HM: appText('Halvmaratonfart'),
+    SUBT: appText('Norska modellen 2–3 mmol, mycket kontrollerad tröskeltid'),
+    T: appText('Laktattröskel, ~1 h-fart'),
     I: 'VO2max 3–5 min drag',
-    R: 'Snabbhet och löpekonomi',
+    R: appText('Snabbhet och löpekonomi'),
   };
+
+  // Upplägget (plan_styles på servern): samma mål och faser, olika sätt att fylla veckan.
+  let styleInfo = null;
+  let styleBusy = false;
+
+  function renderStyles(info) {
+    const root = $('tr-style');
+    if (!root) return;
+    if (!info?.styles?.length) { root.hidden = true; return; }
+    styleInfo = info;
+    const active = info.selected;
+    root.hidden = false;
+    root.innerHTML = appMarkup`<div class="tr-style-head">
+        <span class="tr-ctrl-label">Upplägg</span>
+        <span class="tr-style-note">${esc(active ? '' : appText('Inget valt: veckan byggs efter din löparprofil'))}</span>
+      </div>
+      <div class="tr-style-grid" role="radiogroup" aria-label="Upplägg">${info.styles.map(st =>
+        `<button type="button" class="tr-style-opt${st.key === active ? ' is-active' : ''}" role="radio"
+           aria-checked="${st.key === active}" data-tr-style="${esc(st.key)}"${styleBusy ? ' disabled' : ''}>
+           <strong>${esc(st.label)}${!active && st.key === info.suggested ? appMarkup` <em>Förslag</em>` : ''}</strong>
+           <small>${esc(st.short)}</small>
+         </button>`).join('')}</div>
+      ${active ? `<p class="tr-style-text">${esc(info.styles.find(st => st.key === active)?.text || '')}</p>` : ''}`;
+  }
+
+  async function chooseStyle(key) {
+    if (styleBusy || key === styleInfo?.selected) return;
+    styleBusy = true;
+    renderStyles({ ...styleInfo, selected: key });
+    try {
+      const data = await requestJson('/api/plan-style', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ style: key }),
+      });
+      styleBusy = false;
+      renderStyles(data);
+      window.invalidatePlanRoom?.();
+      await fetchPreview();
+    } catch (err) {
+      styleBusy = false;
+      renderStyles(styleInfo);
+      setPlanStatus(appText`Upplägget kunde inte sparas: ${err.message}`, 'bad');
+    }
+  }
+
+  // Varför veckans tempon är som de är: formen nu plus steget från senaste passen.
+  function adaptLine(a) {
+    if (!a) return '';
+    const step = a.step ? appText` (formen nu ${num(a.base, 1)}, ${a.step > 0 ? '+' : '−'}${num(Math.abs(a.step), 1)})` : '';
+    return appMarkup`<p class="tr-adapt"><strong>Tempona: VDOT ${num(a.vdot, 1)}</strong>${esc(step)}. ${esc(a.reason)}</p>`;
+  }
 
   let planWeeks = 1;
   let planFrom = 'next';
@@ -99,7 +149,7 @@
     const week = preview?.weeks?.[0];
     const race = preview?.race || seasonFallback?.race;
     if (!week && !seasonFallback?.available) {
-      const reason = preview?.reason || seasonFallback?.reason || 'Sätt ett lopp eller mål under Profil för att se säsongsfasen.';
+      const reason = preview?.reason || seasonFallback?.reason || appText('Sätt ett lopp eller mål under Profil för att se säsongsfasen.');
       root.innerHTML = `<div class="tr-empty">${esc(reason)}</div>`;
       return;
     }
@@ -107,22 +157,22 @@
     const curWeek = week || seasonFallback?.currentWeek || seasonFallback?.weeks?.[0] || {};
     const phaseKey = normalizePhaseKey(curWeek.phase || curWeek.phaseLabel);
     const activeIdx = PHASES.findIndex(p => p.key === phaseKey);
-    const raceTitle = race?.label || race?.name || 'Mållopp';
-    const daysLeft = race?.daysLeft != null ? `${num(race.daysLeft)} dagar kvar` : '';
+    const raceTitle = race?.label || race?.name || appText('Mållopp');
+    const daysLeft = race?.daysLeft != null ? appText`${num(race.daysLeft)} dagar kvar` : '';
     const inPhase = (curWeek.indexInPhase && curWeek.phaseWeeks)
-      ? `Vecka ${curWeek.indexInPhase} av ${curWeek.phaseWeeks} i fasen`
-      : (curWeek.phaseWeekNumber && curWeek.phaseWeeks ? `Vecka ${curWeek.phaseWeekNumber} av ${curWeek.phaseWeeks} i fasen` : '');
+      ? appText`Vecka ${curWeek.indexInPhase} av ${curWeek.phaseWeeks} i fasen`
+      : (curWeek.phaseWeekNumber && curWeek.phaseWeeks ? appText`Vecka ${curWeek.phaseWeekNumber} av ${curWeek.phaseWeeks} i fasen` : '');
 
     const timeline = PHASES.map((p, idx) => {
       const cls = idx < activeIdx ? 'is-done' : idx === activeIdx ? 'is-active' : '';
       return `<div class="tr-tl-step ${cls}"><div class="tr-tl-bar"></div><span>${esc(p.label)}</span></div>`;
     }).join('');
 
-    root.innerHTML = `<section class="tr-phase" aria-label="Aktuell träningsfas">
+    root.innerHTML = appMarkup`<section class="tr-phase" aria-label="Aktuell träningsfas">
       <div class="tr-phase-top">
         <div>
           <div class="tr-phase-race">${esc(raceTitle)}${curWeek.recovery ? ' · Avlastningsvecka' : ''}</div>
-          <h3 class="tr-phase-name">${esc(curWeek.phaseLabel || curWeek.phase || 'Träningsfas')}</h3>
+          <h3 class="tr-phase-name">${esc(curWeek.phaseLabel || curWeek.phase || appText('Träningsfas'))}</h3>
         </div>
         ${daysLeft ? `<span class="sl-pill" data-tone="good">${esc(daysLeft)}</span>` : ''}
       </div>
@@ -139,7 +189,7 @@
   function zoneBadge(zone, type) {
     const raw = String(zone || (type === 'lift' ? 'LIFT' : type === 'race' ? 'RACE' : '')).toUpperCase();
     if (!raw) return '';
-    const label = raw === 'LIFT' ? 'Styrka' : raw === 'RACE' ? 'Lopp' : raw;
+    const label = raw === 'LIFT' ? appText('Styrka') : raw === 'RACE' ? appText('Lopp') : raw;
     return `<span class="tr-zone" data-zone="${esc(raw)}">${esc(label)}</span>`;
   }
 
@@ -157,7 +207,7 @@
       : '';
 
     const whyHtml = s.purpose
-      ? `<details class="tr-why"><summary>Varför?</summary><p>${esc(s.purpose)}</p></details>`
+      ? appMarkup`<details class="tr-why"><summary>Varför?</summary><p>${esc(s.purpose)}</p></details>`
       : '';
 
     return `<article class="tr-session">
@@ -179,14 +229,14 @@
     const root = $('tr-plan-preview');
     if (!root) return;
     if (!data || data.available === false) {
-      const msg = data?.reason || 'Planmotorn kunde inte bygga ett förslag just nu.';
+      const msg = data?.reason || appText('Planmotorn kunde inte bygga ett förslag just nu.');
       root.innerHTML = `<div class="tr-empty">${esc(msg)}</div>`;
       return;
     }
 
     const weeks = data.weeks || [];
     if (!weeks.length) {
-      root.innerHTML = '<div class="tr-empty">Inga veckor att visa.</div>';
+      root.innerHTML = appMarkup('<div class="tr-empty">Inga veckor att visa.</div>');
       return;
     }
     if (activeWeekIdx >= weeks.length) activeWeekIdx = 0;
@@ -201,18 +251,18 @@
     const sum = w.summary || {};
     const easyPct = sum.easyTimeShare != null ? pct(sum.easyTimeShare) : pct(sum.easyShare);
     const summaryChips = [
-      sum.km != null ? `<span class="tr-sum-chip">Totalt <strong>${num(sum.km, 0)} km</strong></span>` : '',
-      sum.qualityKm != null ? `<span class="tr-sum-chip">Kvalitet <strong>${num(sum.qualityKm, 1)} km</strong></span>` : '',
-      easyPct !== '–' ? `<span class="tr-sum-chip">Lugnt <strong>${esc(easyPct)}</strong></span>` : '',
-      sum.hardDays != null ? `<span class="tr-sum-chip">Hårda dagar <strong>${num(sum.hardDays)}</strong></span>` : '',
+      sum.km != null ? appMarkup`<span class="tr-sum-chip">Totalt <strong>${num(sum.km, 0)} km</strong></span>` : '',
+      sum.qualityKm != null ? appMarkup`<span class="tr-sum-chip">Kvalitet <strong>${num(sum.qualityKm, 1)} km</strong></span>` : '',
+      easyPct !== '–' ? appMarkup`<span class="tr-sum-chip">Lugnt <strong>${esc(easyPct)}</strong></span>` : '',
+      sum.hardDays != null ? appMarkup`<span class="tr-sum-chip">Hårda dagar <strong>${num(sum.hardDays)}</strong></span>` : '',
     ].filter(Boolean).join('');
 
     const sessionsHtml = (w.sessions || []).length
       ? w.sessions.map(renderSessionCard).join('')
-      : '<p class="sl-empty">Inga pass för denna vecka.</p>';
+      : appMarkup('<p class="sl-empty">Inga pass för denna vecka.</p>');
 
     const checksHtml = Array.isArray(w.checks) && w.checks.length
-      ? `<ul class="tr-checks" aria-label="Regelkontroller">${w.checks.map(c =>
+      ? appMarkup`<ul class="tr-checks" aria-label="Regelkontroller">${w.checks.map(c =>
           `<li class="tr-check" data-ok="${c.ok ? 'true' : 'false'}">
             <span class="tr-check-icon" aria-hidden="true">${c.ok ? '✓' : '!'}</span>
             <span class="tr-check-body">${esc(c.text)}${c.source ? `<span class="tr-check-src">${esc(c.source)}</span>` : ''}</span>
@@ -220,11 +270,12 @@
         ).join('')}</ul>`
       : '';
 
-    root.innerHTML = `${tabsHtml}
+    root.innerHTML = appMarkup`${adaptLine(data.adapt)}${tabsHtml}
       <div class="tr-week-head">
         <strong>Vecka ${esc(w.isoWeek || w.week)} · ${esc(w.phaseLabel || w.phase || '')}</strong>
-        <span>${esc(shortDate(w.monday))}${w.recovery ? ' · Avlastning' : ''}</span>
+        <span>${esc(shortDate(w.monday))}${w.recovery ? appText(' · Avlastning') : ''}</span>
       </div>
+      ${w.loadNote ? `<p class="tr-week-load">${esc(w.loadNote)}</p>` : ''}
       ${summaryChips ? `<div class="tr-week-summary">${summaryChips}</div>` : ''}
       <div class="tr-days">${sessionsHtml}</div>
       ${checksHtml}`;
@@ -241,12 +292,13 @@
 
   async function fetchPreview() {
     const root = $('tr-plan-preview');
-    if (root) root.innerHTML = '<p class="tr-loading">Bygger förslag från planmotorn…</p>';
+    if (root) root.innerHTML = appMarkup('<p class="tr-loading">Bygger förslag från planmotorn…</p>');
     setPlanStatus('');
     try {
       const data = await requestJson(`/api/training-plan/preview?weeks=${planWeeks}&from=${encodeURIComponent(planFrom)}`);
       lastPreview = data;
       activeWeekIdx = 0;
+      if (data?.style) renderStyles(data.style);
       renderPreview(data);
       return data;
     } catch (err) {
@@ -265,21 +317,22 @@
         preview = await fetchPreview();
       }
       if (!preview || preview.available === false) {
-        setPlanStatus(preview?.reason || 'Kunde inte hämta förslag att lägga in.', 'bad');
+        setPlanStatus(preview?.reason || appText('Kunde inte hämta förslag att lägga in.'), 'bad');
         return;
       }
       const planned = preview.existing?.planned ?? 0;
       const kept = preview.existing?.kept ?? 0;
-      const msg = `Detta ersätter ${planned} planerade pass och behåller ${kept} genomförda pass. Lägg in ${planWeeks} ${planWeeks === 1 ? 'vecka' : 'veckor'} i kalendern?`;
+      const msg = appText`Detta ersätter ${planned} planerade pass och behåller ${kept} genomförda pass. Lägg in ${planWeeks} ${planWeeks === 1 ? appText('vecka') : appText('veckor')} i kalendern?`;
       if (!window.confirm(msg)) return;
 
-      setPlanStatus('Lägger in passen i kalendern…');
+      setPlanStatus(appText('Lägger in passen i kalendern…'));
       const res = await requestJson('/api/training-plan/apply', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ weeks: planWeeks, from: planFrom }),
       });
-      setPlanStatus(`Inlagt: ${num(res.applied)} pass (${num(res.removed)} ersatta).`, 'good');
+      setPlanStatus(appText`Inlagt: ${num(res.applied)} pass (${num(res.removed)} ersatta).`, 'good');
+      window.invalidatePlanRoom?.();
       if (typeof loadPlan === 'function') {
         await loadPlan();
         if (typeof loadSeasonPlan === 'function') loadSeasonPlan();
@@ -291,7 +344,7 @@
         window.location.reload();
       }
     } catch (err) {
-      setPlanStatus(`Kunde inte lägga in: ${err.message}`, 'bad');
+      setPlanStatus(appText`Kunde inte lägga in: ${err.message}`, 'bad');
     } finally {
       if (btn) btn.disabled = false;
     }
@@ -315,6 +368,11 @@
         planFrom = fromBtn.dataset.trFrom === 'current' ? 'current' : 'next';
         syncControlChips();
         fetchPreview();
+        return;
+      }
+      const styleBtn = e.target.closest('[data-tr-style]');
+      if (styleBtn) {
+        chooseStyle(styleBtn.dataset.trStyle);
         return;
       }
       const weekTab = e.target.closest('[data-tr-week-idx]');
@@ -379,7 +437,7 @@
     if (!vdotCard) return;
 
     if (!data || data.available === false) {
-      const msg = data?.reason || 'Fysiologidata saknas ännu.';
+      const msg = data?.reason || appText('Fysiologidata saknas ännu.');
       vdotCard.innerHTML = `<div class="tr-empty">${esc(msg)}</div>`;
       if (zonesEl) zonesEl.innerHTML = '';
       if (equivsEl) equivsEl.innerHTML = '';
@@ -389,10 +447,10 @@
 
     const v = data.vdot || {};
     const lthr = data.lthr || {};
-    vdotCard.innerHTML = `<div class="tr-vdot-hero">
+    vdotCard.innerHTML = appMarkup`<div class="tr-vdot-hero">
         <div class="tr-vdot-num">
           <strong>${num(v.vdot, 1)}</strong>
-          <span>${esc(v.sourceLabel || v.source || 'Aktuell VDOT')}</span>
+          <span>${esc(v.sourceLabel || v.source || appText('Aktuell VDOT'))}</span>
         </div>
         <div class="tr-vdot-meta">
           <div class="tr-vdot-lthr">
@@ -417,7 +475,7 @@
           <span class="tr-zone-desc">${esc(ZONE_DESC[k] || z.text || '')}</span>
         </div>`;
       });
-      zonesEl.innerHTML = rows.join('') || '<p class="sl-empty">Inga zoner tillgängliga.</p>';
+      zonesEl.innerHTML = rows.join('') || appMarkup('<p class="sl-empty">Inga zoner tillgängliga.</p>');
     }
 
     if (equivsEl) {
@@ -426,19 +484,19 @@
         ? `<div class="tr-equivs">${equivs.map(eq =>
             `<div class="tr-equiv"><span>${esc(eq.label)}</span><strong>${esc(eq.text)}</strong><small>${esc(eq.pace || '')}</small></div>`
           ).join('')}</div>`
-        : '<p class="sl-empty">Inga loppekvivalenter.</p>';
+        : appMarkup('<p class="sl-empty">Inga loppekvivalenter.</p>');
     }
 
     if (goalEl) {
       const g = data.goal;
       if (!g) {
-        goalEl.innerHTML = '<p class="sl-empty">Inget mållopp satt ännu.</p>';
+        goalEl.innerHTML = appMarkup('<p class="sl-empty">Inget mållopp satt ännu.</p>');
       } else {
         const lvl = g.realistic?.level;
         const tone = lvl === 'realistic' ? 'good' : lvl === 'unrealistic' ? 'bad' : 'watch';
-        const lvlText = lvl === 'realistic' ? 'Realistiskt' : lvl === 'unrealistic' ? 'Orealistiskt' : 'Ambitiöst';
-        goalEl.innerHTML = `<div class="sl-card-head" style="margin-bottom:10px;">
-            <strong>${esc(g.label || 'Mål')}</strong>
+        const lvlText = lvl === 'realistic' ? appText('Realistiskt') : lvl === 'unrealistic' ? appText('Orealistiskt') : appText('Ambitiöst');
+        goalEl.innerHTML = appMarkup`<div class="sl-card-head" style="margin-bottom:10px;">
+            <strong>${esc(g.label || appText('Mål'))}</strong>
             <span class="sl-pill" data-tone="${tone}">${esc(lvlText)}</span>
           </div>
           <div class="tr-goal-grid">
@@ -457,7 +515,7 @@
     if (libEl) {
       const groups = data?.groups || [];
       if (!data || data.available === false || !groups.length) {
-        libEl.innerHTML = '<p class="sl-empty">Passbanken kunde inte hämtas.</p>';
+        libEl.innerHTML = appMarkup('<p class="sl-empty">Passbanken kunde inte hämtas.</p>');
       } else {
         libEl.innerHTML = groups.map(g => `<details class="tr-lib-group">
           <summary>${esc(g.title)}</summary>
@@ -478,7 +536,7 @@
         ? `<div class="tr-research-list">${items.map(r =>
             `<div class="tr-research-item"><strong>${esc(r.title)}</strong><p>${esc(r.text)}</p></div>`
           ).join('')}</div>`
-        : '<p class="sl-empty">Ingen forskningssammanfattning tillgänglig.</p>';
+        : appMarkup('<p class="sl-empty">Ingen forskningssammanfattning tillgänglig.</p>');
     }
   }
 
@@ -501,7 +559,7 @@
 
     const weeks = data?.weeks || [];
     if (!weeks.length) {
-      distEl.innerHTML = '<div class="tr-empty">Ingen intensitetsdata för de senaste 12 veckorna.</div>';
+      distEl.innerHTML = appMarkup('<div class="tr-empty">Ingen intensitetsdata för de senaste 12 veckorna.</div>');
     } else {
       const withZones = weeks.filter(w => w.hasZones && w.totalMin > 0);
       const latest = withZones[withZones.length - 1];
@@ -538,10 +596,10 @@
       }).join('');
 
       const threshRow = weeks.map(w =>
-        `<span class="tr-thresh-cell" title="Tröskelminuter">${w.hasZones && w.thresholdMin != null ? `${Math.round(w.thresholdMin)}m` : '–'}</span>`
+        appMarkup`<span class="tr-thresh-cell" title="Tröskelminuter">${w.hasZones && w.thresholdMin != null ? `${Math.round(w.thresholdMin)}m` : '–'}</span>`
       ).join('');
 
-      distEl.innerHTML = `<div class="tr-int-summary">
+      distEl.innerHTML = appMarkup`<div class="tr-int-summary">
           <div class="tr-stat"><span>Senaste lugnt</span><strong>${latest ? pct(latest.lowShare) : '–'}</strong></div>
           <div class="tr-stat"><span>Snitt 12 v lugnt</span><strong>${avgLow != null ? pct(avgLow) : '–'}</strong></div>
           <div class="tr-stat"><span>Tröskel / v</span><strong>${avgThreshMin != null ? `${Math.round(avgThreshMin)} min` : '–'}</strong></div>
@@ -565,7 +623,7 @@
       const s = load.summary || {};
       const series = load.series || [];
       if (!series.length && s.ctl == null) {
-        loadEl.innerHTML = '<div class="tr-empty">Ingen belastningshistorik tillgänglig.</div>';
+        loadEl.innerHTML = appMarkup('<div class="tr-empty">Ingen belastningshistorik tillgänglig.</div>');
       } else {
         let chartHtml = '';
         if (series.length >= 2) {
@@ -591,7 +649,7 @@
           const ctlLine = series.map((p, i) => `${x(i).toFixed(1)},${yLoad(Number(p.ctl ?? 0)).toFixed(1)}`).join(' ');
           const atlLine = series.map((p, i) => `${x(i).toFixed(1)},${yLoad(Number(p.atl ?? 0)).toFixed(1)}`).join(' ');
 
-          chartHtml = `<div class="tr-legend" style="margin-top:4px;">
+          chartHtml = appMarkup`<div class="tr-legend" style="margin-top:4px;">
               <span class="tr-legend-item"><i class="tr-dot" style="background:var(--accent)"></i>CTL (form)</span>
               <span class="tr-legend-item"><i class="tr-dot" style="background:var(--amber)"></i>ATL (trötthet)</span>
               <span class="tr-legend-item"><i class="tr-dot" style="background:var(--green)"></i>TSB (balans)</span>
@@ -605,7 +663,7 @@
             </svg>`;
         }
 
-        loadEl.innerHTML = `<div class="tr-load-kpis">
+        loadEl.innerHTML = appMarkup`<div class="tr-load-kpis">
             <div class="tr-kpi"><span>CTL · Form</span><strong>${num(s.ctl, 0)}</strong><small>42 d snitt</small></div>
             <div class="tr-kpi"><span>ATL · Trötthet</span><strong>${num(s.atl, 0)}</strong><small>7 d snitt</small></div>
             <div class="tr-kpi"><span>TSB · Balans</span><strong>${signed(s.tsb, 0)}</strong><small>${s.rampPerWeek != null ? `Ramp ${signed(s.rampPerWeek, 1)}/v` : 'CTL − ATL'}</small></div>

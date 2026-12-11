@@ -1,0 +1,56 @@
+.training-status {
+  --status-color: var(--accent-soft);
+  margin-block: 14px;
+  background: var(--bg2);
+  border: 1px solid var(--border2);
+  border-radius: 16px;
+}
+.training-status:is([data-state="productive"], [data-state="peaking"]) {
+  --status-color: var(--green);
+}
+.training-status:is([data-state="strained"], [data-state="unproductive"], [data-state="detraining"]) {
+  --status-color: var(--amber);
+}
+.training-status[data-state="overreaching"] { --status-color: var(--red); }
+.training-status summary {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px 12px;
+  padding: 14px 16px;
+  cursor: pointer;
+  list-style: none;
+}
+.training-status summary::-webkit-details-marker { display: none; }
+.training-status summary::after {
+  content: '';
+  grid-area: 1 / 2 / span 2;
+  width: 8px;
+  height: 8px;
+  border: solid var(--muted2);
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
+}
+.training-status[open] summary::after { transform: rotate(225deg); }
+.training-status-heading { color: var(--muted2); font-size: .8rem; }
+.training-status [data-status] {
+  grid-column: 1;
+  font-size: 1.25rem;
+  color: var(--status-color);
+}
+.training-status-details { padding: 0 16px 14px; }
+.training-status-details p { margin: 0 0 12px; color: var(--muted3); }
+.training-status dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.training-status dl:empty { display: none; }
+.training-status dl div { padding: 8px; background: var(--bg3); border-radius: 8px; }
+.training-status dt, .training-status .training-status-periods {
+  color: var(--muted2);
+  font-size: .8rem;
+}
+.training-status dd { margin: 2px 0 0; font-weight: 650; }
+.training-status .training-status-periods { margin-bottom: 0; }

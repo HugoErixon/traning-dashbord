@@ -1,0 +1,26 @@
+/* Chattrutan på startsidan (chatt.js). Prefix ch-. Ett tomt skal tills chatten byggs. */
+.st-chat { display: flex; flex-direction: column; gap: 12px; padding: 14px 14px 12px;
+  background: linear-gradient(140deg, color-mix(in srgb, var(--accent) 10%, var(--bg2)), var(--bg2) 65%);
+  border: 1px solid var(--border); border-radius: var(--radius-xl); }
+.ch-head { display: flex; align-items: center; gap: 10px; }
+.ch-avatar { position: relative; flex: 0 0 auto; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center;
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 40%, var(--green)));
+  color: var(--accent-ink); font-size: 17px; font-weight: 800; }
+.ch-avatar i { position: absolute; right: -1px; bottom: -1px; width: 11px; height: 11px; border-radius: 50%;
+  background: var(--muted); border: 2px solid var(--bg2); }
+.ch-name { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+.ch-name strong { font-size: 16px; font-weight: 800; }
+.ch-name small { font-size: 12px; color: var(--muted2); }
+.ch-soon { padding: 3px 9px; border-radius: var(--radius-pill); background: var(--bg4); color: var(--muted3);
+  font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; }
+.ch-thread { display: flex; flex-direction: column; gap: 8px; }
+.ch-bubble { align-self: flex-start; max-width: 88%; margin: 0; padding: 10px 13px; border-radius: 16px 16px 16px 5px;
+  background: var(--bg3); border: 1px solid var(--border); font-size: 13.5px; line-height: 1.45; color: var(--muted3); }
+.ch-form { display: flex; gap: 8px; }
+.ch-input { flex: 1; min-width: 0; height: 42px; padding: 0 14px; border-radius: var(--radius-pill);
+  background: var(--bg3); border: 1px solid var(--border2); color: var(--text); font: inherit; font-size: 14px; }
+.ch-input::placeholder { color: var(--muted); }
+.ch-input:disabled { opacity: 0.75; }
+.ch-send { flex: 0 0 auto; width: 42px; height: 42px; border-radius: 50%; border: 0; display: grid; place-items: center;
+  background: var(--accent); color: var(--accent-ink); }
+.ch-send:disabled { background: var(--bg4); color: var(--muted); }

@@ -1,0 +1,18 @@
+/* Egna namn på pass (passnamn.js): pennan vid rubriken och fältet som ersätter den. */
+
+.pn-edit { display: inline-grid; place-items: center; width: 32px; height: 32px; margin-left: 8px; vertical-align: middle;
+  border: 1px solid var(--border2); border-radius: 50%; background: var(--bg3); color: var(--muted3);
+  cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.pn-edit:active { transform: scale(0.92); }
+
+.pn-form { display: flex; flex-direction: column; gap: 10px; margin: 2px 0 4px; }
+.pn-input { width: 100%; padding: 10px 12px; border: 1px solid var(--accent); border-radius: var(--radius-lg);
+  background: var(--bg2); color: var(--text); font: inherit; font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
+.pn-input:focus { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+.pn-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.pn-actions button { padding: 8px 16px; border-radius: var(--radius-pill); font: inherit; font-size: 14px; font-weight: 700;
+  cursor: pointer; }
+.pn-cancel { border: 1px solid var(--border2); background: var(--bg3); color: var(--text); }
+.pn-save { border: 0; background: var(--accent); color: #fff; }
+.pn-save:disabled { opacity: .6; }
+.pn-error { margin: 0; font-size: 13px; color: var(--red); }

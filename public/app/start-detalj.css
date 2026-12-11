@@ -1,0 +1,188 @@
+/* Rutornas egna sidor: Träningsstatus, Stress och Sömn i natt (start-detalj.js). */
+
+.sd-head { margin: 4px 2px 14px; }
+.sd-kicker { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.sd-kicker::first-letter { text-transform: uppercase; }
+.sd-head h2 { margin: 4px 0 4px; font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
+.sd-head p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted2); }
+
+.sd-card { margin-bottom: 12px; padding: 14px 16px; background: var(--bg2);
+  border: 1px solid var(--border); border-radius: var(--radius-xl); }
+.sd-card[hidden] { display: none; }
+.sd-title { margin: 0 0 10px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted2); }
+.sd-empty { margin: 0; font-size: 13px; color: var(--muted2); }
+.sd-note { margin: 10px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--muted3); }
+
+/* Färgtoner delas av punkter, staplar och siffror. */
+.sd-page [data-tone] { --tone: var(--muted); }
+.sd-page [data-tone="good"] { --tone: var(--green); }
+.sd-page [data-tone="watch"] { --tone: var(--amber); }
+.sd-page [data-tone="bad"] { --tone: var(--red); }
+.sd-page [data-tone="calm"] { --tone: var(--accent); }
+.sd-page [data-tone="activity"] { --tone: var(--border3); }
+
+.sd-hero-row { display: flex; align-items: center; gap: 16px; }
+.sd-hero-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.sd-hero-text strong { font-size: 19px; font-weight: 750; line-height: 1.25; }
+.sd-hero-text small { font-size: 12.5px; color: var(--muted2); }
+
+.sd-big-dot { flex: 0 0 auto; width: 78px; height: 78px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--tone); color: var(--accent-ink); font-family: var(--font-num); font-size: 28px; font-weight: 800;
+  box-shadow: 0 0 0 8px color-mix(in srgb, var(--tone) 16%, transparent), 0 0 22px color-mix(in srgb, var(--tone) 40%, transparent); }
+
+.sd-ring-wrap { position: relative; flex: 0 0 auto; width: 96px; height: 96px; display: grid; place-items: center; }
+.sd-ring-wrap strong { position: relative; font-family: var(--font-num); font-size: 30px; font-weight: 800; }
+.sd-ring { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sd-ring-track { fill: none; stroke: var(--border2); stroke-width: 9; }
+.sd-ring-prog { fill: none; stroke: var(--tone); stroke-width: 9; stroke-linecap: round;
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--tone) 45%, transparent)); }
+
+.sd-chart { display: block; width: 100%; height: auto; aspect-ratio: 320 / 100; overflow: visible; }
+.sd-bar { fill: var(--tone); opacity: 0.9; }
+.sd-bar[data-today="true"] { opacity: 1; stroke: var(--text); stroke-width: 1; }
+.sd-grid { stroke: var(--border); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.sd-band { fill: var(--accent-dim); }
+.sd-target { stroke: var(--muted2); stroke-width: 1.2; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+.sd-axis { fill: var(--muted); font-size: 10px; font-family: var(--font-num); }
+.sd-axis-row { display: flex; justify-content: space-between; margin-top: 4px; font-size: 11px; color: var(--muted); }
+
+.sd-stack { display: flex; height: 10px; margin-top: 12px; border-radius: var(--radius-pill); overflow: hidden; background: var(--bg3); }
+.sd-stack i { display: block; background: var(--tone); }
+.sd-stack i + i { border-left: 2px solid var(--bg2); }
+.sd-stack-tall { height: 16px; margin-top: 0; }
+
+.sd-legend { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.sd-legend li { display: grid; grid-template-columns: 12px 1fr auto auto; align-items: center; gap: 4px 10px; font-size: 13.5px; }
+.sd-legend b { font-family: var(--font-num); font-weight: 700; }
+.sd-legend small { font-size: 11.5px; color: var(--muted2); min-width: 44px; text-align: right; }
+.sd-legend em { grid-column: 2 / -1; font-style: normal; font-size: 11px; font-weight: 700; color: var(--amber); }
+.sd-swatch { width: 12px; height: 12px; border-radius: 4px; background: var(--tone); }
+
+/* Sömnstadierna har appens egna stadiefärger. */
+.sd-page [data-stage="deep"] { --tone: var(--stage-deep, #3b6fd8); }
+.sd-page [data-stage="rem"] { --tone: var(--stage-rem, #8f6bff); }
+.sd-page [data-stage="light"] { --tone: var(--stage-light, #6ba5ff); }
+.sd-page [data-stage="awake"] { --tone: var(--stage-awake, #f0b44a); }
+
+.sd-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.sd-trio > div { display: flex; flex-direction: column; gap: 3px; padding: 10px; border-radius: var(--radius-lg); background: var(--bg3); min-width: 0; }
+.sd-trio small { font-size: 11px; color: var(--muted2); }
+.sd-trio strong { font-family: var(--font-num); font-size: 20px; font-weight: 800; color: var(--tone, var(--text)); }
+.sd-trio strong:not([data-tone]) { color: var(--text); }
+.sd-trio strong span { font-size: 11px; font-weight: 600; color: var(--muted2); }
+.sd-trio em { font-style: normal; font-size: 11px; font-weight: 600; color: var(--muted2); }
+.sd-page em[data-state="ok"] { color: var(--green); }
+.sd-page em[data-state="low"], .sd-page em[data-state="high"] { color: var(--amber); }
+
+.sd-scale-list, .sd-states { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.sd-scale-list li { display: grid; grid-template-columns: 12px auto 1fr; align-items: center; gap: 2px 10px;
+  padding: 8px 10px; border-radius: var(--radius-lg); border: 1px solid transparent; }
+.sd-scale-list li small { font-family: var(--font-num); font-size: 11.5px; color: var(--muted2); }
+.sd-scale-list li p { grid-column: 2 / -1; margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--muted3); }
+.sd-scale-list li[data-current="true"], .sd-states li[data-current="true"] { background: var(--bg3); border-color: var(--border2); }
+
+.sd-states li { padding: 8px 10px; border-radius: var(--radius-lg); border: 1px solid transparent; }
+.sd-states b { font-size: 13.5px; }
+.sd-states p { margin: 2px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--muted3); }
+.sd-states li[data-current="true"] b { color: var(--accent); }
+
+.sd-more { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  margin: 4px 0 12px; padding: 14px 16px; border-radius: var(--radius-xl); border: 1px solid var(--border);
+  background: transparent; color: var(--text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.sd-more b { font-size: 22px; color: var(--muted); }
+.sd-more:active { background: var(--bg3); }
+
+/* Träningsstatusens kort (training-status.js) på sin egen sida. */
+.training-status.training-status-page { margin: 0 0 12px; }
+.training-status.training-status-page summary { pointer-events: none; }
+.training-status.training-status-page summary::after { display: none; }
+.training-status.training-status-page [data-status] { font-size: 1.6rem; }
+
+/* CNS-sidan */
+.sd-cns-hero { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 4px 0; }
+.sd-gauge-wrap { position: relative; width: 170px; height: 170px; display: grid; place-items: center; align-content: center; }
+.sd-gauge-wrap strong { position: relative; font-family: var(--font-num); font-size: 48px; font-weight: 800; line-height: 1; }
+.sd-gauge-wrap small { position: relative; font-size: 11px; color: var(--muted2); }
+.sd-gauge { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.sd-zone { fill: none; stroke-width: 9; stroke-linecap: round; stroke: var(--tone); opacity: .9; }
+.sd-marker { fill: var(--bg2); stroke: var(--text); stroke-width: 3; }
+.sd-cns-zone { padding: 5px 12px; border-radius: var(--radius-pill); font-size: 13px; font-weight: 750;
+  color: var(--tone); background: color-mix(in srgb, var(--tone) 15%, transparent); }
+.sd-cns-decision { font-size: 13px; color: var(--muted2); }
+.sd-cns-decision b { color: var(--text); }
+
+.sd-parts { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.sd-part-head { display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: 8px; }
+.sd-part-head b { font-size: 14px; }
+.sd-part-head small { font-size: 11.5px; color: var(--muted2); }
+.sd-part-head strong { font-family: var(--font-num); font-size: 18px; font-weight: 800; }
+.sd-part-bar { height: 8px; margin-top: 6px; border-radius: var(--radius-pill); background: var(--bg3); overflow: hidden; }
+.sd-part-bar i { display: block; height: 100%; border-radius: inherit; background: var(--tone); }
+.sd-parts em { display: block; margin-top: 4px; font-style: normal; font-size: 11.5px; color: var(--muted2); }
+.sd-cns-hero .sd-gauge-wrap { margin-bottom: -22px; }
+
+/* ── Tidslinje (hypnogram) ────────────────────────────────── */
+.sd-hyp { display: block; width: 100%; height: auto; margin-top: 12px; overflow: visible; }
+.sd-hyp-seg { fill: var(--tone); cursor: pointer; transition: opacity .15s; }
+.sd-hyp.has-pick .sd-hyp-seg { opacity: .35; }
+.sd-hyp.has-pick .sd-hyp-seg[data-on] { opacity: 1; }
+.sd-hyp-join { stroke: var(--border2, var(--border)); stroke-width: 1; }
+.sd-hyp-grid { stroke: var(--border); stroke-width: 1; stroke-dasharray: 2 3; }
+.sd-hyp-lane { fill: var(--muted); font-size: 10px; font-weight: 600; }
+.sd-hyp-axis { position: relative; height: 16px; margin-top: 6px; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sd-hyp-axis span { position: absolute; top: 0; transform: translateX(-50%); }
+.sd-hyp-info { display: flex; align-items: center; gap: 6px; min-height: 18px; margin: 10px 0 0; font-size: 12.5px; color: var(--muted2); }
+.sd-hyp-info b { color: var(--text); }
+
+/* ── Training Load på Statussidan ─────────────────────────── */
+.sd-tl-trio { margin-bottom: 12px; }
+.sd-tl-chart { aspect-ratio: 320 / 116; }
+.sd-tl-bar { fill: var(--border3, var(--muted)); opacity: 0.45; }
+.sd-tl-bar[data-today="true"] { fill: var(--accent); opacity: 0.85; }
+.sd-tl-ctl, .sd-tl-atl { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.sd-tl-ctl { stroke: var(--accent); stroke-width: 2; }
+.sd-tl-atl { stroke: var(--amber); stroke-width: 2.2; }
+.sd-tl-legend { display: inline-flex; align-items: center; gap: 10px; }
+.sd-tl-legend i { display: inline-flex; align-items: center; gap: 4px; font-style: normal; }
+.sd-tl-dot { display: inline-block; width: 8px; height: 8px; border-radius: 99px; }
+.sd-tl-dot[data-series="day"] { border-radius: 2px; background: var(--border3, var(--muted)); opacity: 0.7; }
+.sd-tl-dot[data-series="atl"] { background: var(--amber); }
+.sd-tl-dot[data-series="ctl"] { background: var(--accent); }
+
+/* ── CNS över tid ─────────────────────────────────────────── */
+.sd-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.sd-title-row .sd-title { margin: 0; }
+.sd-seg { display: inline-flex; padding: 2px; border-radius: var(--radius-pill); background: var(--bg3); }
+.sd-seg button { border: 0; background: transparent; color: var(--muted2); font: inherit; font-size: 12px; font-weight: 700;
+  padding: 4px 10px; border-radius: var(--radius-pill); cursor: pointer; }
+.sd-seg button[aria-pressed="true"] { background: var(--bg2); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .18); }
+.sd-cns-trio { margin-bottom: 12px; }
+.sd-cns-chart { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; cursor: crosshair; }
+.sd-cns-band { fill: var(--tone); opacity: .07; }
+.sd-cns-area { fill: url(#sd-cns-fill); }
+#sd-cns-fill stop { stop-color: var(--accent); }
+#sd-cns-fill stop:first-child { stop-opacity: .28; }
+#sd-cns-fill stop:last-child { stop-opacity: 0; }
+.sd-cns-line { fill: none; stroke: var(--accent); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 45%, transparent)); }
+.sd-cns-stem { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 2.5; opacity: .7; }
+.sd-cns-after { fill: var(--bg2); stroke: var(--tone); stroke-width: 1.6; }
+.sd-cns-dot { fill: var(--tone); stroke: var(--bg2); stroke-width: 1.5; }
+.sd-cns-dot[data-today="true"] { stroke: var(--text); stroke-width: 2;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--tone) 70%, transparent)); }
+.sd-cns-cursor { stroke: var(--text); stroke-width: 1; opacity: .35; }
+.sd-cns-key { display: flex; flex-wrap: wrap; gap: 6px 14px; list-style: none; margin: 6px 0 0; padding: 0; font-size: 11.5px; color: var(--muted2); }
+.sd-cns-key li { display: flex; align-items: center; gap: 6px; }
+.sd-cns-key i { display: block; width: 16px; }
+.sd-cns-key-line { height: 3px; border-radius: 2px; background: var(--accent); }
+.sd-cns-key-stem { height: 10px; width: 0 !important; border-left: 1.5px dashed var(--muted); margin: 0 7px; }
+.sd-cns-cursor[hidden] { display: none; }
+.sd-cns-ticks { position: relative; height: 16px; margin: 6px calc(10 / 320 * 100%) 0 calc(22 / 320 * 100%);
+  font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sd-cns-ticks span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+.sd-cns-steps { filter: none; }
+.sd-cns-ahead { fill: none; stroke: var(--muted); stroke-width: 1.4; stroke-dasharray: 3 4; opacity: .7; }
+.sd-cns-session { fill: var(--accent); opacity: .14; }
+.sd-cns-key-session { height: 10px; border-radius: 2px; background: var(--accent); opacity: .3; }
+.sd-cns-key-ahead { height: 0; border-top: 1.5px dashed var(--muted); }
+.sd-stress-key-band { height: 10px; border-radius: 2px; background: var(--accent-dim); }

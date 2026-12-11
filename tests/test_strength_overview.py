@@ -147,3 +147,26 @@ class EndpointValidationTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class StrengthIndexTests(unittest.TestCase):
+    def ex(self, name, points):
+        return {'exercise': name, 'series': [{'t': t, 'e1rm': v} for t, v in points]}
+
+    def test_median_change_against_each_lifts_own_start(self):
+        exercises = [
+            self.ex('Knäböj', [('2026-10-05', 100), ('2026-11-02', 110)]),
+            self.ex('Marklyft', [('2026-10-07', 120), ('2026-11-04', 126)]),
+            # En övning som bytt variant ska inte dra med sig medianen.
+            self.ex('Rodd', [('2026-10-06', 90), ('2026-11-03', 40)]),
+        ]
+        index = so.strength_index(exercises, date(2026, 11, 30), 90)
+        self.assertEqual(index['change'], 5.0)
+        self.assertEqual(index['lifts'], 3)
+        self.assertEqual(index['weeks'][0]['change'], 0.0)
+        self.assertEqual([l['exercise'] for l in index['keyLifts']], ['Knäböj', 'Marklyft', 'Rodd'])
+        self.assertEqual(index['keyLifts'][0]['change'], 10.0)
+
+    def test_needs_two_weighted_sessions_of_the_same_lift(self):
+        exercises = [self.ex('Knäböj', [('2026-11-02', 100)]), self.ex('Plankan', [('2026-11-02', None), ('2026-11-09', None)])]
+        self.assertIsNone(so.strength_index(exercises, date(2026, 11, 30), 90))

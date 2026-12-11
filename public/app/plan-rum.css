@@ -1,0 +1,102 @@
+/* Säsongsplanen: kortet på Löpning (#lp-plan, bygger på .st-pass i start.css)
+   och rummet page-planroom. Prefix pr-. Kod i plan-rum.js. */
+
+/* Fasernas färger */
+[data-phase] { --phase: var(--muted); }
+[data-phase="base"]     { --phase: var(--blue); }
+[data-phase="build"]    { --phase: color-mix(in srgb, var(--blue) 50%, var(--green)); }
+[data-phase="specific"] { --phase: var(--green); }
+[data-phase="sharpen"]  { --phase: var(--amber); }
+[data-phase="taper"]    { --phase: color-mix(in srgb, var(--amber) 45%, var(--red)); }
+[data-phase="race"]     { --phase: var(--red); }
+
+.pr-muted { color: var(--muted2); font-size: 13px; }
+
+/* ── Kortet ───────────────────────────────────────────────── */
+#lp-plan { margin-top: 12px; }
+.pr-icon { --tone: var(--phase) !important; }
+
+.pr-strip { display: flex; gap: 3px; height: 8px; }
+.pr-strip i { flex: 1; border-radius: 3px; background: var(--phase); opacity: 0.9; }
+.pr-strip i[data-rec] { opacity: 0.45; }
+.pr-strip i[data-past] { opacity: 0.3; }
+.pr-strip i[data-now] { opacity: 1; outline: 2px solid var(--text); outline-offset: 1.5px; }
+.pr-strip-big { height: 14px; gap: 4px; }
+.pr-strip-big i { border-radius: 4px; }
+
+.pr-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11.5px; color: var(--muted2); }
+.pr-legend span::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 5px;
+  border-radius: 50%; background: var(--phase); vertical-align: 0; }
+.pr-legend span[data-now] { color: var(--text); font-weight: 700; }
+
+/* ── Rummet ───────────────────────────────────────────────── */
+.pr-map { display: flex; flex-direction: column; gap: 12px; }
+.pr-map[hidden] { display: none; }
+.pr-map-top { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.pr-big { display: flex; flex-direction: column; gap: 2px; font-family: var(--font-num); font-size: 24px; font-weight: 800; line-height: 1.05; }
+.pr-big small { font-family: inherit; font-size: 11.5px; font-weight: 500; color: var(--muted2); }
+
+.pr-phase { padding: 0; overflow: hidden; border-left: 3px solid var(--phase); }
+.pr-phase[data-state="done"] { opacity: 0.6; }
+.pr-phase > summary { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; list-style: none; cursor: pointer;
+  -webkit-tap-highlight-color: transparent; }
+.pr-phase > summary::-webkit-details-marker { display: none; }
+.pr-phase-head { display: flex; align-items: center; gap: 10px; }
+.pr-dot { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%; background: var(--phase);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--phase) 60%, transparent); }
+.pr-phase-name { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.pr-phase-name strong { font-size: 17px; font-weight: 700; }
+.pr-phase-name small { font-size: 12px; color: var(--muted2); }
+.pr-chip { flex: 0 0 auto; padding: 3px 9px; border-radius: var(--radius-pill); font-size: 11px; font-weight: 700;
+  background: var(--bg4); color: var(--muted3); }
+.pr-phase[data-state="now"] .pr-chip { background: color-mix(in srgb, var(--phase) 22%, var(--bg3)); color: var(--phase); }
+.pr-aim { font-size: 13px; line-height: 1.45; color: var(--muted3); }
+.pr-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.pr-stats span { display: flex; flex-direction: column; gap: 1px; font-size: 11px; color: var(--muted2); }
+.pr-stats b { font-family: var(--font-num); font-size: 15px; color: var(--text); }
+.pr-phase > summary::after { content: 'Visa veckorna ›'; font-size: 12px; font-weight: 600; color: var(--accent); }
+.pr-phase[open] > summary::after { content: 'Dölj veckorna'; }
+
+.pr-keys { margin: 0 16px 12px; padding: 12px 14px; border-radius: var(--radius-lg); background: var(--bg3); }
+.pr-keys h4 { margin: 0 0 8px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted2); }
+.pr-keys ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.pr-keys li { display: flex; flex-direction: column; gap: 2px; padding-left: 10px; border-left: 2px solid var(--amber); }
+.pr-keys li[data-kind="long"] { border-color: var(--green); }
+.pr-keys b { font-size: 14px; }
+.pr-keys small { font-size: 12px; line-height: 1.4; color: var(--muted2); }
+.pr-strength { margin: 10px 0 0; font-size: 12px; line-height: 1.4; color: var(--muted2); }
+.pr-strength b { color: var(--muted3); }
+
+.pr-weeks { margin: 0; padding: 0 16px 12px; list-style: none; }
+.pr-week { display: grid; grid-template-columns: 64px 1fr auto; align-items: center; gap: 8px; padding: 9px 0;
+  border-top: 1px solid var(--border); }
+.pr-week[data-past] { opacity: 0.55; }
+.pr-week-why { grid-column: 1 / -1; margin-top: -2px; font-size: 11.5px; color: var(--muted); }
+.pr-week[data-now] .pr-week-name b { color: var(--phase); }
+.pr-week-name { display: flex; flex-direction: column; gap: 1px; }
+.pr-week-name b { font-size: 14px; }
+.pr-week-name small, .pr-week-km small { font-size: 11px; color: var(--muted2); }
+.pr-week-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.pr-week-tags em { font-style: normal; font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: var(--radius-pill);
+  background: var(--bg4); color: var(--muted3); }
+.pr-week-tags em[data-tone="now"] { background: color-mix(in srgb, var(--phase) 22%, var(--bg3)); color: var(--phase); }
+.pr-week-km { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; font-family: var(--font-num); font-size: 14px; font-weight: 700; }
+.pr-week-done { color: var(--green); }
+
+/* Skalet: passen i varje kommande vecka (utan tempon) och veckan nu med tempon. */
+.pr-week-pass { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: -2px; }
+.pr-week-pass span { font-size: 11.5px; line-height: 1.35; padding: 2px 7px; border-radius: var(--radius-pill);
+  background: var(--bg3); color: var(--muted3); }
+.pr-week-pass span[data-q] { background: color-mix(in srgb, var(--amber) 16%, var(--bg3)); color: var(--text); }
+.pr-week-pass span[data-long] { background: color-mix(in srgb, var(--green) 16%, var(--bg3)); color: var(--text); }
+.pr-week-pass b { font-weight: 700; color: var(--muted2); margin-right: 2px; }
+.pr-week-pass .pr-week-lift { background: none; padding-left: 2px; color: var(--muted2); }
+.pr-keys li[data-kind="easy"] { border-color: var(--border); }
+.pr-adapt { margin: -2px 0 10px; font-size: 12px; line-height: 1.45; color: var(--muted2); }
+.pr-adapt b { color: var(--text); }
+.pr-style { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 10px; padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg3); color: var(--text);
+  font: inherit; text-align: left; cursor: pointer; }
+.pr-style span { font-size: 12px; color: var(--muted2); }
+.pr-style b { flex: 1; font-size: 14px; }
+.pr-style i { font-style: normal; color: var(--muted2); }

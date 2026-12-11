@@ -33,7 +33,32 @@
   <link rel="stylesheet" href="runner-profile.css?v=__ASSETV__">
   <link rel="stylesheet" href="kropp.css?v=__ASSETV__">
   <link rel="stylesheet" href="morgon.css?v=__ASSETV__">
+  <link rel="stylesheet" href="morgon-besked.css?v=__ASSETV__">
+  <link rel="stylesheet" href="training-status.css?v=__ASSETV__">
   <link rel="stylesheet" href="traning.css?v=__ASSETV__">
+  <link rel="stylesheet" href="start.css?v=__ASSETV__">
+  <link rel="stylesheet" href="start-endurance.css?v=__ASSETV__">
+  <link rel="stylesheet" href="start-detalj.css?v=__ASSETV__">
+  <link rel="stylesheet" href="halsa.css?v=__ASSETV__">
+  <link rel="stylesheet" href="halsa-rum.css?v=__ASSETV__">
+  <link rel="stylesheet" href="nutrition.css?v=__ASSETV__">
+  <link rel="stylesheet" href="chatt.css?v=__ASSETV__">
+  <link rel="stylesheet" href="styrka.css?v=__ASSETV__">
+  <link rel="stylesheet" href="installningar.css?v=__ASSETV__">
+  <link rel="stylesheet" href="min-sida.css?v=__ASSETV__">
+  <link rel="stylesheet" href="profil.css?v=__ASSETV__">
+  <link rel="stylesheet" href="prognos.css?v=__ASSETV__">
+  <link rel="stylesheet" href="lopning.css?v=__ASSETV__">
+  <link rel="stylesheet" href="passnamn.css?v=__ASSETV__">
+  <link rel="stylesheet" href="nytt-pass.css?v=__ASSETV__">
+  <link rel="stylesheet" href="plan-rum.css?v=__ASSETV__">
+  <link rel="stylesheet" href="planbyggare.css?v=__ASSETV__">
+  <link rel="stylesheet" href="kalender.css?v=__ASSETV__">
+  <link rel="stylesheet" href="planflytt.css?v=__ASSETV__">
+  <link rel="stylesheet" href="tabort.css?v=__ASSETV__">
+  <link rel="stylesheet" href="varv.css?v=__ASSETV__">
+  <link rel="stylesheet" href="skal.css?v=__ASSETV__">
+  <link rel="stylesheet" href="integrations.css?v=__ASSETV__">
   <link rel="stylesheet" href="intro.css?v=__ASSETV__">
   <script src="ambient-fibers.js?v=__ASSETV__" defer></script>
 </head>
@@ -58,7 +83,12 @@
 <div class="shell">
 
   <header class="topbar">
-    <div class="topbar-brand" data-action="goto" data-page="overview" role="button" tabindex="0" title="Till startsidan">
+    <!-- Tillbaka-knappen ersätter loggan på alla sidor utom startsidan (start.js). -->
+    <button type="button" class="topbar-back" id="topbar-back" aria-label="Tillbaka" hidden>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      <span id="topbar-back-label">Tillbaka</span>
+    </button>
+    <div class="topbar-brand">
       <!-- Appens märke: löparbanan med en pulslinje (public/app/icons/icon.svg,
            tools/make_app_icons.py). -->
       <svg width="26" height="26" viewBox="0 0 512 512" aria-hidden="true"><defs><linearGradient id="tz-brand" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2F7BFF"/><stop offset="1" stop-color="#0B2F8A"/></linearGradient></defs><rect width="512" height="512" rx="112" fill="url(#tz-brand)"/><g fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round"><rect x="88" y="168" width="336" height="176" rx="88" stroke-width="34" stroke-opacity=".5"/><path d="M116 300 H196 L234 216 L282 326 L318 256 H396" stroke-width="40"/></g></svg>
@@ -91,41 +121,235 @@
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.34 1.88l.06.06a2 2 0 01-2.83 2.83l-.06-.06A1.7 1.7 0 0015 19.4a1.7 1.7 0 00-1 .6 1.7 1.7 0 00-.4 1.1V21a2 2 0 01-4 0v-.09A1.7 1.7 0 008.6 19.4a1.7 1.7 0 00-1.88.34l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.7 1.7 0 004.6 15a1.7 1.7 0 00-.6-1 1.7 1.7 0 00-1.1-.4H3a2 2 0 010-4h.09A1.7 1.7 0 004.6 8.6a1.7 1.7 0 00-.34-1.88l-.06-.06a2 2 0 012.83-2.83l.06.06A1.7 1.7 0 009 4.6a1.7 1.7 0 001-.6 1.7 1.7 0 00.4-1.1V3a2 2 0 014 0v.09A1.7 1.7 0 0015.4 4.6a1.7 1.7 0 001.88-.34l.06-.06a2 2 0 012.83 2.83l-.06.06A1.7 1.7 0 0019.4 9c.12.38.33.72.6 1 .3.27.68.41 1.1.4h.09a2 2 0 010 4h-.09c-.42-.01-.8.13-1.1.4-.27.28-.48.62-.6 1z"/></svg>
     </button>
 
+    <!-- Uppe till höger i appen: ladda om all data (start.js) och profilmenyn med Profil och Inställningar (skal.js). -->
+    <div class="topbar-actions">
+      <button type="button" class="topbar-icon-btn" id="topbar-refresh" aria-label="Ladda om all data" title="Ladda om all data">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14.6 4.5L20 16"/><path d="M20 21v-5h-5"/></svg>
+      </button>
+      <button type="button" class="topbar-icon-btn topbar-profile" data-action="goto" data-page="settings" aria-label="Profil och inställningar" title="Profil och inställningar">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+      </button>
+    </div>
+
   </header>
 
-  <!-- Mobilappen har fyra flikar. Varje flik samlar befintliga sidor som
-       underflikar (se NAV_SECTION i app.js):
-         Start    – Idag · Översikt
-         Träning  – Plan · Styrka · Utveckling
-         Kropp    – Dygnet · Sömn · Dagbok
-         Profil   – du och ditt mål, din fysiologi (labbtest, tempon, zoner),
-                    anslutningar och inställningar (även dag/natt-läge)
-       Känningar ligger under Kropp. Allt ska passa alla användare: inget
-       hårdkodat för en enskild person, admin-saker (Klimat, användare, AI
-       Control) syns bara för administratören. -->
   <nav class="topnav" aria-label="Huvudnavigering">
     <div class="nav-primary">
         <button type="button" class="nav-item active" data-action="goto" data-page="home">
           <span class="nav-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5h4v5"/></svg></span>
           <span>Start</span>
         </button>
-        <button type="button" class="nav-item" data-action="goto" data-page="upcoming">
-          <span class="nav-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg></span>
-          <span>Träning</span>
+        <button type="button" class="nav-item" data-action="goto" data-page="running">
+          <span class="nav-icon" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="16" cy="4" r="2"/><path d="m7 9 5-2 4 5h4m-7-4-3 6 5 3v4m-5-7-3 4H3"/></svg></span>
+          <span>Löpning</span>
         </button>
-        <button type="button" class="nav-item" data-action="goto" data-page="health">
-          <span class="nav-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-6 5 12L17 12h4"/></svg></span>
-          <span>Kropp</span>
+        <button type="button" class="nav-item" data-action="goto" data-page="strength-tab">
+          <span class="nav-icon" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg></span>
+          <span>Styrka</span>
         </button>
-        <button type="button" class="nav-item" data-action="goto" data-page="settings">
-          <span class="nav-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>
-          <span>Profil</span>
+        <button type="button" class="nav-item" data-action="goto" data-page="health-tab">
+          <span class="nav-icon" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-6 5 12L17 12h4"/></svg></span>
+          <span>Hälsa</span>
         </button>
     </div>
   </nav>
 
   <main class="main">
     <div class="content">
+
+    <div class="page" id="page-running">
+      <div class="page-header"><h2>Löpning</h2></div>
+      <section class="lp-home" aria-label="Löpningen i korthet">
+        <div id="lp-plan"></div>
+        <div class="kl-card" id="lp-week"></div>
+        <button type="button" class="np-open" data-np-open><b>+</b> Lägg till pass</button>
+        <div class="st-pass lp-km" id="lp-km" role="button" tabindex="0" data-action="goto" data-page="intensity"
+          aria-label="Öppna intensiteten"></div>
+        <div class="sy-section">Hur det går</div>
+        <div class="sy-how" id="lp-how"></div>
+      </section>
+    </div>
+
+    <!-- KALENDERN (kalender.js, kalender.css): hela kalendern bakåt och framåt,
+         öppnas med pilen på veckokortet på Löpning. -->
+    <div class="page sd-page" id="page-calendar">
+      <header class="sd-head"><span class="sd-kicker">Kalendern</span><h2>Dina pass</h2><p id="kl-sub"></p></header>
+      <button type="button" class="np-open" data-np-open><b>+</b> Lägg till pass</button>
+      <div id="kl-weeks"></div>
+      <button type="button" class="sd-more" data-action="goto" data-page="upcoming"><span>Planera veckorna och passen</span><b>›</b></button>
+    </div>
+
+    <!-- SÄSONGSPLANEN (plan-rum.js, plan-rum.css): faserna fram till loppet,
+         öppnas från raden Säsongsplan under "Hur det går" på Löpning. -->
+    <div class="page sd-page" id="page-planroom">
+      <header class="sd-head" id="pr-head"><span class="sd-kicker">Säsongsplanen</span><h2>Planen</h2></header>
+      <section class="sd-card pr-map" id="pr-map" hidden></section>
+      <div id="pr-phases"></div>
+      <button type="button" class="sd-more" data-action="goto" data-page="upcoming"><span>Planera veckorna och passen</span><b>›</b></button>
+    </div>
+    <!-- PLANBYGGAREN (planbyggare.js, planbyggare.css): mål, löpdagar och kvalitetsdagar →
+         Trainyze bygger planen. Öppnas från kortet "Din plan" på Löpning. -->
+    <div class="page sd-page" id="page-planbuilder">
+      <header class="sd-head"><span class="sd-kicker">Träningsplan</span><h2 id="pb-title">Skapa din plan</h2>
+        <p>Du väljer mål och när du kan träna. Trainyze räknar ut vad som krävs och bygger planen utifrån din träning.</p></header>
+      <div id="pb-body"></div>
+    </div>
+    <div class="page" id="page-strength-tab">
+      <div class="page-header"><h2>Styrka</h2></div>
+      <section class="sy-home" aria-label="Styrkan i korthet">
+        <div class="st-goal sy-dev" id="sy-dev" role="button" tabindex="0" data-action="goto" data-page="stprogress" aria-label="Öppna utvecklingen"><span class="st-pass-kicker">Styrkeutveckling</span><p class="sy-muted">Laddar…</p></div>
+        <div class="st-pass" id="sy-next" role="button" tabindex="0" data-action="goto" data-page="stpass" aria-label="Öppna nästa styrkepass"></div>
+        <h3 class="sy-section">Hur det går</h3>
+        <div class="sy-how" id="sy-how"></div>
+        <button type="button" class="sy-log-btn" data-action="goto" data-page="stpass">+ Logga ett styrkepass</button>
+      </section>
+    </div>
+
+    <!-- MIN SIDA (min-sida.js, min-sida.css): öppnas från menyn under gubben. -->
+    <div class="page sd-page" id="page-me">
+      <header class="sd-head"><h2>Min sida</h2></header>
+      <div id="me-content"></div>
+      <button type="button" class="sd-more" data-action="goto" data-page="profile"><span>Ändra mål och profil</span><b>›</b></button>
+    </div>
+
+    <!-- MÅL OCH PROFIL (profil.js, profil.css): navet och dess rum. Nås från Inställningar. -->
+    <div class="page sd-page" id="page-profile">
+      <header class="sd-head"><span class="sd-kicker">Inställningar</span><h2>Mål och profil</h2><p>Det planen bygger på: målet, dina önskemål och dina zoner.</p></header>
+      <div id="pf-hub"></div>
+    </div>
+    <div class="page sd-page" id="page-pfgoal">
+      <header class="sd-head"><span class="sd-kicker">Mål och profil</span><h2>Mål</h2></header>
+      <div id="pf-goal"></div>
+    </div>
+    <div class="page sd-page" id="page-pfprefs">
+      <header class="sd-head"><span class="sd-kicker">Mål och profil</span><h2>Träningsönskemål</h2><p>När och hur mycket du vill träna.</p></header>
+      <div id="pf-prefs"></div>
+    </div>
+    <div class="page sd-page" id="page-pfhr">
+      <header class="sd-head"><span class="sd-kicker">Mål och profil</span><h2>Pulszoner</h2><p>Dina egna zoner, som passens puls bygger på.</p></header>
+      <div id="pf-hr"></div>
+    </div>
+    <div class="page sd-page" id="page-pfpace">
+      <header class="sd-head"><span class="sd-kicker">Mål och profil</span><h2>Fartzoner</h2><p>Dina egna tempon, som passens fart bygger på.</p></header>
+      <div id="pf-pace"></div>
+    </div>
+
+    <!-- INSTÄLLNINGAR (installningar.js, installningar.css): navet och dess rum.
+         Korten för anslutningar, notiser, verktyg och konto flyttas hit från profilsidan. -->
+    <div class="page sd-page" id="page-prefs">
+      <header class="sd-head"><h2>Inställningar</h2></header>
+      <div id="ps-hub"></div>
+    </div>
+    <div class="page sd-page" id="page-prefslook">
+      <header class="sd-head"><span class="sd-kicker">Inställningar</span><h2>Utseende</h2><p>Hur appen ser ut.</p></header>
+      <div id="ps-look"></div>
+    </div>
+    <div class="page sd-page" id="page-prefslanguage">
+      <header class="sd-head"><span class="sd-kicker">Inställningar</span><h2>Språk</h2></header>
+      <section class="sd-card">
+        <div class="ps-group" id="ps-language" role="group" aria-label="Appens språk">
+          <button type="button" class="ps-row" data-ps-language="en" lang="en"><span class="ps-row-text"><b>English</b></span></button>
+          <button type="button" class="ps-row" data-ps-language="sv" lang="sv"><span class="ps-row-text"><b>Svenska</b></span></button>
+        </div>
+        <p class="ps-note">Språkvalet sparas på den här enheten.</p>
+      </section>
+    </div>
+    <div class="page sd-page" id="page-prefsconnect">
+      <header class="sd-head"><span class="sd-kicker">Inställningar</span><h2>Anslutningar</h2><p id="ps-connect-summary">Var din tränings- och hälsodata kommer ifrån. </p></header>
+      <div class="ps-slot" id="ps-connect-slot"></div>
+    </div>
+    <div class="page sd-page" id="page-prefsnotify">
+      <header class="sd-head"><span class="sd-kicker">Inställningar</span><h2>Notiser</h2><p>Morgonrapport, nya pass och varningar på den här telefonen.</p></header>
+      <div class="ps-slot" id="ps-notify-slot"></div>
+    </div>
+    <div class="page sd-page" id="page-prefstools">
+      <header class="sd-head"><span class="sd-kicker">Inställningar</span><h2>Verktyg</h2><p>Underhåll och funktioner utanför träningen.</p></header>
+      <div class="ps-slot" id="ps-tools-slot"></div>
+    </div>
+    <div class="page sd-page" id="page-prefsaccount">
+      <header class="sd-head"><span class="sd-kicker">Inställningar</span><h2>Konto</h2></header>
+      <div class="ps-slot" id="ps-account-slot"></div>
+    </div>
+
+    <!-- STYRKANS RUM (styrka.js, styrka.css): öppnas från rutorna på Styrka. -->
+    <div class="page sd-page" id="page-stpass">
+      <header class="sd-head"><span class="sd-kicker" id="sy-pass-kicker">Styrka</span><h2 id="sy-pass-title">Passet</h2></header>
+      <div id="sy-pass"></div>
+      <section class="st-log" id="st-log" aria-labelledby="st-log-title">
+        <div class="st-log-head">
+          <div>
+            <h3 class="st-log-title" id="st-log-title">Dagens pass</h3>
+            <p class="st-log-sub" id="st-log-sub">Laddar…</p>
+          </div>
+          <div class="st-rest" id="st-rest" role="timer" aria-live="off" hidden>
+            <span>Vila</span><strong id="st-rest-time">0:00</strong>
+          </div>
+        </div>
+        <div class="st-planned" id="st-planned" hidden></div>
+        <div class="st-exercises" id="st-exercises"></div>
+        <form class="st-add" id="st-add-form" autocomplete="off">
+          <label class="sr-only" for="st-add-name">Övning</label>
+          <input id="st-add-name" list="st-exercise-names" maxlength="80" placeholder="Lägg till övning, t.ex. Bänkpress" enterkeyhint="done">
+          <button type="submit" class="st-add-btn">Lägg till</button>
+          <datalist id="st-exercise-names"></datalist>
+        </form>
+        <div class="st-quick" id="st-quick" aria-label="Senaste övningar"></div>
+        <p class="st-msg" id="st-msg" role="status"></p>
+      </section>
+    </div>
+    <div class="page sd-page" id="page-stprogram">
+      <header class="sd-head"><span class="sd-kicker">Styrka</span><h2>Veckans program</h2><p>Passen och vikterna planmotorn föreslår för fasen du är i.</p></header>
+      <div id="sy-program"><p class="sy-muted">Hämtar…</p></div>
+      <button type="button" class="sd-more" data-action="goto" data-page="strength"><span>Logga ett styrkepass</span><b>›</b></button>
+    </div>
+    <div class="page sd-page" id="page-stlog">
+      <header class="sd-head"><span class="sd-kicker">Styrka</span><h2>Dina pass</h2><p>Det du har loggat de senaste 90 dagarna.</p></header>
+      <div id="sy-log"><p class="sy-muted">Hämtar…</p></div>
+      <button type="button" class="sd-more" data-action="goto" data-page="strength"><span>Logga ett styrkepass</span><b>›</b></button>
+    </div>
+    <div class="page sd-page" id="page-stprogress">
+      <header class="sd-head"><span class="sd-kicker">Styrka</span><h2>Utveckling</h2><p>Volym per vecka och hur starka lyften är.</p></header>
+      <div id="sy-progress"><p class="sy-muted">Hämtar…</p></div>
+    </div>
+    <div class="page sd-page" id="page-strecords">
+      <header class="sd-head"><span class="sd-kicker">Styrka</span><h2>Rekord</h2><p>Nya rekord och dina bästa lyft.</p></header>
+      <div id="sy-records"><p class="sy-muted">Hämtar…</p></div>
+    </div>
+    <div class="page health-page" id="page-health-tab">
+      <header class="health-page-head">
+        <h2>Hälsa</h2>
+        <p id="health-source" role="status">Hämtar data från Garmin…</p>
+        <button type="button" class="health-text-button" data-action="goto" data-page="settings" id="health-connect" hidden>Öppna anslutningar ›</button>
+        <button type="button" class="health-text-button" id="health-retry" hidden>Försök igen</button>
+      </header>
+
+      <!-- Korten ritas av halsa.js. Varje kort öppnar ett eget rum (halsa-rum.js):
+           Sömn → night, Hjärta → heart, Kost → food, Återhämtning → recovery, Andning → breath. -->
+      <div id="mo-entry-health"></div>
+      <div class="health-cards" id="health-cards"></div>
+    </div>
+
+    <!-- HÄLSANS RUM (halsa-rum.js, halsa-rum.css): öppnas från korten på Hälsa. -->
+    <div class="page sd-page" id="page-heart">
+      <header class="sd-head"><span class="sd-kicker">Hälsa</span><h2>Hjärta</h2><p>Vilopuls, HRV och dina pulszoner.</p></header>
+      <div class="hr-room" id="hr-heart"><p class="hr-muted">Hämtar…</p></div>
+      <button type="button" class="sd-more" data-action="goto" data-page="night"><span>Nattens sömn och puls</span><b>›</b></button>
+    </div>
+    <div class="page sd-page" id="page-food">
+      <header class="sd-head"><span class="sd-kicker">Hälsa</span><h2>Kost</h2><p>Energiförbrukning och rörelse.</p></header>
+      <div class="hr-room" id="hr-food-summary"></div>
+      <div id="nutrition-log" hidden></div>
+      <div class="hr-room" id="hr-food"></div>
+    </div>
+    <div class="page sd-page" id="page-recovery">
+      <header class="sd-head"><span class="sd-kicker">Hälsa</span><h2>Återhämtning</h2><p>Sömn, stress och återhämtning.</p></header>
+      <div class="hr-room" id="hr-recovery"><p class="hr-muted">Hämtar…</p></div>
+      <button type="button" class="sd-more" data-action="goto" data-page="stress"><span>Dygnets stresskurva</span><b>›</b></button>
+    </div>
+    <div class="page sd-page" id="page-breath">
+      <header class="sd-head"><span class="sd-kicker">Hälsa</span><h2>Andning</h2><p>Andningsfrekvens och syremättnad (SpO₂).</p></header>
+      <div class="hr-room" id="hr-breath"><p class="hr-muted">Hämtar…</p></div>
+    </div>
 
     <!-- ÖVERSIKT — underflik under Start. Hur kroppen och formen utvecklas
          över tid; dagens besked ligger under Idag. -->
@@ -138,7 +362,6 @@
           <button type="button" class="an-window-btn ov-window-btn" data-action="overview-window" data-days="180">6 mån</button>
         </div>
       </div>
-      <div class="subnav" role="tablist" aria-label="Undervyer"><button type="button" class="subnav-item" data-action="goto" data-page="home">Idag</button><button type="button" class="subnav-item" data-action="goto" data-page="morning">Morgon</button><button type="button" class="subnav-item active" data-action="goto" data-page="overview">Översikt</button></div>
 
       <div class="section-header">
         <span class="section-header-label">Race predictor</span>
@@ -290,40 +513,98 @@
     </div>
 
     <!-- HEM -->
-    <!-- MORGON: dagssammanfattningen som morgonnotisen öppnar (morgon.js) -->
+    <!-- Samma vy öppnas automatiskt efter sömnsynken och från morgonnotisen. -->
     <div class="page" id="page-morning">
-      <div class="subnav" role="tablist" aria-label="Undervyer"><button type="button" class="subnav-item" data-action="goto" data-page="home">Idag</button><button type="button" class="subnav-item active" data-action="goto" data-page="morning">Morgon</button><button type="button" class="subnav-item" data-action="goto" data-page="overview">Översikt</button></div>
-      <header class="mo-hero">
-        <span class="mo-kicker" id="mo-date"></span>
-        <h2 id="mo-greeting">God morgon</h2>
-        <p id="mo-lead">Laddar…</p>
-      </header>
+      <div class="mo-layout">
+        <header class="mo-hero">
+          <div class="mo-sky" aria-hidden="true">
+            <div class="mo-sun"></div><div class="mo-cloud"></div><div class="mo-precipitation"></div><div class="mo-horizon"></div>
+          </div>
+          <div class="mo-intro">
+            <time class="mo-date" id="mo-date"></time>
+            <h2 id="mo-greeting" tabindex="-1">God morgon</h2>
+            <p id="mo-sleep"></p>
+            <div class="mo-weather">
+              <button type="button" id="mo-weather-enable">Visa vädret här</button>
+              <span id="mo-weather-status" role="status"></span>
+            </div>
+          </div>
+        </header>
 
-      <section class="sl-card" id="mo-sleep">
-        <div class="sl-card-head"><span class="sl-card-title">Natten</span><span class="sl-card-note" id="mo-sleep-note"></span></div>
-        <div id="mo-sleep-body"><p class="sl-empty">Laddar…</p></div>
-      </section>
+        <section class="mo-card mo-plan" aria-labelledby="mo-plan-title">
+          <span class="mo-plan-icon" aria-hidden="true">↗</span>
+          <div>
+            <h3 id="mo-plan-title">Dagens träning</h3>
+            <div id="mo-plan-body">Laddar…</div>
+          </div>
+        </section>
 
-      <section class="sl-card" id="mo-checkin">
-        <div class="sl-card-head"><span class="sl-card-title">Hur mår du?</span><span class="sl-card-note" id="mo-checkin-note"></span></div>
-        <form id="mo-checkin-form" class="mo-form"></form>
-        <div class="mo-actions">
-          <span class="bd-habit-msg" id="mo-checkin-msg" role="status"></span>
-          <button type="button" class="pace-btn pace-btn-ok" data-morgon="save">Spara och räkna om dagen</button>
-        </div>
-      </section>
+        <section class="mo-card mo-checkin" aria-labelledby="mo-step-title">
+          <div class="mo-progress" id="mo-progress" aria-hidden="true"><span></span><span></span></div>
+          <div id="mo-step"></div>
+          <p class="mo-status" id="mo-status" role="status"></p>
+        </section>
 
-      <section class="sl-card" id="mo-plan">
-        <div class="sl-card-head"><span class="sl-card-title">Dagens träning</span><span class="sl-pill" id="mo-plan-pill"></span></div>
-        <div id="mo-plan-body"><p class="sl-empty">Laddar…</p></div>
-      </section>
-
-      <button type="button" class="ov-more-btn" data-action="goto" data-page="home"><strong>Till Idag</strong><span>Hela dagens vy med pass, coach och belastning</span><b>→</b></button>
+        <button type="button" class="mo-later" data-action="goto" data-page="home">Till Start</button>
+      </div>
     </div>
 
     <div class="page active" id="page-home">
-      <div class="subnav" role="tablist" aria-label="Undervyer"><button type="button" class="subnav-item active" data-action="goto" data-page="home">Idag</button><button type="button" class="subnav-item" data-action="goto" data-page="morning">Morgon</button><button type="button" class="subnav-item" data-action="goto" data-page="overview">Översikt</button></div>
 
+      <!-- NY STARTSIDA (start.js, start.css): fyra rutor (sömn, CNS, träningsstatus,
+           stress), dagens pass och prognosen mot målet. Rutorna Sömn, Status och
+           Stress öppnar egna sidor (page-night, page-trainingstatus, page-stress).
+           Morgoncheckningen visas här tills dagens svar sparats. -->
+      <section class="st-home" aria-labelledby="st-title">
+        <div class="st-head"><h2 id="st-title">Idag</h2><span class="st-date" id="st-date"></span></div>
+        <div class="st-tiles" id="st-tiles">
+          <div class="st-tile"><span class="st-label">Sömn</span><span class="st-visual"></span><span class="st-cap">Laddar…</span></div>
+          <div class="st-tile"><span class="st-label">CNS</span><span class="st-visual"></span><span class="st-cap">Laddar…</span></div>
+          <div class="st-tile" data-tile="status"><span class="st-label">Status</span><span class="st-visual"></span><span class="st-cap">Laddar…</span></div>
+          <div class="st-tile"><span class="st-label">Stress</span><span class="st-visual"></span><span class="st-cap">Laddar…</span></div>
+        </div>
+        <div id="mo-entry-home">
+          <div id="mo-entry-card">
+            <button type="button" class="mo-entry" id="mo-entry">
+              <span class="mo-entry-icon" aria-hidden="true">☀</span>
+              <span class="mo-entry-copy"><strong>Morgoncheckning</strong><small id="mo-entry-detail">Hur känns kroppen idag?</small></span>
+              <span class="mo-entry-arrow" aria-hidden="true">›</span>
+            </button>
+            <p id="mo-entry-status" class="mo-status mo-entry-status" role="status"></p>
+          </div>
+        </div>
+        <div class="st-section">Dagens träning</div>
+        <div class="st-pass" id="st-pass" role="button" tabindex="0" aria-label="Öppna dagens träning">
+          <span class="st-pass-kicker">Laddar…</span>
+        </div>
+        <div class="st-section">Loppprognos</div>
+        <div class="st-goal" id="st-goal" role="button" tabindex="0" aria-label="Öppna hela prognosen">
+          <span class="st-pass-kicker">Räknar prognos…</span>
+        </div>
+
+
+        <div class="st-section">Uthållighet</div>
+        <section class="st-endurance" id="st-endurance" role="button" tabindex="0" aria-labelledby="st-endurance-title">
+          <div class="st-endurance-top">
+            <span class="st-pass-kicker" id="st-endurance-title">Uthållighetspoäng</span>
+            <span class="st-chev" aria-hidden="true">›</span>
+          </div>
+          <div class="st-endurance-head">
+            <strong id="st-endurance-score" hidden></strong>
+            <span class="st-endurance-tier" id="st-endurance-level" role="status">Laddar…</span>
+            <span class="st-endurance-delta" id="st-endurance-change" hidden></span>
+          </div>
+          <div class="st-endurance-viz" id="st-endurance-viz" hidden></div>
+        </section>
+
+        <!-- Chattrutan (chatt.js, chatt.css): tomt skal för appens AI-tränare, byggs senare. -->
+        <div class="st-section">Fråga din tränare</div>
+        <div class="st-chat" id="st-chat"></div>
+      </section>
+
+      <!-- DEN GAMLA IDAG-VYN: dold sedan 2026-11-28 när den nya startsidan byggdes.
+           Koden finns kvar så att delar kan flyttas in i den nya vyn. -->
+      <div class="home-legacy" hidden>
       <!-- REST OR TRAIN HERO STATUS BANNER -->
       <section class="rot-hero" id="rot-hero">
         <div class="rot-hero-top">
@@ -473,7 +754,78 @@
           <div class="verdict-actions" id="verdict-actions"></div>
         </div>
       </div>
+      </div><!-- /home-legacy -->
 
+    </div>
+
+    <!-- RUTORNAS EGNA SIDOR (start-detalj.js, start-detalj.css). En ruta på
+         startsidan öppnar en kort sida om just det måttet; tillbaka-knappen i
+         topbaren leder hem igen. -->
+    <div class="page sd-page" id="page-trainingstatus">
+      <header class="sd-head"><span class="sd-kicker">I dag</span><h2>Träningsstatus</h2>
+        <p>Hur träningen just nu påverkar din form, räknat ur dina egna pass och mätningar.</p></header>
+      <div id="ts-slot"></div>
+      <section class="sd-card" id="sd-ts-load"></section>
+      <section class="sd-card" id="sd-ts-legend"></section>
+    </div>
+
+    <div class="page sd-page" id="page-cns">
+      <header class="sd-head"><span class="sd-kicker">I dag</span><h2>CNS</h2></header>
+      <section class="sd-card sd-hero" id="sd-cns-hero"><p class="sd-empty">Laddar…</p></section>
+      <section class="sd-card" id="sd-cns-trend"></section>
+      <section class="sd-card" id="sd-cns-parts"></section>
+      <section class="sd-card" id="sd-cns-zones"></section>
+    </div>
+
+    <div class="page sd-page" id="page-stress">
+      <header class="sd-head"><span class="sd-kicker" id="sd-stress-date">I dag</span><h2>Stress</h2>
+        <p>Klockans stressnivå 0–100, räknad ur pulsvariationen när du är stilla.</p></header>
+      <section class="sd-card sd-hero" id="sd-stress-hero"><p class="sd-empty">Laddar…</p></section>
+      <section class="sd-card" id="sd-stress-day"></section>
+      <section class="sd-card" id="sd-stress-battery" hidden></section>
+      <section class="sd-card sd-scale" id="sd-stress-scale"></section>
+      <button type="button" class="sd-more" data-action="goto" data-page="health"><span>Hela dygnet under Läget</span><b>›</b></button>
+    </div>
+
+    <!-- MOT MÅLET (prognos.js, prognos.css): Trainyzes egen loppprognos, öppnas
+         från prognoskortet på startsidan. Lite text, data och graf först. -->
+    <div class="page sd-page" id="page-prognosis">
+      <header class="sd-head"><span class="sd-kicker">Loppprognos</span><h2 id="pg-title">Prognos</h2></header>
+      <section class="sd-card pg-hero" id="pg-hero"><p class="pg-muted">Räknar…</p></section>
+      <section class="sd-card" id="pg-goal"></section>
+      <section class="sd-card pg-chart-card">
+        <div class="pg-seg" role="group" aria-label="Distans">
+          <button type="button" data-pg-dist="5k">5 km</button><button type="button" data-pg-dist="10k">10 km</button><button type="button" data-pg-dist="half">Halvmara</button><button type="button" data-pg-dist="marathon">Maraton</button>
+        </div>
+        <div class="pg-readout" id="pg-readout" aria-live="polite"></div>
+        <div class="pg-chart" id="pg-chart"></div>
+        <div class="pg-seg pg-seg-small" role="group" aria-label="Period">
+          <button type="button" data-pg-window="30">30 d</button><button type="button" data-pg-window="90">90 d</button><button type="button" data-pg-window="180">6 mån</button>
+        </div>
+      </section>
+      <section class="pg-dists" id="pg-dists"></section>
+      <section class="sd-card" id="pg-basis"></section>
+      <details class="sd-card pg-edit">
+        <summary>Ändra mål</summary>
+        <form id="pg-form" class="pg-form">
+          <label>Distans<select id="pg-f-dist"><option value="5k">5 km</option><option value="10k">10 km</option><option value="half" selected>Halvmaraton</option><option value="marathon">Maraton</option></select></label>
+          <label>Måltid<input id="pg-f-time" type="text" inputmode="numeric" placeholder="1:22:00" required></label>
+          <label>Loppdatum<input id="pg-f-date" type="date"></label>
+          <button type="submit" class="pg-save">Spara</button>
+          <span class="pg-f-msg" id="pg-f-msg" role="status"></span>
+        </form>
+      </details>
+    </div>
+
+    <div class="page sd-page" id="page-night">
+      <header class="sd-head"><span class="sd-kicker" id="sd-night-date">Hälsa</span><h2>Sömn</h2>
+        <p>Nattens sömn och hur den står sig mot dina egna nätter.</p></header>
+      <section class="sd-card sd-hero" id="sd-night-hero"><p class="sd-empty">Laddar…</p></section>
+      <section class="sd-card" id="sd-night-timeline" hidden></section>
+      <section class="sd-card" id="sd-night-stages"></section>
+      <section class="sd-card" id="sd-night-recovery"></section>
+      <section class="sd-card" id="sd-night-trend"></section>
+      <button type="button" class="sd-more" data-action="goto" data-page="sleep"><span>Sömnen i detalj</span><b>›</b></button>
     </div>
 
     <!-- CLIMATE -->
@@ -686,6 +1038,7 @@
           <span class="sl-card-title" id="tr-engine-title">Veckan från planmotorn</span>
           <span class="sl-card-note">Regelbaserat · Daniels &amp; Seiler</span>
         </div>
+        <div id="tr-style" class="tr-style" hidden></div>
         <div class="tr-controls">
           <div class="tr-ctrl-row">
             <span class="tr-ctrl-label">Antal veckor</span>
@@ -920,31 +1273,7 @@
       </div>
       <section class="st-program" id="st-program" aria-live="polite"><p class="st-log-sub">Laddar programmet…</p></section>
 
-      <div class="section-header">
-        <span class="section-header-label">Dagens pass</span>
-        <span class="section-header-note" id="st-today-note">Sparas direkt när du loggar ett set</span>
-      </div>
-      <section class="st-log" id="st-log" aria-labelledby="st-log-title">
-        <div class="st-log-head">
-          <div>
-            <h3 class="st-log-title" id="st-log-title">Dagens pass</h3>
-            <p class="st-log-sub" id="st-log-sub">Laddar…</p>
-          </div>
-          <div class="st-rest" id="st-rest" role="timer" aria-live="off" hidden>
-            <span>Vila</span><strong id="st-rest-time">0:00</strong>
-          </div>
-        </div>
-        <div class="st-planned" id="st-planned" hidden></div>
-        <div class="st-exercises" id="st-exercises"></div>
-        <form class="st-add" id="st-add-form" autocomplete="off">
-          <label class="sr-only" for="st-add-name">Övning</label>
-          <input id="st-add-name" list="st-exercise-names" maxlength="80" placeholder="Lägg till övning, t.ex. Bänkpress" enterkeyhint="done">
-          <button type="submit" class="st-add-btn">Lägg till</button>
-          <datalist id="st-exercise-names"></datalist>
-        </form>
-        <div class="st-quick" id="st-quick" aria-label="Senaste övningar"></div>
-        <p class="st-msg" id="st-msg" role="status"></p>
-      </section>
+      <button type="button" class="sd-more" data-action="goto" data-page="stpass"><span>Logga dagens pass</span><b>›</b></button>
 
       <div class="section-header">
         <span class="section-header-label">Utveckling</span>
@@ -1095,6 +1424,21 @@
         </div>
       </div>
 
+      <div class="subnav profile-subnav" id="profile-subnav" role="tablist" aria-label="Profilvyer">
+        <button type="button" class="subnav-item active" data-action="profile-tab" data-tab="runner" role="tab" aria-selected="true">Löparprofil</button>
+        <button type="button" class="subnav-item" data-action="profile-tab" data-tab="physiology" role="tab" aria-selected="false">Fysiologi</button>
+      </div>
+
+      <section class="kr-card pr-placeholder" id="profile-runner-placeholder">
+        <div class="kr-card-kicker">LÖPARPROFIL</div>
+        <h3>Din löparprofil</h3>
+        <p class="kr-card-desc">Här samlas dina träningsdagar, mål och egna puls- och tempozoner. Under tiden når du ditt mål och dina zoner härifrån:</p>
+        <div class="pr-placeholder-actions">
+          <button type="button" class="settings-btn primary" data-action="open-goal-modal">Mitt mål</button>
+          <button type="button" class="settings-btn" data-action="profile-tab" data-tab="physiology">Fysiologi &amp; zoner</button>
+          <button type="button" class="settings-btn" data-action="goto" data-page="prefsconnect">Anslutningar &amp; konto</button>
+        </div>
+      </section>
 
 
       <section class="rp-overview" aria-label="Din profil i korthet">
@@ -1310,6 +1654,30 @@
             </div>
           </article>
 
+          <article class="integration-card integration-intervals">
+            <div class="integration-card-top">
+              <div class="integration-brand"><span class="integration-mark">I</span><div><strong>Intervals.icu</strong><small>Pass, sömn, HRV och belastning</small></div></div>
+              <span class="integration-state" id="settings-intervals-state"><i></i>Kontrollerar</span>
+            </div>
+            <p id="settings-intervals-copy">Anslut med OAuth eller personlig API-nyckel. Synkar pass och hälsodata.</p>
+            <div class="integration-actions">
+              <button type="button" class="settings-btn primary intervals" id="settings-intervals-primary" data-int-action="open-intervals">Koppla Intervals.icu</button>
+              <button type="button" class="settings-btn quiet" id="settings-intervals-disconnect" data-int-action="disconnect-intervals" style="display:none;">Koppla från</button>
+            </div>
+          </article>
+
+          <article class="integration-card integration-samsung">
+            <div class="integration-card-top">
+              <div class="integration-brand"><span class="integration-mark">SH</span><div><strong>Samsung Health</strong><small>Exportfil eller via Intervals.icu</small></div></div>
+              <span class="integration-state" id="settings-samsung-state"><i></i>Kontrollerar</span>
+            </div>
+            <p id="settings-samsung-copy">Importera ZIP/CSV-export eller koppla automatisk synk via Health Connect &amp; Intervals.icu.</p>
+            <div class="integration-actions">
+              <button type="button" class="settings-btn primary samsung" id="settings-samsung-primary" data-int-action="open-samsung">Anslut / Importera</button>
+              <button type="button" class="settings-btn quiet" id="settings-samsung-clear" data-int-action="clear-samsung" style="display:none;">Rensa</button>
+            </div>
+          </article>
+
           <article class="integration-card integration-calendar">
             <div class="integration-card-top">
               <div class="integration-brand"><span class="integration-mark">31</span><div><strong>Google Kalender</strong><small>Planering och vardagsbelastning</small></div></div>
@@ -1374,10 +1742,38 @@
   </section>
 </div>
 
+<script src="/app/locale-catalog.js?v=__ASSETV__"></script>
+<script src="language.js?v=__ASSETV__"></script>
 <script src="app.js?v=__ASSETV__"></script>
+<script src="snabbdata.js?v=__ASSETV__"></script>
 <script src="runner-profile.js?v=__ASSETV__"></script>
 <script src="kropp.js?v=__ASSETV__"></script>
+<script src="morgon-besked.js?v=__ASSETV__"></script>
 <script src="morgon.js?v=__ASSETV__"></script>
+<script src="training-status.js?v=__ASSETV__"></script>
 <script src="traning.js?v=__ASSETV__"></script>
+<script src="start-endurance.js?v=__ASSETV__"></script>
+<script src="start.js?v=__ASSETV__"></script>
+<script src="start-detalj.js?v=__ASSETV__"></script>
+<script src="halsa.js?v=__ASSETV__"></script>
+<script src="nutrition.js?v=__ASSETV__"></script>
+<script src="halsa-rum.js?v=__ASSETV__"></script>
+<script src="chatt.js?v=__ASSETV__"></script>
+<script src="styrka.js?v=__ASSETV__"></script>
+<script src="installningar.js?v=__ASSETV__"></script>
+<script src="min-sida.js?v=__ASSETV__"></script>
+<script src="profil.js?v=__ASSETV__"></script>
+<script src="prognos.js?v=__ASSETV__"></script>
+<script src="lopning.js?v=__ASSETV__"></script>
+<script src="plan-rum.js?v=__ASSETV__"></script>
+<script src="planbyggare.js?v=__ASSETV__"></script>
+<script src="kalender.js?v=__ASSETV__"></script>
+<script src="planflytt.js?v=__ASSETV__"></script>
+<script src="tabort.js?v=__ASSETV__"></script>
+<script src="varv.js?v=__ASSETV__"></script>
+<script src="skal.js?v=__ASSETV__"></script>
+<script src="integrations.js?v=__ASSETV__"></script>
+<script src="passnamn.js?v=__ASSETV__"></script>
+<script src="nytt-pass.js?v=__ASSETV__"></script>
 </body>
 </html>

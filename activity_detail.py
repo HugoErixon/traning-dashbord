@@ -9,6 +9,7 @@ from, and makes partial responses useful instead of failing the whole view.
 from __future__ import annotations
 
 import math
+from datetime import datetime
 
 
 def _number(value):
@@ -24,6 +25,17 @@ def _number(value):
 def _rounded(value, digits=1):
     value = _number(value)
     return round(value, digits) if value is not None else None
+
+
+# Garmins väder per aktivitet kommer i °F och mph oavsett kontots enheter.
+def _fahrenheit_to_celsius(value):
+    value = _number(value)
+    return (value - 32) * 5 / 9 if value is not None else None
+
+
+def _mph_to_ms(value):
+    value = _number(value)
+    return value * 0.44704 if value is not None else None
 
 
 def _pick(*values):
@@ -120,14 +132,27 @@ def _route(details):
     return _downsample(points, 1400)
 
 
+def _lap_start(lap):
+    try:
+        return datetime.fromisoformat(str(lap.get('startTimeGMT') or '').replace('Z', ''))
+    except ValueError:
+        return None
+
+
 def _laps(splits):
+    """Varven. `startElapsed` är sekunder från passets start (väggklocka, som
+    mätseriens `elapsed`), så att appen kan klippa ut varvets del av graferna."""
     result = []
-    for position, lap in enumerate(splits.get('lapDTOs') or splits.get('laps') or []):
-        if not isinstance(lap, dict):
-            continue
+    laps = [lap for lap in splits.get('lapDTOs') or splits.get('laps') or [] if isinstance(lap, dict)]
+    first_start = _lap_start(laps[0]) if laps else None
+    for position, lap in enumerate(laps):
         distance = _number(lap.get('distance'))
         duration = _number(_pick(lap.get('movingDuration'), lap.get('duration')))
+        start = _lap_start(lap)
         result.append({
+            'startElapsed': _rounded((start - first_start).total_seconds(), 1)
+            if start and first_start else None,
+            'elapsedDuration': _rounded(_pick(lap.get('elapsedDuration'), lap.get('duration')), 1),
             'index': int(_pick(lap.get('lapIndex'), position + 1)),
             'type': lap.get('intensityType') or '',
             'distance': _rounded(distance, 1),
@@ -299,10 +324,12 @@ def normalize_activity_detail(raw, activity=None, details=None, splits=None,
         'heartRateZones': _zones(hr_zones),
         'powerZones': _zones(power_zones),
         'weather': {
-            'temperature': _rounded(weather.get('temp'), 1),
-            'feelsLike': _rounded(weather.get('apparentTemp'), 1),
+            'units': 'metric',
+            'temperature': _rounded(_fahrenheit_to_celsius(weather.get('temp')), 1),
+            'feelsLike': _rounded(_fahrenheit_to_celsius(weather.get('apparentTemp')), 1),
             'humidity': _rounded(weather.get('relativeHumidity'), 0),
-            'windSpeed': _rounded(weather.get('windSpeed'), 1),
+            'windSpeed': _rounded(_mph_to_ms(weather.get('windSpeed')), 1),
+            'windGust': _rounded(_mph_to_ms(weather.get('windGust')), 1),
             'windDirection': weather.get('windDirectionCompassPoint'),
             'description': (weather.get('weatherTypeDTO') or {}).get('desc'),
         } if weather else None,

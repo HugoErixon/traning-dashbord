@@ -1,0 +1,31 @@
+/* Löpning-fliken: stapelgraf med löpta km per vecka överst. Kortet använder
+   startsidans st-pass (start.css); här finns bara grafen. Kod i lopning.js. */
+
+.lp-home { margin-bottom: var(--section-gap); }
+.lp-home > .lp-km { margin-bottom: 12px; }
+
+.lp-km-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.lp-km-title { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.lp-km-title small { font-size: 12.5px; color: var(--muted2); }
+.lp-km-now { display: flex; flex-direction: column; align-items: flex-end; line-height: 1; }
+.lp-km-now strong { font-family: var(--font-num); font-size: 28px; font-weight: 700; color: var(--text); }
+.lp-km-now small { margin-top: 4px; font-size: 12px; color: var(--muted2); }
+.lp-km-empty { margin: 0; font-size: 14px; color: var(--muted2); }
+
+/* Tio kolumner: värde, stapel, vecka. Snittlinjen ligger i ett eget lager med
+   samma höjd som stapelytan, så att procenten stämmer med staplarna. */
+.lp-chart { --label: 16px; --val: 17px; position: relative; display: grid; grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 5px; height: 150px; padding-top: 4px; }
+.lp-col { display: grid; grid-template-rows: 1fr var(--label); align-items: end; justify-items: center;
+  min-width: 0; height: 100%; }
+.lp-val { line-height: 14px; font-family: var(--font-num); font-size: 11px; font-weight: 700; color: var(--muted3); white-space: nowrap; }
+.lp-bar-wrap { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 3px;
+  width: 100%; height: 100%; }
+.lp-bar { display: block; width: 100%; min-height: 2px; border-radius: 5px 5px 2px 2px;
+  background: color-mix(in srgb, var(--accent) 45%, var(--bg3)); }
+.lp-col[data-now] .lp-bar { background: var(--accent); }
+.lp-col[data-now] .lp-val, .lp-col[data-now] .lp-wk { color: var(--text); }
+.lp-wk { font-size: 11px; color: var(--muted2); white-space: nowrap; }
+.lp-avg-area { position: absolute; left: 0; right: 0; top: calc(4px + var(--val)); bottom: var(--label);
+  pointer-events: none; }
+.lp-avg { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--muted2); opacity: 0.7; }
