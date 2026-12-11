@@ -1,9 +1,12 @@
 /* Flytta pass i passets detaljruta (planflytt.js). Prefix pf-. */
 
-.pf-move h3 { display: flex; align-items: center; gap: 6px; }
+.pf-toggle { display: flex; align-items: center; gap: 8px; list-style: none; }
+.pf-toggle::-webkit-details-marker { display: none; }
+.pf-toggle::after { content: ''; width: 7px; height: 7px; margin-inline-start: auto;
+  border: solid var(--muted2); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.pf-move[open] > .pf-toggle::after { transform: rotate(225deg); }
 .pf-hint { margin: 0 0 10px; font-size: 13px; color: var(--muted2); }
-.pf-locked p { font-size: 14px; color: var(--muted); }
-.pf-locked h3 { color: var(--muted); }
+.pf-move > .pf-hint { margin: 12px 0 10px; font-size: 13px; }
 
 .pf-days { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scroll-snap-type: x proximity;
   -webkit-overflow-scrolling: touch; scrollbar-width: none; }
