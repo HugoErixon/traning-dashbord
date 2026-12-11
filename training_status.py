@@ -1,9 +1,15 @@
 """Trainyze training status from stored activity and measurement history."""
 from datetime import timedelta
-from statistics import median
+from math import expm1, log
+from statistics import mean, median
 
 import training_load
 from training_load import _day, _number
+
+
+RESPONSE_WEEKS = 6
+RESPONSE_BASELINE_DAYS = 28
+RESPONSE_HISTORY_DAYS = RESPONSE_WEEKS * 7 + RESPONSE_BASELINE_DAYS
 
 
 STATES = {
@@ -69,6 +75,47 @@ def _load(activities, today):
     return None, None
 
 
+def response_weeks(activities, health, today):
+    """Compare each seven-day period with the 28 days immediately before it."""
+    nightly = {}
+    for row in health:
+        day = _day(row.get('date'))
+        if day:
+            nightly[day] = row
+
+    durations = {}
+    for row in activities:
+        day = _day(row.get('date'))
+        duration = _number((row.get('raw') or {}).get('duration'))
+        if duration and day and day <= today:
+            durations[day] = durations.get(day, 0) + duration
+    first_activity = min(durations, default=today + timedelta(days=1))
+
+    def average(days, field, minimum, transform):
+        values = [_number(nightly.get(day, {}).get(field)) for day in days]
+        values = [transform(value) for value in values if value]
+        return mean(values) if len(values) >= minimum else None
+
+    weeks = []
+    for offset in range(RESPONSE_WEEKS - 1, -1, -1):
+        end = today - timedelta(weeks=offset)
+        days = [end - timedelta(days=i) for i in range(7)]
+        baseline = [days[-1] - timedelta(days=i) for i in range(1, RESPONSE_BASELINE_DAYS + 1)]
+        # Average in log space, then express the ratio of geometric means as a percentage.
+        hrv = average(days, 'hrv_avg', 4, log)
+        hrv_base = average(baseline, 'hrv_avg', 14, log)
+        pulse = average(days, 'resting_hr', 4, float)
+        pulse_base = average(baseline, 'resting_hr', 14, float)
+        weeks.append({
+            'start': days[-1].isoformat(),
+            'end': end.isoformat(),
+            'hrvChange': round(100 * expm1(hrv - hrv_base), 1) if hrv is not None and hrv_base is not None else None,
+            'restingHrChange': round(pulse - pulse_base, 1) if pulse is not None and pulse_base is not None else None,
+            'trainingMinutes': round(sum(durations.get(day, 0) for day in days) / 60) if end >= first_activity else None,
+        })
+    return weeks
+
+
 def assess(activities, metrics, health, today, taper=False, forecast=()):
     load, load_label = _load(activities, today)
     predicted = [{'date': row.get('t'), 'half': row.get('half')} for row in forecast]
@@ -108,4 +155,5 @@ def assess(activities, metrics, health, today, taper=False, forecast=()):
         {'label': 'HRV', 'change': round(hrv, 1) if hrv is not None else None},
         {'label': 'Vilopuls', 'change': round(pulse, 1) if pulse is not None else None},
     ]
-    return {'state': state, 'label': label, 'description': description, 'signals': signals}
+    return {'state': state, 'label': label, 'description': description, 'signals': signals,
+            'responseWeeks': response_weeks(activities, health, today)}

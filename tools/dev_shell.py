@@ -309,13 +309,18 @@ def mock_training_status():
     today = date.today()
     days = [today - timedelta(days=i) for i in range(42)]
     activities = [
-        {'date': day, 'raw': {'activityTrainingLoad': 105 if i < 7 else 100}}
+        {'date': day, 'raw': {'duration': (4000, 3600, 4700, 3100, 4200, 3300)[i // 7],
+                              'averageHR': 145}}
         for i, day in enumerate(days) if i % 2 == 0
     ]
     metrics = [{'date': day, 'lactate_pace': 242 if i < 14 else 250}
                for i, day in enumerate(days)]
-    health = [{'date': day, 'hrv_avg': 62 if i < 7 else 60, 'resting_hr': 46}
-              for i, day in enumerate(days)]
+    health = [
+        {'date': today - timedelta(days=i),
+         'hrv_avg': (65, 57, 55, 62, 58, 61)[i // 7] if i < 42 else 60,
+         'resting_hr': (45, 48, 49, 46, 47, 46)[i // 7] if i < 42 else 47}
+        for i in range(training_status.RESPONSE_HISTORY_DAYS)
+    ]
     return training_status.assess(activities, metrics, health, today)
 
 
