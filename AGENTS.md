@@ -210,6 +210,9 @@ Trainyze has two frontends against the **same API** (`garmin_server.py`):
   VDOT comes from the race target (`race-target:v1`), else the goal text. UI: the "Måltempon & zoner"
   panel on Plan shows the zones, the goal's VDOT and an "Eget VDOT" field.
   Hugo on 2026-11-20: VDOT 56.3 (prediction 1:22:35), goal 1:22 = 56.8; Garmin threshold 4:02 = 53.5.
+  **Eased-in start (since 2026-12-11):** the plan builder's first three weeks (counted from the season's
+  `startWeek`) get their paces from VDOT − 1.5 / − 1.0 / − 0.5 (`pace_adapt.ramp_in`, applied per week in
+  `_training_preview`, shown as `paceNote`), on top of the step from recent sessions. Own pace zones skip it.
 - **Plan weeks cross New Year (`plan_calendar.py`, since 2026-11-25):** `plan_sessions` has no year column,
   so `week` is a **plan week**: ISO week of 2026 that keeps counting (ISO week 1 2027 = plan week 54, Málaga
   2027-03-07 = 62). Every 2026 row stayed valid without a migration. Compare and store plan weeks; show

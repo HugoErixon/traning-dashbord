@@ -276,6 +276,7 @@
         <span>${esc(shortDate(w.monday))}${w.recovery ? appText(' · Avlastning') : ''}</span>
       </div>
       ${w.loadNote ? `<p class="tr-week-load">${esc(w.loadNote)}</p>` : ''}
+      ${w.paceNote ? `<p class="tr-week-load">${esc(w.paceNote)}</p>` : ''}
       ${summaryChips ? `<div class="tr-week-summary">${summaryChips}</div>` : ''}
       <div class="tr-days">${sessionsHtml}</div>
       ${checksHtml}`;

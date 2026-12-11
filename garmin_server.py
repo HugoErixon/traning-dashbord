@@ -10028,6 +10028,17 @@ def _adapted_zones(user_id, info, today):
     return zones, adapted
 
 
+def _ramped_zones(zones, vdot, week_index, cache):
+    """Tempona för planens vecka `week_index`: inkörningen (pace_adapt.ramp_in)
+    drar av lite VDOT de första veckorna. `vdot` är None när löparen har egna tempozoner."""
+    offset = pace_adapt.ramp_in(week_index)
+    if not offset or not vdot:
+        return zones
+    if offset not in cache:
+        cache[offset] = vdot_model.paces(vdot - offset)
+    return cache[offset]
+
+
 def _skeleton_session(s):
     """Ett pass i en kommande vecka: dag, typ och längd, inga tempon."""
     return {key: s.get(key) for key in ('dow', 'day', 'date', 'kind', 'type', 'title', 'km', 'zone', 'slot')}
@@ -10051,6 +10062,10 @@ def _training_preview(user_id, count, start, today, style=None, skeleton=False):
     label = meta.get('raceName') or season_plan.RACE_LABELS[distance]
     current = plan_calendar.plan_week(today)
     first = current + (start == 'next')
+    plan_start = int(meta['params'].get('startWeek') or min(f['week'] for f in frames))
+    # Egna tempozoner är löparens val: då ingen inkörning.
+    week_vdot = None if (athlete or {}).get('paceZones') else (adapted['vdot'] if adapted else info.get('vdot'))
+    ramp_cache = {}
     phase_counts, phase_indices, selected = {}, {}, []
     for frame in frames:
         phase = frame['phase']
@@ -10068,7 +10083,8 @@ def _training_preview(user_id, count, start, today, style=None, skeleton=False):
                    else plan_styles.engine_options(style, frame))
         if frame.get('qualityCap') is not None:
             options['quality'] = min(options.get('quality') or frame['qualityCap'], frame['qualityCap'])
-        built = training_engine.build_week(frame, zones, profile, distance, hr,
+        week_zones = _ramped_zones(zones, week_vdot, week - plan_start, ramp_cache)
+        built = training_engine.build_week(frame, week_zones, profile, distance, hr,
                                             goal_zones, from_dow, race_day.weekday(), label, **options)
         monday = plan_calendar.plan_monday(week)
         sessions = [{**s, 'date': (monday + timedelta(days=s['dow'])).isoformat()}
@@ -10082,6 +10098,7 @@ def _training_preview(user_id, count, start, today, style=None, skeleton=False):
             'recovery': frame.get('recovery', False), 'targetKm': frame['targetKm'],
             'longRunKm': frame['longRunKm'], 'sessions': sessions,
             'loadNote': frame.get('loadNote'), 'loadAdjust': frame.get('loadAdjust'),
+            'paceNote': pace_adapt.ramp_note(week - plan_start, week_vdot),
             'summary': built['summary'], 'checks': built['checks'],
             'existing': {'planned': 0, 'kept': 0},
         })

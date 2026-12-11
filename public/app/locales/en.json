@@ -3425,5 +3425,6 @@
   "Efter några lättare veckor: högst 10 % över ditt snitt ({0} km).": "After some lighter weeks: at most 10 % above your average ({0} km).",
   "Dagens pass: {0}": "Today's workout: {0}",
   "Dagar du kan springa": "Days you can run",
-  "{0} dagar valda. Trainyze använder så många som veckans volym behöver, inte alltid alla.": "{0} days chosen. Trainyze uses as many as the week's volume needs, not always all of them."
+  "{0} dagar valda. Trainyze använder så många som veckans volym behöver, inte alltid alla.": "{0} days chosen. Trainyze uses as many as the week's volume needs, not always all of them.",
+  "Inkörning vecka {0} av {1}: tempona utgår från VDOT {2}, {3} under din nuvarande form.": "Easing in, week {0} of {1}: paces are based on VDOT {2}, {3} below your current fitness."
 }

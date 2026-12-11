@@ -97,3 +97,27 @@ def adapt(base_vdot, sessions, today, goal_vdot=None):
     return {'base': round(base_vdot, 1), 'vdot': vdot, 'step': round(vdot - base_vdot, 1),
             'goal': round(goal_vdot, 1) if goal_vdot else None,
             'reason': reason, 'sessions': judged}
+
+
+# Defensiv start: planens första veckor räknas på ett något lägre VDOT än
+# dagens form, så att de första kvalitetspassen blir kontrollerade i stället
+# för att börja på gränsen. Steget från passen (adapt) ligger ovanpå, så den
+# som klarar dragen kommer snabbare upp i full fart. Hugo 2026-12-11: "lite
+# mer defensiv med tempona till en början".
+RAMP_IN = (1.5, 1.0, 0.5)
+
+
+def ramp_in(week_index):
+    """VDOT-avdraget för planens vecka `week_index` (0 = första veckan)."""
+    if week_index is None or week_index < 0 or week_index >= len(RAMP_IN):
+        return 0.0
+    return RAMP_IN[week_index]
+
+
+def ramp_note(week_index, vdot):
+    """Raden som förklarar inkörningen för en vecka, eller None."""
+    offset = ramp_in(week_index)
+    if not offset or not vdot:
+        return None
+    return (f'Inkörning vecka {week_index + 1} av {len(RAMP_IN)}: tempona utgår från VDOT '
+            f'{round(vdot - offset, 1)}, {offset:g} under din nuvarande form.')

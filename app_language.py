@@ -85,7 +85,7 @@ DISPLAY_FIELDS = frozenset({
     'summary', 'verdictLabel', 'statusLabel', 'sourceLabel', 'phaseLabel', 'levelLabel',
     'focus', 'guidance', 'recommendation', 'subtitle', 'explanation', 'advice',
     'aim', 'purpose', 'reasons', 'warnings', 'execution', 'rpe', 'tips', 'fueling',
-    'interpretation', 'assumptions', 'short', 'loadNote',
+    'interpretation', 'assumptions', 'short', 'loadNote', 'paceNote',
 })
 GENERATED_ROUTES = frozenset({
     '/api/training-library', '/api/training-plan/preview', '/api/strength/program',

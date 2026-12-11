@@ -127,6 +127,21 @@ class TrainingApiTests(unittest.TestCase):
         monday = plan_calendar.plan_monday(49)
         self.assertEqual(first['date'], date.fromordinal(monday.toordinal() + first['dow']).isoformat())
 
+    def test_preview_eases_in_paces_the_first_weeks(self):
+        # Planen startar vecka 48: vecka 49 räknas på 1,0 VDOT under formen,
+        # vecka 50 på 0,5 under och från vecka 51 gäller full form.
+        self.login()
+        data = self.client.get('/api/training-plan/preview?weeks=3').get_json()
+        weeks = {w['week']: w for w in data['weeks']}
+        self.assertIn('VDOT 54.2', weeks[49]['paceNote'])
+        self.assertIn('VDOT 54.7', weeks[50]['paceNote'])
+        self.assertIsNone(weeks[51]['paceNote'])
+
+        def easy_text(week):
+            return next(s['detail'] for s in week['sessions'] if s['kind'] == 'easy')
+        self.assertIn(vdot.paces(54.2)['E']['text'], easy_text(weeks[49]))
+        self.assertIn(vdot.paces(55.2)['E']['text'], easy_text(weeks[51]))
+
     def test_preview_current_week_skips_past_days(self):
         self.login()
         data = self.client.get('/api/training-plan/preview?weeks=1&from=current').get_json()

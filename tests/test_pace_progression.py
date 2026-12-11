@@ -163,3 +163,12 @@ class PromptTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class RampInTests(unittest.TestCase):
+    def test_first_weeks_are_eased_in(self):
+        import pace_adapt
+        self.assertEqual([pace_adapt.ramp_in(i) for i in range(-1, 5)], [0.0, 1.5, 1.0, 0.5, 0.0, 0.0])
+        self.assertIn('VDOT 54.8', pace_adapt.ramp_note(0, 56.3))
+        self.assertIsNone(pace_adapt.ramp_note(3, 56.3))
+        self.assertIsNone(pace_adapt.ramp_note(0, None))
