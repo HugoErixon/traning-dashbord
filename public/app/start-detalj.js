@@ -470,8 +470,7 @@
     const el = $('sd-ts-legend');
     if (!el) return;
     const current = window.trainingStatus?.state;
-    el.innerHTML = appMarkup`<h3 class="sd-title">Lägena</h3>
-      <ul class="sd-states">${TS_STATES.map(([key, label, text]) =>
+    el.innerHTML = appMarkup`<ul class="sd-states">${TS_STATES.map(([key, label, text]) =>
         `<li data-current="${key === current}"><b>${esc(label)}</b><p>${esc(text)}</p></li>`).join('')}</ul>
       <p class="sd-note">Allt räknas med fasta regler ur dina egna pass, din prognos och dina morgonmätningar.</p>`;
   }

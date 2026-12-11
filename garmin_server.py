@@ -10711,7 +10711,9 @@ def _training_status(user_id, today):
                 WHERE user_id=%s AND date BETWEEN %s AND %s''', bounds)
             metrics = cur.fetchall()
             cur.execute('''SELECT date, hrv_avg, resting_hr FROM health_history
-                WHERE user_id=%s AND date BETWEEN %s AND %s''', bounds)
+                WHERE user_id=%s AND date BETWEEN %s AND %s''',
+                        (user_id, (today - timedelta(days=training_status.RESPONSE_HISTORY_DAYS - 1)).isoformat(),
+                         today.isoformat()))
             health = cur.fetchall()
     target = _season_target(user_id)
     taper = False

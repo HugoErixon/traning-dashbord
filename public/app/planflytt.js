@@ -1,6 +1,6 @@
-// Flytta pass (premium): en rad dagar i passets detaljruta. Ett tryck på en dag
-// visar hur planen anpassar sig (POST /api/plan/<id>/move med dryRun), och
-// "Flytta" sparar exakt de ändringarna. Reglerna finns i plan_adjust.py: krockar
+// Flytta pass (premium): knappen längst ner i passets detaljruta öppnar datumvalet.
+// Ett tryck på en dag visar hur planen anpassar sig (POST /api/plan/<id>/move
+// med dryRun), och "Flytta" sparar ändringarna. Reglerna finns i plan_adjust.py: krockar
 // byter plats, hårda pass får en lätt dag emellan, styrkan följer
 // kvalitetspasset och en vecka som tar emot ett pass ökar högst 10 %.
 //
@@ -38,21 +38,17 @@
     return chips.join('');
   }
 
-  function lockedSection() {
-    return appMarkup`<section class="plan-session-section pf-move pf-locked">
-        <h3>${LOCK} Flytta passet</h3>
-        <p>Flytta ett pass så anpassar Trainyze resten av veckan: krockar byter plats, hårda pass får en lätt dag
-          emellan och veckan ökar aldrig mer än 10 %. Ingår i Trainyze Premium.</p>
-      </section>`;
-  }
-
-  function openSection() {
-    return appMarkup`<section class="plan-session-section pf-move">
-        <h3>Flytta passet</h3>
-        <p class="pf-hint">Välj en dag. Du ser hur planen anpassar sig innan något sparas.</p>
+  function moveSection(canMove) {
+    const content = canMove
+      ? appMarkup`<p class="pf-hint">Välj en dag. Du ser hur planen anpassar sig innan något sparas.</p>
         <div class="pf-days" role="group" aria-label="Flytta till dag"></div>
-        <div class="pf-preview" aria-live="polite"></div>
-      </section>`;
+        <div class="pf-preview" aria-live="polite"></div>`
+      : appMarkup`<p class="pf-hint">Flytta ett pass så anpassar Trainyze resten av veckan: krockar byter plats, hårda pass får en lätt dag
+          emellan och veckan ökar aldrig mer än 10 %. Ingår i Trainyze Premium.</p>`;
+    return appMarkup`<details class="plan-session-section pf-move">
+        <summary class="pf-btn pf-toggle">${canMove ? '' : LOCK}<span>Flytta passet</span></summary>
+        ${content}
+      </details>`;
   }
 
   async function post(id, date, dryRun) {
@@ -96,13 +92,15 @@
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     if (date < today) return;
-    const meta = dialog.querySelector('.plan-session-meta');
-    const html = premium() ? openSection() : lockedSection();
-    if (meta) meta.insertAdjacentHTML('afterend', html);
+    const canMove = premium();
+    const html = moveSection(canMove);
+    const deleteSection = dialog.querySelector('.tb-delete');
+    if (deleteSection) deleteSection.insertAdjacentHTML('beforebegin', html);
     else dialog.insertAdjacentHTML('beforeend', html);
-    if (!premium()) return;
+    if (!canMove) return;
 
     const section = dialog.querySelector('.pf-move');
+    const toggle = section.querySelector('.pf-toggle');
     const days = section.querySelector('.pf-days');
     const box = section.querySelector('.pf-preview');
     days.innerHTML = dayChips(date);
@@ -119,14 +117,16 @@
           const data = await post(id, chosen, true);
           if (chosen === chip.dataset.pfDate) renderPreview(box, data);
         } catch (err) {
-          box.innerHTML = `<p class="pf-error">${esc(err.message)}</p>`;
+          if (chosen === chip.dataset.pfDate) box.innerHTML = `<p class="pf-error">${esc(err.message)}</p>`;
         }
         return;
       }
-      if (event.target.closest('[data-pf-cancel]')) {
+      if (event.target.closest('[data-pf-cancel]') && !busy) {
         chosen = null;
         box.innerHTML = '';
         days.querySelectorAll('[data-pf-date]').forEach(el => el.setAttribute('aria-pressed', 'false'));
+        section.open = false;
+        toggle.focus();
         return;
       }
       const confirm = event.target.closest('[data-pf-confirm]');
