@@ -127,20 +127,29 @@ class TrainingApiTests(unittest.TestCase):
         monday = plan_calendar.plan_monday(49)
         self.assertEqual(first['date'], date.fromordinal(monday.toordinal() + first['dow']).isoformat())
 
-    def test_preview_eases_in_paces_the_first_weeks(self):
-        # Planen startar vecka 48: vecka 49 räknas på 1,0 VDOT under formen,
-        # vecka 50 på 0,5 under och från vecka 51 gäller full form.
-        self.login()
-        data = self.client.get('/api/training-plan/preview?weeks=3').get_json()
-        weeks = {w['week']: w for w in data['weeks']}
-        self.assertIn('VDOT 54.2', weeks[49]['paceNote'])
-        self.assertIn('VDOT 54.7', weeks[50]['paceNote'])
-        self.assertIsNone(weeks[51]['paceNote'])
-
-        def easy_text(week):
-            return next(s['detail'] for s in week['sessions'] if s['kind'] == 'easy')
-        self.assertIn(vdot.paces(54.2)['E']['text'], easy_text(weeks[49]))
-        self.assertIn(vdot.paces(55.2)['E']['text'], easy_text(weeks[51]))
+    def test_judged_session_rewrites_the_next_quality_session(self):
+        # Ett pass på måltempo: nästa kvalitetspass skrivs om (mer tid i zonen),
+        # på den dag det ligger, och bara planmotorns planerade pass.
+        held = {'discipline': 'run', 'kind': 'threshold', 'repVerdict': 'on_target', 'flags': []}
+        self.results['FROM plan_sessions WHERE user_id=%s AND week BETWEEN'] = [
+            (48, 1, 'Tröskel', 'completed', held)]
+        today = date(2026, 11, 28)
+        preview = garmin_server._training_preview(1, 2, 'current', today)
+        week49 = next(w for w in preview['weeks'] if w['week'] == 49)
+        quality = [s for s in week49['sessions'] if garmin_server.training_engine.quality_family(s['title'])]
+        self.assertTrue(quality)
+        first = quality[0]
+        self.results["ai_note='Trainyze planmotor'"] = [
+            (11, 49, 4, first['title'].split(' ')[0] + ' 1 × 1 min', 'gammal text', 5.0),
+            (12, 49, 6, 'Långpass 18 km', 'lugnt', 18.0)]
+        changed = garmin_server._progress_upcoming(1, today)
+        self.assertEqual(changed, 1)
+        update = [q for q in self.sql if q[0].startswith('UPDATE plan_sessions SET title=%s')]
+        self.assertEqual(len(update), 1)
+        title, detail, km, _, sid, uid = update[0][1]
+        self.assertEqual((sid, uid), (11, 1))
+        self.assertEqual(title, first['title'])
+        self.assertIn(' · Syfte: ', detail)
 
     def test_preview_current_week_skips_past_days(self):
         self.login()

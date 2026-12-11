@@ -210,9 +210,14 @@ Trainyze has two frontends against the **same API** (`garmin_server.py`):
   VDOT comes from the race target (`race-target:v1`), else the goal text. UI: the "Måltempon & zoner"
   panel on Plan shows the zones, the goal's VDOT and an "Eget VDOT" field.
   Hugo on 2026-11-20: VDOT 56.3 (prediction 1:22:35), goal 1:22 = 56.8; Garmin threshold 4:02 = 53.5.
-  **Eased-in start (since 2026-12-11):** the plan builder's first three weeks (counted from the season's
-  `startWeek`) get their paces from VDOT − 1.5 / − 1.0 / − 0.5 (`pace_adapt.ramp_in`, applied per week in
-  `_training_preview`, shown as `paceNote`), on top of the step from recent sessions. Own pace zones skip it.
+  **Progressive overload (`pace_adapt.py`, since 2026-12-11):** a plan-builder plan starts at VDOT − 1.0
+  (`START_STEP`); every judged quality session since the plan was built (`createdAt`) then decides the next:
+  target pace reached → back up to full form first (+0.5), then alternately one level more time in the zone
+  (`training_engine._overload`: +1 rep, or longer reps with ≤ 2; Daniels' per-session cap still wins) and
+  +0.5 VDOT (cap +1.0); clearly fast → pace up; too slow → −0.5; cut short → less volume; mixed → same.
+  Replayed from the plan's start each time, never stored. After the sync judges a session,
+  `_progress_upcoming()` rewrites the upcoming planmotor quality rows (title/detail/km only, matched per week
+  by sort in day order, so moved sessions keep their day). No volume step in recovery, taper or race weeks.
 - **Plan weeks cross New Year (`plan_calendar.py`, since 2026-11-25):** `plan_sessions` has no year column,
   so `week` is a **plan week**: ISO week of 2026 that keeps counting (ISO week 1 2027 = plan week 54, Málaga
   2027-03-07 = 62). Every 2026 row stayed valid without a migration. Compare and store plan weeks; show

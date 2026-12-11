@@ -23,6 +23,8 @@ Forskningen bakom reglerna:
   läggs på hårda dagar, så att de lätta dagarna förblir lätta.
 """
 
+import re
+
 from itertools import combinations
 from math import floor
 
@@ -246,18 +248,38 @@ def _work(spec, zones, distance, goal_zones=None):
     return f'{head} {label}{rest}', km, minutes, zkey, rest_km, head
 
 
+def _work_cap(zone, weekly_km):
+    """Daniels tak för arbetet i ett pass (km), eller None."""
+    if zone in ('T', 'SUBT', 'RACE'):
+        return 0.10 * weekly_km if zone == 'T' else 0.12 * weekly_km
+    if zone == 'I':
+        return min(0.08 * weekly_km, 10)
+    if zone == 'R':
+        return min(0.05 * weekly_km, 8)
+    return None
+
+
+def _overload(spec, level):
+    """Progressiv överbelastning (pace_adapt): mer tid i zonen per nivå.
+    Ett drag till när passet har flera, annars längre drag."""
+    if level <= 0:
+        return spec
+    spec = dict(spec)
+    if spec['reps'] >= 3:
+        spec['reps'] += level
+    elif 'min' in spec:
+        spec['min'] += 2 * level
+    elif 'meters' in spec:
+        spec['meters'] += 500 * level
+    else:
+        spec['sec'] += 15 * level
+    return spec
+
+
 def _cap_spec(spec, weekly_km, zones, distance, goal_zones=None):
     """Daniels per-pass-tak: färre drag tills arbetet ryms inom taket."""
     spec = dict(spec)
-    zone = spec['zone']
-    if zone in ('T', 'SUBT', 'RACE'):
-        cap = 0.10 * weekly_km if zone == 'T' else 0.12 * weekly_km
-    elif zone == 'I':
-        cap = min(0.08 * weekly_km, 10)
-    elif zone == 'R':
-        cap = min(0.05 * weekly_km, 8)
-    else:
-        cap = None
+    cap = _work_cap(spec['zone'], weekly_km)
     # Sub-tröskel är medvetet något långsammare än T och tillåts därför 12 %.
     # Loppfart på HM/M räknas som tröskelnära.
     while cap and spec['reps'] > 2 and _work(spec, zones, distance, goal_zones)[1] > cap:
@@ -265,16 +287,30 @@ def _cap_spec(spec, weekly_km, zones, distance, goal_zones=None):
     return spec
 
 
+QUALITY_TITLES = {'subt_short': 'Sub-tröskel', 'subt_long': 'Långa tröskeldrag', 'threshold': 'Tröskel',
+                  'vo2': 'Intervaller', 'speed': 'Snabbhet', 'hills': 'Backar', 'race_pace': 'Loppfart'}
+
+
+def quality_family(title):
+    """Passets sort ur titeln ('Sub-tröskel 6 × 5 min' → 'Sub-tröskel'), eller
+    None om det inte är ett kvalitetspass från planmotorn."""
+    family = re.sub(r'\s+\d.*$', '', str(title or '')).strip()
+    return family if any(family.endswith(t) for t in QUALITY_TITLES.values()) else None
+
+
 def quality_session(kind, index, weekly_km, zones, distance, lthr=None, goal_zones=None,
-                    easy_share=1.0):
+                    easy_share=1.0, overload=0):
     specs = LIBRARY[kind]
-    spec = _cap_spec(specs[index % len(specs)], weekly_km * easy_share, zones, distance, goal_zones)
+    base = specs[index % len(specs)]
+    spec = _cap_spec(_overload(base, overload), weekly_km * easy_share, zones, distance, goal_zones)
+    cap = _work_cap(spec['zone'], weekly_km * easy_share)
+    if overload and cap and _work(spec, zones, distance, goal_zones)[1] > cap:
+        # Längre drag som spräcker taket: tillbaka till grundpasset.
+        spec = _cap_spec(base, weekly_km * easy_share, zones, distance, goal_zones)
     text, km, minutes, zkey, rest_km, head = _work(spec, zones, distance, goal_zones)
     hr = hr_text(zkey if zkey in HR_SHARE else 'T', lthr)
-    titles = {'subt_short': 'Sub-tröskel', 'subt_long': 'Långa tröskeldrag', 'threshold': 'Tröskel',
-              'vo2': 'Intervaller', 'speed': 'Snabbhet', 'hills': 'Backar', 'race_pace': 'Loppfart'}
     session = {
-        'kind': kind, 'type': 'run', 'title': f'{titles[kind]} {head}',
+        'kind': kind, 'type': 'run', 'title': f'{QUALITY_TITLES[kind]} {head}',
         'purpose': PURPOSE[kind], 'slot': None,
         'zone': zkey, 'qualityKm': round(km, 1), 'qualityMin': round(minutes, 2),
         'structure': [
@@ -413,7 +449,7 @@ def _trim_easy_days(easy_days, taken, long_day, max_days):
 
 def build_week(frame, zones, profile=None, distance='half', lthr=None, goal_zones=None,
                from_dow=0, race_dow=6, race_label=None, quality=None, kinds=None, min_easy=None,
-               quality_days=None, max_run_days=None):
+               quality_days=None, max_run_days=None, overload=0):
     """Alla pass i en vecka. `frame` är en vecka från season_plan.build().
 
     `quality` och `kinds` kommer från ett valt upplägg (plan_styles): antal
@@ -421,7 +457,9 @@ def build_week(frame, zones, profile=None, distance='half', lthr=None, goal_zone
     styr löparprofilens nivå. `quality_days` (planbyggaren) är de dagar löparen
     kan köra kvalitet; kvalitetspassen läggs bara där. `max_run_days`
     (planbyggaren) är hur många av löpdagarna veckan behöver: valda dagar är
-    dagar löparen *kan* springa, inte dagar som måste fyllas.
+    dagar löparen *kan* springa, inte dagar som måste fyllas. `overload` är
+    volymnivån från pace_adapt (progressiv överbelastning); den gäller inte
+    avlastnings-, nedtrappnings- eller loppveckor.
 
     Returnerar {'sessions': [...], 'summary': {...}, 'checks': [...]}.
     Dagar före `from_dow` planeras inte (pågående vecka)."""
@@ -468,8 +506,9 @@ def build_week(frame, zones, profile=None, distance='half', lthr=None, goal_zone
             kind = 'subt_short'
         if double and i == 0 and not kind.startswith('subt'):
             kind = 'subt_short'
+        extra = 0 if recovery or phase in ('taper', 'race') else overload
         s = quality_session(kind, idx + i, target, zones, distance, lthr, goal_zones,
-                            easy_share=0.8 if recovery else 1.0)
+                            easy_share=0.8 if recovery else 1.0, overload=extra)
         if phase == 'race':
             s['title'] = 'Kort fartpass: ' + s['title']
         s['dow'] = d

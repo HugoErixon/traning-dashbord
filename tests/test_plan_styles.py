@@ -1,5 +1,5 @@
 import unittest
-from datetime import date
+from datetime import date, timedelta
 
 import pace_adapt
 import plan_styles
@@ -72,28 +72,47 @@ def row(day, verdict='on_target', flags=(), kind='interval', status='completed',
 
 class PaceAdaptTests(unittest.TestCase):
     TODAY = date(2026, 12, 1)
+    START = date(2026, 11, 16)
 
     def test_no_sessions_keeps_current_fitness(self):
         result = pace_adapt.adapt(44.0, [], self.TODAY)
         self.assertEqual(result['vdot'], 44.0)
-        self.assertEqual(result['step'], 0)
+        self.assertEqual((result['step'], result['volume']), (0, 0))
 
-    def test_held_sessions_step_up(self):
-        rows = [row(date(2026, 11, 26)), row(date(2026, 11, 24))]
-        self.assertEqual(pace_adapt.adapt(44.0, rows, self.TODAY)['vdot'], 44.5)
+    def test_a_new_plan_starts_below_current_fitness(self):
+        result = pace_adapt.adapt(44.0, [], self.TODAY, since=self.START)
+        self.assertEqual(result['vdot'], 43.0)
 
-    def test_clearly_fast_sessions_step_up_more(self):
-        rows = [row(date(2026, 11, 26), 'too_fast', delta=-4), row(date(2026, 11, 24), 'too_fast', delta=-5)]
-        self.assertEqual(pace_adapt.adapt(44.0, rows, self.TODAY)['vdot'], 44.8)
+    def test_target_reached_climbs_back_then_alternates_time_and_pace(self):
+        days = [date(2026, 11, d) for d in (17, 19, 22, 24, 26)]
+        steps = []
+        for n in range(1, 6):
+            r = pace_adapt.adapt(44.0, [row(d) for d in days[:n]], self.TODAY, since=self.START)
+            steps.append((r['step'], r['volume']))
+        self.assertEqual(steps, [(-0.5, 0), (0.0, 0), (0.0, 1), (0.5, 1), (0.5, 2)])
 
-    def test_latest_miss_holds(self):
-        rows = [row(date(2026, 11, 26), 'too_slow', ['reps_below_target_pace']),
-                row(date(2026, 11, 24)), row(date(2026, 11, 20))]
-        self.assertEqual(pace_adapt.adapt(44.0, rows, self.TODAY)['step'], 0)
+    def test_clearly_fast_raises_the_pace(self):
+        rows = [row(date(2026, 11, 26), 'too_fast', delta=-4)]
+        result = pace_adapt.adapt(44.0, rows, self.TODAY)
+        self.assertEqual((result['vdot'], result['volume']), (44.5, 0))
 
-    def test_two_misses_step_down(self):
-        rows = [row(date(2026, 11, 26), 'too_slow'), row(date(2026, 11, 24), flags=['fewer_reps_than_planned'])]
+    def test_too_slow_eases_the_pace_and_cut_short_the_volume(self):
+        rows = [row(date(2026, 11, 20)), row(date(2026, 11, 26), 'too_slow', ['reps_below_target_pace'])]
         self.assertEqual(pace_adapt.adapt(44.0, rows, self.TODAY)['vdot'], 43.5)
+        rows = [row(date(2026, 11, 20)), row(date(2026, 11, 26), flags=['fewer_reps_than_planned'])]
+        result = pace_adapt.adapt(44.0, rows, self.TODAY)
+        self.assertEqual((result['step'], result['volume']), (0, 0))
+
+    def test_mixed_holds(self):
+        rows = [row(date(2026, 11, 26), flags=['faded_across_reps'])]
+        result = pace_adapt.adapt(44.0, rows, self.TODAY)
+        self.assertEqual((result['step'], result['volume']), (0, 0))
+
+    def test_steps_are_capped(self):
+        rows = [row(date(2026, 11, 17) + timedelta(days=i), 'too_fast', delta=-5) for i in range(10)]
+        result = pace_adapt.adapt(44.0, rows, self.TODAY, since=self.START)
+        self.assertEqual(result['step'], pace_adapt.MAX_STEP)
+        self.assertLessEqual(result['volume'], pace_adapt.MAX_VOLUME)
 
     def test_missed_easy_old_and_unjudged_rows_are_ignored(self):
         rows = [row(date(2026, 11, 26), status='missed'),
@@ -103,7 +122,7 @@ class PaceAdaptTests(unittest.TestCase):
                 row(date(2026, 11, 23))]
         result = pace_adapt.adapt(44.0, rows, self.TODAY)
         self.assertEqual(len(result['sessions']), 1)
-        self.assertEqual(result['step'], 0)
+        self.assertEqual(result['volume'], 1)
 
     def test_without_vdot(self):
         self.assertIsNone(pace_adapt.adapt(None, [row(self.TODAY)], self.TODAY))
@@ -111,3 +130,17 @@ class PaceAdaptTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class OverloadTests(unittest.TestCase):
+    def test_more_reps_or_longer_reps_within_daniels_cap(self):
+        zones = vdot.paces(50)
+        base = training_engine.quality_session('vo2', 0, 80, zones, 'half')
+        more = training_engine.quality_session('vo2', 0, 80, zones, 'half', overload=1)
+        self.assertEqual(more['structure'][1]['reps'], base['structure'][1]['reps'] + 1)
+        two = training_engine.quality_session('threshold', 2, 90, zones, 'half', overload=1)
+        self.assertIn('2 × 17 min', two['title'])
+        # Daniels tak vinner: låg veckovolym ger inte fler drag.
+        low = training_engine.quality_session('vo2', 0, 30, zones, 'half', overload=2)
+        self.assertEqual(low['structure'][1]['reps'],
+                         training_engine.quality_session('vo2', 0, 30, zones, 'half')['structure'][1]['reps'])

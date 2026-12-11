@@ -3426,5 +3426,11 @@
   "Dagens pass: {0}": "Today's workout: {0}",
   "Dagar du kan springa": "Days you can run",
   "{0} dagar valda. Trainyze använder så många som veckans volym behöver, inte alltid alla.": "{0} days chosen. Trainyze uses as many as the week's volume needs, not always all of them.",
-  "Inkörning vecka {0} av {1}: tempona utgår från VDOT {2}, {3} under din nuvarande form.": "Easing in, week {0} of {1}: paces are based on VDOT {2}, {3} below your current fitness."
+  "Du nådde måltempot: nästa pass går lite fortare.": "You hit the target pace: the next session is a little faster.",
+  "Du nådde måltempot: nästa pass får lite mer tid i zonen.": "You hit the target pace: the next session gets a little more time in the zone.",
+  "Passet blev kortare än planerat: nästa pass får lite mindre volym.": "The session was shorter than planned: the next one has a little less volume.",
+  "Dragen blev långsammare än målet: nästa pass går lite lugnare.": "The reps were slower than the target: the next session is a little easier.",
+  "Nästa pass ligger kvar på samma nivå.": "The next session stays at the same level.",
+  "Planen börjar lite under din nuvarande form och skärps när du når måltempot.": "The plan starts a little below your current fitness and gets harder as you hit the target pace.",
+  "Inga bedömda kvalitetspass ännu: tempona utgår från din nuvarande form.": "No quality sessions judged yet: paces are based on your current fitness."
 }

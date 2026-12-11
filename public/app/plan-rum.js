@@ -137,7 +137,6 @@
         <span class="pr-week-km">${done}<small>långpass ${num(w.longRunKm)} km</small></span>
         ${w.recoveryNote ? `<small class="pr-week-why">${esc(appText('Avlastning: ') + w.recoveryNote)}</small>` : ''}
         ${w.loadNote ? `<small class="pr-week-why">${esc(w.loadNote)}</small>` : ''}
-        ${sk?.paceNote && !w.past ? `<small class="pr-week-why">${esc(sk.paceNote)}</small>` : ''}
         ${sk && !w.past && !w.current ? weekPasses(sk) : ''}
       </li>`;
   }

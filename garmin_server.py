@@ -4460,6 +4460,8 @@ def _refresh_executions_for_activity(raw, activity_id, user_id, username):
                             (psycopg2.extras.Json(execution), session['id'], user_id))
                 updated.append({'id': session['id'], 'headline': execution.get('headline')})
         conn.commit()
+    if updated:
+        _progress_upcoming_safe(user_id)
     return updated
 
 
@@ -9993,15 +9995,16 @@ def _plan_style(user_id):
     return key if plan_styles.valid(key) else None
 
 
-def _recent_quality_rows(user_id, today):
-    """Planerade pass de senaste veckorna med sin bedömning (pace_adapt)."""
+def _recent_quality_rows(user_id, today, since=None):
+    """Planerade pass med sin bedömning (pace_adapt): sedan `since`, annars de senaste veckorna."""
     current = plan_calendar.plan_week(today)
+    first = plan_calendar.plan_week(since) if since else current - 3
     rows = []
     with db() as conn:
         with conn.cursor() as cur:
             cur.execute('''SELECT week, dow, title, status, execution FROM plan_sessions
                 WHERE user_id=%s AND week BETWEEN %s AND %s AND execution IS NOT NULL
-                  AND status IN ('completed', 'missed')''', (user_id, current - 3, current))
+                  AND status IN ('completed', 'missed')''', (user_id, first, current))
             for week, dow, title, status, execution in cur.fetchall():
                 day = plan_calendar.plan_monday(int(week)) + timedelta(days=int(dow))
                 rows.append({'date': day, 'title': title, 'status': status,
@@ -10009,34 +10012,34 @@ def _recent_quality_rows(user_id, today):
     return rows
 
 
+def _plan_start_day(user_id):
+    """Dagen planbyggarens plan byggdes, eller None (progressionen räknas därifrån)."""
+    row = get_cache(plan_builder.CACHE_KEY, user_id)
+    created = (row[0] or {}).get('createdAt') if row and isinstance(row[0], dict) else None
+    if not created:
+        return None
+    return datetime.fromtimestamp(float(created), LOCAL_TZ).date()
+
+
 def _adapted_zones(user_id, info, today):
-    """Veckans tempon: dagens VDOT plus steget från de senaste kvalitetspassen."""
+    """Tempona och volymen för kommande kvalitetspass: dagens VDOT plus
+    progressionen pass för pass sedan planen byggdes (pace_adapt)."""
     zones = info.get('paces')
     base = info.get('vdot')
     if not zones or not base:
         return zones, None
+    since = _plan_start_day(user_id)
     try:
-        rows = _recent_quality_rows(user_id, today)
+        rows = _recent_quality_rows(user_id, today, since)
     except Exception as exc:
         print('pace adapt rows:', exc)
         rows = []
-    adapted = pace_adapt.adapt(base, rows, today, (info.get('goal') or {}).get('vdot'))
+    adapted = pace_adapt.adapt(base, rows, today, (info.get('goal') or {}).get('vdot'), since=since)
     if adapted and adapted['step']:
         # Egna tempozoner går fortfarande före, precis som i _vdot_context.
         zones, _ = runner_profile.apply_pace_zones(vdot_model.paces(adapted['vdot']),
                                                     _training_profile(user_id))
     return zones, adapted
-
-
-def _ramped_zones(zones, vdot, week_index, cache):
-    """Tempona för planens vecka `week_index`: inkörningen (pace_adapt.ramp_in)
-    drar av lite VDOT de första veckorna. `vdot` är None när löparen har egna tempozoner."""
-    offset = pace_adapt.ramp_in(week_index)
-    if not offset or not vdot:
-        return zones
-    if offset not in cache:
-        cache[offset] = vdot_model.paces(vdot - offset)
-    return cache[offset]
 
 
 def _skeleton_session(s):
@@ -10062,10 +10065,6 @@ def _training_preview(user_id, count, start, today, style=None, skeleton=False):
     label = meta.get('raceName') or season_plan.RACE_LABELS[distance]
     current = plan_calendar.plan_week(today)
     first = current + (start == 'next')
-    plan_start = int(meta['params'].get('startWeek') or min(f['week'] for f in frames))
-    # Egna tempozoner är löparens val: då ingen inkörning.
-    week_vdot = None if (athlete or {}).get('paceZones') else (adapted['vdot'] if adapted else info.get('vdot'))
-    ramp_cache = {}
     phase_counts, phase_indices, selected = {}, {}, []
     for frame in frames:
         phase = frame['phase']
@@ -10083,9 +10082,9 @@ def _training_preview(user_id, count, start, today, style=None, skeleton=False):
                    else plan_styles.engine_options(style, frame))
         if frame.get('qualityCap') is not None:
             options['quality'] = min(options.get('quality') or frame['qualityCap'], frame['qualityCap'])
-        week_zones = _ramped_zones(zones, week_vdot, week - plan_start, ramp_cache)
-        built = training_engine.build_week(frame, week_zones, profile, distance, hr,
-                                            goal_zones, from_dow, race_day.weekday(), label, **options)
+        built = training_engine.build_week(frame, zones, profile, distance, hr,
+                                            goal_zones, from_dow, race_day.weekday(), label,
+                                            overload=(adapted or {}).get('volume') or 0, **options)
         monday = plan_calendar.plan_monday(week)
         sessions = [{**s, 'date': (monday + timedelta(days=s['dow'])).isoformat()}
                     for s in built['sessions']]
@@ -10098,7 +10097,6 @@ def _training_preview(user_id, count, start, today, style=None, skeleton=False):
             'recovery': frame.get('recovery', False), 'targetKm': frame['targetKm'],
             'longRunKm': frame['longRunKm'], 'sessions': sessions,
             'loadNote': frame.get('loadNote'), 'loadAdjust': frame.get('loadAdjust'),
-            'paceNote': pace_adapt.ramp_note(week - plan_start, week_vdot),
             'summary': built['summary'], 'checks': built['checks'],
             'existing': {'planned': 0, 'kept': 0},
         })
@@ -10212,6 +10210,62 @@ def _write_training_weeks(user_id, preview, today, clear_future=False):
                                  'Trainyze planmotor', time.time()))
                     applied += 1
     return applied, removed
+
+
+def _progress_upcoming(user_id, today):
+    """Progressiv överbelastning: efter ett bedömt kvalitetspass skrivs de
+    kommande kvalitetspassen från planmotorn om med nytt tempo och ny volym
+    (pace_adapt). Bara titel, beskrivning och km ändras; ett pass som löparen
+    flyttat ligger kvar på sin dag. Pass i samma vecka paras ihop per sort i
+    dagsordning. Returnerar antalet pass som ändrades."""
+    current = plan_calendar.plan_week(today)
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute('''SELECT id, week, dow, title, detail, km FROM plan_sessions
+                WHERE user_id=%s AND status='planned' AND ai_note='Trainyze planmotor'
+                  AND (week > %s OR (week = %s AND dow >= %s))
+                ORDER BY week, dow, id''', (user_id, current, current, today.weekday()))
+            rows = [r for r in cur.fetchall() if training_engine.quality_family(r[3])]
+    if not rows:
+        return 0
+    count = min(8, max(r[1] for r in rows) - current + 1)
+    preview = _training_preview(user_id, count, 'current', today)
+    if not preview.get('available'):
+        return 0
+    fresh = {}
+    for week in preview['weeks']:
+        fresh[week['week']] = [s for s in sorted(week['sessions'], key=lambda s: s['dow'])
+                               if training_engine.quality_family(s['title'])]
+    changed = 0
+    with db() as conn:
+        with conn.cursor() as cur:
+            for sid, week, dow, title, detail, km in rows:
+                family = training_engine.quality_family(title)
+                pool = fresh.get(int(week)) or []
+                match = next((s for s in pool if training_engine.quality_family(s['title']) == family), None)
+                if not match:
+                    continue
+                pool.remove(match)
+                new_detail = match['detail'] + ' · Syfte: ' + match['purpose']
+                if (match['title'], new_detail, float(match['km'])) == (title, detail, float(km or 0)):
+                    continue
+                cur.execute('''UPDATE plan_sessions SET title=%s, detail=%s, km=%s, modified_at=%s
+                    WHERE id=%s AND user_id=%s AND status = 'planned' ''',
+                            (match['title'], new_detail, match['km'], time.time(), sid, user_id))
+                changed += cur.rowcount
+        conn.commit()
+    if changed:
+        logger.info('Upcoming quality sessions progressed', extra={
+            'event': 'training_plan.progressed', 'user_id': user_id, 'changed': changed,
+            'vdot': preview.get('vdot'), 'volume': (preview.get('adapt') or {}).get('volume')})
+    return changed
+
+
+def _progress_upcoming_safe(user_id):
+    try:
+        _progress_upcoming(user_id, datetime.now(LOCAL_TZ).date())
+    except Exception as exc:
+        print('plan progression:', exc)
 
 
 def _delete_future_plan(cur, user_id, today):
@@ -11651,6 +11705,7 @@ def match_activities_to_plan(days_back=7, user_id=1, username=None):
     lift_types = {'strength_training', 'fitness_equipment', 'weight_training'}
 
     lactate_hr = _latest_lactate_hr(user_id)
+    judged_new = False
     try:
         strength_history = _strength_progression_history(user_id)
     except Exception as e:
@@ -11722,7 +11777,11 @@ def match_activities_to_plan(days_back=7, user_id=1, username=None):
                             cur.execute('''UPDATE plan_sessions SET execution = %s
                                 WHERE id = %s AND user_id = %s''',
                                 (psycopg2.extras.Json(execution), p['id'], user_id))
+                            judged_new = judged_new or bool(pace_adapt.judge(execution))
         conn.commit()
+    if judged_new:
+        # Passet är bedömt: nästa kvalitetspass skärps eller lättas (pace_adapt).
+        _progress_upcoming_safe(user_id)
     print(f'Activity matching complete (last {days_back} days)')
 
 
