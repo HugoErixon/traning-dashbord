@@ -16,15 +16,12 @@
   // Rutan Status på startsidan visar läget (start.js). Kortet med signalerna
   // ligger på sidan Träningsstatus, som rutan öppnar (start-detalj.js).
   const slot = document.getElementById('ts-slot');
-  const response = document.createElement('section');
-  response.className = 'sd-card ts-response';
+  const response = document.getElementById('ts-response');
   const subnav = document.querySelector('#page-home > .subnav');
   if (slot) {
     card.open = true;
     card.classList.add('training-status-page');
     slot.append(card);
-    slot.after(response);
-    response.innerHTML = appMarkup`<h3 class="sd-title">Så svarar kroppen</h3><p class="sd-empty">Laddar…</p>`;
   } else if (subnav) {
     subnav.after(card);
   } else {
@@ -58,18 +55,16 @@
   }
 
   function renderResponse(weeks, error = false) {
-    if (!slot) return;
+    if (!response) return;
     if (!weeks?.some(week => week.hrvChange != null || week.restingHrChange != null)) {
-      response.innerHTML = appMarkup`<h3 class="sd-title">Så svarar kroppen</h3>
-        <p class="sd-empty">${esc(appText(error || !Array.isArray(weeks) ? 'Din återhämtningstrend kunde inte hämtas.' :
+      response.innerHTML = appMarkup`<p class="sd-empty">${esc(appText(error || !Array.isArray(weeks) ? 'Din återhämtningstrend kunde inte hämtas.' :
           'Det behövs fler HRV- eller vilopulsmätningar för att jämföra veckorna med din baslinje.'))}</p>`;
       return;
     }
 
     const hrvRange = Math.max(10, ...weeks.map(week => Math.abs(week.hrvChange ?? 0)));
     const maxMinutes = Math.max(1, ...weeks.map(week => week.trainingMinutes ?? 0));
-    response.innerHTML = appMarkup`<h3 class="sd-title">Så svarar kroppen</h3>
-      <p class="ts-response-copy">HRV och vilopuls jämförs med de 28 dagarna före varje vecka. Sömn, stress och sjukdom påverkar också.</p>
+    response.innerHTML = appMarkup`<p class="ts-response-copy">HRV och vilopuls jämförs med de 28 dagarna före varje vecka. Sömn, stress och sjukdom påverkar också.</p>
       <p class="ts-chart-label">HRV mot din baslinje (%)</p>
       <p class="ts-chart-label ts-time-label">Loggad träningstid</p>
       <div class="ts-weeks" role="group" aria-label="Välj vecka">
@@ -112,7 +107,7 @@
   function load() {
     if (pending) return pending;
     retry.disabled = true;
-    pending = fetch('/api/training-status').then(async response => {
+    pending = fetch('/api/training-status?view=response').then(async response => {
       if (!response.ok) throw new Error('training status');
       const data = await response.json();
       if (!Array.isArray(data.signals)) throw new Error('training status payload');

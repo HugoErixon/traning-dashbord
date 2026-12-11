@@ -55,11 +55,10 @@
 .training-status dd { margin: 2px 0 0; font-weight: 650; }
 .training-status .training-status-periods { margin-bottom: 0; }
 
-.ts-response:has(.ts-weeks) {
+#ts-response:has(.ts-weeks) {
   display: grid;
-  grid-template-rows: auto auto auto 70px auto 42px auto auto;
+  grid-template-rows: auto auto 70px auto 42px auto auto;
 }
-.ts-response .sd-title, .ts-response-copy, .ts-response .sd-empty { grid-column: 1; }
 .ts-response-copy {
   margin: 0 0 14px;
   color: var(--muted2);
@@ -67,14 +66,14 @@
   line-height: 1.5;
 }
 .ts-chart-label {
-  grid-area: 3 / 1;
+  grid-area: 2 / 1;
   margin: 0;
   color: var(--muted2);
   font-size: 12px;
 }
-.ts-time-label { grid-row: 5; margin-top: 6px; }
+.ts-time-label { grid-row: 4; margin-top: 6px; }
 .ts-weeks {
-  grid-area: 4 / 1 / 8;
+  grid-area: 3 / 1 / 7;
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   grid-template-rows: subgrid;
@@ -115,7 +114,7 @@
 .ts-missing { position: absolute; inset: auto 0 0; font-style: normal; font-size: 11px; }
 .ts-week-hrv .ts-missing { bottom: 51%; }
 .ts-week-date { grid-row: 4; padding: 6px 0; font-size: 11px; white-space: nowrap; }
-.ts-week-reading { grid-row: 8; margin-top: 12px; }
+.ts-week-reading { grid-row: 7; margin-top: 12px; }
 .ts-week-reading p { margin: 0 0 6px; color: var(--muted2); font-size: 12px; }
 .ts-week-reading dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; }
 .ts-week-reading dt { color: var(--muted2); font-size: 12px; }
